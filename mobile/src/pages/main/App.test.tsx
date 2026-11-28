@@ -25,6 +25,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { setOffline } from '../../lib/api/reachability.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
+import { forgetTutorial, onTutorialChange } from '../../lib/tutorial.js';
 import { App } from './App.js';
 
 function answer(status: number, body = ''): Response {
@@ -37,6 +38,16 @@ const signedIn = JSON.stringify({ token: 'tok', expires_at: 4_000_000_000, user:
 
 const list = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
 
+// A user who did the first step on another device.
+const tutorial = {
+  steps: ['recipe', 'plat', 'settings', 'list', 'groceries'].map((step) => ({
+    step,
+    completed: step === 'recipe',
+  })),
+  skipped: false,
+  completed: false,
+};
+
 const fetchMock = vi.fn<typeof fetch>();
 
 /** The api of a user whose settings say `language`, when they chose one. */
@@ -44,7 +55,9 @@ function api(language?: string) {
   fetchMock.mockImplementation(async (url) =>
     String(url).endsWith('/v1/settings')
       ? answer(200, JSON.stringify({ list, language }))
-      : answer(200, me)
+      : String(url).endsWith('/v1/tutorial')
+        ? answer(200, JSON.stringify(tutorial))
+        : answer(200, me)
   );
 }
 
@@ -93,6 +106,7 @@ beforeEach(() => {
   store.clear();
   local.clear();
   forgetSessionInMemory();
+  forgetTutorial();
   setOffline(false);
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset();
@@ -144,7 +158,7 @@ describe('main, signed in', () => {
   it('asks the api whether the session still stands', async () => {
     await signedInApp();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(asked(0).url).toBe('http://api.test/v1/account');
+    expect(urls()).toContain('http://api.test/v1/account');
   });
 
   it('shows the sign-in again once the api ended the session', async () => {
@@ -188,6 +202,36 @@ describe('main, signed in', () => {
     expect(container().querySelector('.h1')!.textContent).toBe('Recipes');
   });
 
+  it('shows the step of the tutorial the user is at above every tab, and leads to where it is done', async () => {
+    await signedInApp();
+    await waitFor(() => expect(find('tutorial')).not.toBeNull());
+    expect(find('tutorial-at')!.textContent).toBe('Get started · Step 2 of 5');
+    tap('tutorial-plat-compose');
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=dish-edit.lynx.bundle');
+
+    tap('tutorial-steps');
+    tap('tutorial-groceries-open');
+    expect(container().querySelector('.h1')!.textContent).toBe('Groceries');
+    expect(find('tutorial')).not.toBeNull();
+    // Where the user already is.
+    expect(find('tutorial-groceries-open')).toBeNull();
+  });
+
+  it('forgets the tutorial with the session', async () => {
+    await signedInApp();
+    await waitFor(() => expect(find('tutorial')).not.toBeNull());
+    tap('tab-settings');
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+    const heard = vi.fn();
+    const stop = onTutorialChange(heard);
+    fetchMock.mockResolvedValue(answer(204));
+    tap('settings-sign-out');
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    stop();
+    // Whoever signs in next has their own.
+    expect(heard).toHaveBeenLastCalledWith(null);
+  });
+
   it('signs out from the settings', async () => {
     await signedInApp();
     tap('tab-settings');
@@ -204,7 +248,11 @@ describe('main, signed in', () => {
     api('fr');
     const { container } = await signedInApp();
     await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Recettes'));
-    expect(urls()).toEqual(['http://api.test/v1/account', 'http://api.test/v1/settings']);
+    expect(urls().sort()).toEqual([
+      'http://api.test/v1/account',
+      'http://api.test/v1/settings',
+      'http://api.test/v1/tutorial',
+    ]);
     // Kept with the session: the next start is in it from its first render.
     expect(JSON.parse(store.get('session')!).language).toBe('fr');
   });

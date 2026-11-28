@@ -162,6 +162,39 @@ export const fr: Record<MessageKey, string> = {
   'groceries.waiting': '%{count} articles seront envoyés au retour de la connexion.',
   'groceries.waiting.one': '1 article sera envoyé au retour de la connexion.',
 
+  'tutorial.title': 'Pour commencer',
+  'tutorial.text':
+    'Cinq étapes à travers imkitchen, faites avec vos propres recettes, dans l’ordre que vous voulez. Partez quand vous voulez : imkitchen se souvient où vous en êtes, sur tous vos appareils.',
+  'tutorial.done.title': 'Vous avez fait le tutoriel',
+  'tutorial.done.text':
+    'Toutes les étapes sont faites : imkitchen est à vous. Le tutoriel peut être recommencé depuis les réglages.',
+  'tutorial.step_done': '%{title}, faite',
+  'tutorial.all_steps': 'Toutes les étapes',
+  'tutorial.one_step': 'Seulement l’étape où vous en êtes',
+  'tutorial.skip': 'Passer le tutoriel',
+  'tutorial.close': 'Fermer le tutoriel',
+  'tutorial.recipe': 'Écrire ou importer une recette',
+  'tutorial.recipe.text':
+    'Tout part de vos recettes : écrivez-en une, ou importez-la d’une page que vous aimez.',
+  'tutorial.recipe.write': 'Écrire une recette',
+  'tutorial.recipe.import': 'Importer une recette',
+  'tutorial.plat': 'Composer un plat',
+  'tutorial.plat.text': 'Un plat réunit des recettes, dans l’ordre où elles sont servies.',
+  'tutorial.plat.compose': 'Composer un plat',
+  'tutorial.settings': 'Régler votre liste',
+  'tutorial.settings.text':
+    'Changez pour combien de personnes vous cuisinez, combien de repas tient votre liste ou d’où ils sont tirés, ou choisissez la langue dans laquelle vous lisez.',
+  'tutorial.settings.open': 'Ouvrir les réglages',
+  'tutorial.list': 'Remplir votre liste',
+  'tutorial.list.text':
+    'Laissez imkitchen tirer vos repas selon vos réglages, ou choisissez un repas vous-même.',
+  'tutorial.list.open': 'Aller à votre liste',
+  'tutorial.list.pick': 'Choisir un repas',
+  'tutorial.groceries': 'Faire les courses',
+  'tutorial.groceries.text':
+    'Ce que prend votre liste, additionné : cochez un article une fois qu’il est dans votre panier.',
+  'tutorial.groceries.open': 'Ouvrir les courses',
+
   'settings.saved': 'Enregistré.',
   'settings.save': 'Enregistrer',
   'settings.saving': 'Enregistrement…',
@@ -179,6 +212,11 @@ export const fr: Record<MessageKey, string> = {
   'settings.language.hint':
     'La langue dans laquelle imkitchen se lit, sur tous les appareils où vous vous connectez.',
   'settings.language.device': 'La langue de l’appareil',
+  'settings.tutorial': 'Tutoriel',
+  'settings.tutorial.at': 'Vous en êtes à l’étape %{number} sur %{count}.',
+  'settings.tutorial.skipped': 'Vous avez passé le tutoriel.',
+  'settings.tutorial.completed': 'Vous avez fait toutes les étapes du tutoriel.',
+  'settings.tutorial.restart': 'Recommencer le tutoriel',
   'settings.account': 'Votre compte',
   'settings.account.email': 'Vous vous connectez avec %{email}.',
   'settings.name': 'Nom',
