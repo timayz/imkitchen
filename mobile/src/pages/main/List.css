@@ -1,0 +1,44 @@
+.list__failure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* What a meal is: its picture, its name, who it is cooked for. */
+.meal__head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+}
+
+/* What is done to a meal, side by side under it. */
+.meal__actions {
+  display: flex;
+  flex-direction: row;
+  border-top: 1px solid var(--color-line);
+}
+
+.meal__action {
+  flex: 1;
+  height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 44px;
+  text-align: center;
+  color: var(--color-ink);
+}
+
+.meal__action--remove {
+  border-left: 1px solid var(--color-line);
+  color: var(--color-danger);
+}
+
+.meal__action--off {
+  opacity: 0.5;
+}
+
+.meal__refusal {
+  margin: 0 12px 12px;
+}

@@ -29,6 +29,7 @@ const lynxConfig = defineConfig({
       'recipe-import': './src/pages/recipe-import/index.tsx',
       dish: './src/pages/dish/index.tsx',
       'dish-edit': './src/pages/dish-edit/index.tsx',
+      'meal-pick': './src/pages/meal-pick/index.tsx',
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),
