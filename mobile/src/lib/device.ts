@@ -24,3 +24,13 @@ export function insets(): { top: number; bottom: number } {
   const props = hostProps();
   return { top: props.topHeight ?? 0, bottom: props.bottomHeight ?? 0 };
 }
+
+/**
+ * Query parameters the current container was opened with. Sparkling 2.0.1
+ * only delivers them through `queryItems` on iOS; on Android the host router
+ * injects them as `pageQuery`.
+ */
+export function pageParams(): Record<string, string> {
+  const props = hostProps();
+  return { ...(props.queryItems ?? {}), ...(props.pageQuery ?? {}) };
+}

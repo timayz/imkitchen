@@ -8,7 +8,15 @@ vi.mock('../secure-store.js', () => ({
 }));
 
 import { currentSession, forgetSessionInMemory, loadSession } from '../session.js';
-import { refreshSession, register, signIn, signOut } from './auth.js';
+import {
+  changePassword,
+  refreshSession,
+  register,
+  signIn,
+  signOut,
+  signOutEverywhereElse,
+  updateProfile,
+} from './auth.js';
 import { setOffline } from './reachability.js';
 
 function answer(status: number, body = ''): Response {
@@ -160,5 +168,85 @@ describe('refreshing', () => {
     await refreshing;
     expect(currentSession()).toBeNull();
     expect(store.size).toBe(0);
+  });
+
+  it('keeps the language the settings say, and drops it once they say none', async () => {
+    const account = JSON.stringify({ expires_at: 4_000_000_000, user: alice });
+    const list = { servings: 4, meals: 7, sources: 'recipes' };
+    fetchMock.mockResolvedValueOnce(answer(200, account));
+    fetchMock.mockResolvedValueOnce(answer(200, JSON.stringify({ list, language: 'fr' })));
+    await refreshSession();
+    expect(sent(1).url).toBe('http://api.test/v1/settings');
+    expect(currentSession()?.language).toBe('fr');
+    // The api words what it refuses in it from now on.
+    expect(sent(1).headers['Accept-Language']).toBe('en');
+
+    // Settings that cannot be read leave it as it is.
+    fetchMock.mockResolvedValueOnce(answer(200, account));
+    fetchMock.mockResolvedValueOnce(answer(499));
+    await refreshSession();
+    expect(currentSession()?.language).toBe('fr');
+    expect(sent(2).headers['Accept-Language']).toBe('fr');
+
+    fetchMock.mockResolvedValueOnce(answer(200, account));
+    fetchMock.mockResolvedValueOnce(answer(200, JSON.stringify({ list })));
+    await refreshSession();
+    expect(currentSession()?.language).toBeUndefined();
+    forgetSessionInMemory();
+    expect((await loadSession())?.language).toBeUndefined();
+  });
+
+  it('takes a language the app does not speak for none', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(200, JSON.stringify({ expires_at: 4_000_000_000, user: alice }))
+    );
+    fetchMock.mockResolvedValueOnce(answer(200, JSON.stringify({ language: 'de' })));
+    await refreshSession();
+    expect(currentSession()?.language).toBeUndefined();
+  });
+});
+
+describe('the account', () => {
+  beforeEach(async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    fetchMock.mockClear();
+  });
+
+  it('sets the name at the api and in the session kept on the device', async () => {
+    fetchMock.mockResolvedValueOnce(answer(204));
+    await updateProfile(' Alice B. ');
+    expect(sent()).toMatchObject({
+      url: 'http://api.test/v1/account/profile',
+      body: { name: ' Alice B. ' },
+    });
+    forgetSessionInMemory();
+    expect((await loadSession())?.user.name).toBe('Alice B.');
+  });
+
+  it('leaves the name as it is when the api refuses the new one', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(422, '{"error":{"code":"validation_failed","message":"Some fields are not valid."}}')
+    );
+    await expect(updateProfile('')).rejects.toMatchObject({ code: 'validation_failed' });
+    expect(currentSession()?.user.name).toBe('Alice');
+  });
+
+  it('changes the password with the current one', async () => {
+    fetchMock.mockResolvedValueOnce(answer(204));
+    await changePassword('correct horse', 'battery staple');
+    expect(sent()).toMatchObject({
+      url: 'http://api.test/v1/account/password',
+      body: { current_password: 'correct horse', password: 'battery staple' },
+    });
+    expect(currentSession()?.token).toBe('tok');
+  });
+
+  it('ends the other sessions and keeps this one', async () => {
+    fetchMock.mockResolvedValueOnce(answer(204));
+    await signOutEverywhereElse();
+    expect(sent().url).toBe('http://api.test/v1/account/sign-out-everywhere');
+    expect(fetchMock.mock.calls[0]![1]!.method).toBe('POST');
+    expect(currentSession()?.token).toBe('tok');
   });
 });

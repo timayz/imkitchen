@@ -23,7 +23,22 @@ const alice = { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user
 const me = JSON.stringify({ expires_at: 4_000_000_000, user: alice });
 const signedIn = JSON.stringify({ token: 'tok', expires_at: 4_000_000_000, user: alice });
 
+const list = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
+
 const fetchMock = vi.fn<typeof fetch>();
+
+/** The api of a user whose settings say `language`, when they chose one. */
+function api(language?: string) {
+  fetchMock.mockImplementation(async (url) =>
+    String(url).endsWith('/v1/settings')
+      ? answer(200, JSON.stringify({ list, language }))
+      : answer(200, me)
+  );
+}
+
+function urls(): string[] {
+  return fetchMock.mock.calls.map(([url]) => String(url));
+}
 
 function find(id: string) {
   return elementTree.root!.querySelector(`#${id}`);
@@ -64,7 +79,7 @@ beforeEach(() => {
   setOffline(false);
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue(answer(200, me));
+  api();
   lynx.__globalProps = { language: 'en-US', theme: 'light' };
 });
 
@@ -138,14 +153,73 @@ describe('main, signed in', () => {
 
   it('signs out from the settings', async () => {
     await signedInApp();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     tap('tab-settings');
     expect(find('settings-email')!.textContent).toBe('You sign in with alice@example.com.');
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
     fetchMock.mockResolvedValue(answer(204));
     tap('settings-sign-out');
     await waitFor(() => expect(find('auth-submit')).not.toBeNull());
-    expect(asked(1).url).toBe('http://api.test/v1/auth/sign-out');
+    expect(urls()).toContain('http://api.test/v1/auth/sign-out');
     expect(store.size).toBe(0);
+  });
+
+  it('is read in the language the user chose, whatever the device speaks', async () => {
+    api('fr');
+    const { container } = await signedInApp();
+    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Recettes'));
+    expect(urls()).toEqual(['http://api.test/v1/account', 'http://api.test/v1/settings']);
+    // Kept with the session: the next start is in it from its first render.
+    expect(JSON.parse(store.get('session')!).language).toBe('fr');
+  });
+
+  it('starts in the language kept from the last start, the api reached or not', async () => {
+    fetchMock.mockResolvedValue(answer(499));
+    store.set(
+      'session',
+      JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
+    );
+    const { container } = render(<App />);
+    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    expect(container.querySelector('.h1')!.textContent).toBe('Recettes');
+  });
+
+  it('goes back to the language of the device once the user chose none', async () => {
+    store.set(
+      'session',
+      JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
+    );
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Recipes'));
+    expect(JSON.parse(store.get('session')!).language).toBeUndefined();
+  });
+
+  it('turns to the language chosen in the settings at once, and opens screens in it', async () => {
+    const { container } = await signedInApp();
+    tap('tab-settings');
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+    fetchMock.mockResolvedValue(answer(204));
+    tap('settings-language-fr');
+    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Réglages'));
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(String(url)).toBe('http://api.test/v1/settings/language');
+    expect(JSON.parse(String(init!.body))).toEqual({ language: 'fr' });
+    await waitFor(() => expect(find('settings-language-done')).not.toBeNull());
+    expect(find('settings-language-done')!.textContent).toBe('Enregistré.');
+
+    tap('settings-about');
+    expect(open.mock.calls[0]![0].scheme).toContain('lang=fr');
+  });
+
+  it('asks for the language of a session just opened', async () => {
+    api('fr');
+    render(<App />);
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    type('auth-email', 'root@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    tap('auth-submit');
+    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    await waitFor(() => expect(find('tab-recipes')!.textContent).toBe('Recettes'));
   });
 });
 

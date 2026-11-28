@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { en } from './en.js';
 import { fr } from './fr.js';
-import { locale, t } from './index.js';
+import { locale, speak, t } from './index.js';
 
 function host(props: Record<string, unknown> | null) {
   vi.stubGlobal('lynx', { __globalProps: props });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  speak(null);
+});
 
 describe('locale', () => {
   it('is French for any French tag', () => {
@@ -24,6 +27,29 @@ describe('locale', () => {
   it('is English when the host says nothing', () => {
     host(null);
     expect(locale()).toBe('en');
+  });
+});
+
+describe('the language the user chose', () => {
+  it('comes before the one of the device', () => {
+    host({ language: 'en-US' });
+    speak('fr');
+    expect(locale()).toBe('fr');
+    expect(t('tabs.groceries')).toBe('Courses');
+    speak(null);
+    expect(locale()).toBe('en');
+  });
+
+  it('is the one the container was opened with until the session is read', () => {
+    host({ language: 'en-US', pageQuery: { lang: 'fr' } });
+    expect(locale()).toBe('fr');
+    host({ language: 'fr-FR', queryItems: { lang: 'en' } });
+    expect(locale()).toBe('en');
+  });
+
+  it('is not one the app does not speak', () => {
+    host({ language: 'fr-FR', pageQuery: { lang: 'de' } });
+    expect(locale()).toBe('fr');
   });
 });
 
