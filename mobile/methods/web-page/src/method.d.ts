@@ -1,0 +1,25 @@
+/** Show a page of the web to the person and take it as it is shown. */
+export interface OpenRequest {
+  /** The address of the page to show, http or https. */
+  url: string;
+  /** What the button that takes the page says. */
+  doneLabel: string;
+  /** What the button that leaves without taking it says. */
+  cancelLabel: string;
+  /** A line said above the page: what to do there. */
+  hint?: string;
+  /** The most the page may weigh, in bytes of UTF-8. */
+  maxBytes: number;
+}
+
+export interface OpenResponse {
+  /** `false` when the person left without taking the page. */
+  taken: boolean;
+  /** The page weighs more than `maxBytes`: it is not handed over. */
+  tooLarge?: boolean;
+  /** The address the page was shown at. */
+  url?: string;
+  html?: string;
+}
+
+declare function open(params: OpenRequest, callback: (result: OpenResponse) => void): void;

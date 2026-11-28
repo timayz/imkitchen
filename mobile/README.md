@@ -32,6 +32,7 @@ the other tabs are empty until their features land.
 | `src/styles/fonts.css`, `src/assets/fonts/` | Fraunces SemiBold (Latin subset, SIL OFL) for headings, inlined as base64 into every bundle |
 | `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
 | `methods/picture/` | `sparkling-picture`: one picture chosen with the photo picker of the system, handed over as a JPEG small enough to upload; no permission asked |
+| `src/lib/web-page.ts`, `methods/web-page/` | `sparkling-web-page`: a page of the web shown to the person in a web view of the platform, and handed over as it is shown once they say so: how a recipe is imported from a site that refuses the api |
 | `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for cooking mode (#824) |
 | `scripts/icons.mjs` | Renders launcher, splash and store icons from `resource/icon.svg` (`npm run icons`) |
 | `scripts/nav-icons.mjs` | Renders the tab bar icons into `src/assets/icons/*.png` (`npm run icons`) |
@@ -160,7 +161,33 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
-| `recipe-import` | — | The address of a page that holds a recipe; the api fetches and reads it |
+| `recipe-import` | `url?` | The address of a page that holds a recipe; the api fetches and reads it. A page the api cannot fetch is opened here for the person, and sent as they are shown it (below). With `url` (a page shared to the app), it is imported at once |
+
+### Importing from a site that refuses the api
+
+Some sites only answer the browsers of people: they answer the api `403`,
+or a check that a person is there, and the import is refused with
+`page_unreachable`. The api does not try to pass for a person. The import
+screen then offers to open the page here: `showPage` (`src/lib/web-page.ts`,
+`methods/web-page`) shows it in a web view of the platform (`WebView`,
+`WKWebView`), fetched by the device of the person, who passes what the site
+asks and taps Import. The page as it is shown then goes to the api as
+`html`, next to the address it is shown at, and the api reads the recipe on
+it without fetching anything (`POST /v1/recipes/import`).
+
+- What is sent is held to the api's bound (`PAGE_MAX_BYTES`, 4 MiB of
+  UTF-8): a heavier page never crosses the bridge, and the screen says so.
+- A site the api reads on its own never opens the web view.
+- On Android a page shared to imkitchen from a browser (the share sheet,
+  `ShareActivity`) opens the import screen on its address, in the task of
+  the app, which starts under it when it was not running. iOS has no such
+  entry: an app is only in the share sheet there through a share extension,
+  a target of its own, which the shell does not have.
+- A check that a person is there cannot be passed for them: on the emulator
+  Cloudflare asks for it, and the flow is tested there with a page served
+  from the machine (`http://10.0.2.2:<port>/…`, which the api cannot fetch
+  and the web view can). A headless emulator needs `-feature -Vulkan`, or
+  it dies when the web view first draws.
 
 ### Known quirks
 

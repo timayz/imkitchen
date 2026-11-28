@@ -122,7 +122,8 @@ dependencies {
         project(":sparkling-picture"),
         project(":sparkling-secure-store"),
         project(":sparkling-storage"),
-        project(":sparkling-timer-alarm")
+        project(":sparkling-timer-alarm"),
+        project(":sparkling-web-page")
     ).forEach { dep -> add("implementation", dep) }
     // END SPARKLING AUTOLINK
 }

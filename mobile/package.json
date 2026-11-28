@@ -10,7 +10,8 @@
     "sparkling-picture": "file:methods/picture",
     "sparkling-secure-store": "file:methods/secure-store",
     "sparkling-storage": "2.0.1",
-    "sparkling-timer-alarm": "file:methods/timer-alarm"
+    "sparkling-timer-alarm": "file:methods/timer-alarm",
+    "sparkling-web-page": "file:methods/web-page"
   },
   "devDependencies": {
     "@lynx-js/qrcode-rsbuild-plugin": "0.7.4",

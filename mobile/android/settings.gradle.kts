@@ -46,7 +46,8 @@ val sparklingAutolinkProjects = listOf<Pair<String, java.io.File>>(
   "sparkling-picture" to file("../node_modules/sparkling-picture/android"),
   "sparkling-secure-store" to file("../node_modules/sparkling-secure-store/android"),
   "sparkling-storage" to file("../node_modules/sparkling-storage/android"),
-  "sparkling-timer-alarm" to file("../node_modules/sparkling-timer-alarm/android")
+  "sparkling-timer-alarm" to file("../node_modules/sparkling-timer-alarm/android"),
+  "sparkling-web-page" to file("../node_modules/sparkling-web-page/android")
 )
 sparklingAutolinkProjects.forEach { (name, dir) ->
     include(":$name")

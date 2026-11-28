@@ -61,6 +61,12 @@ export const en = {
   'import.url': 'Address of the page',
   'import.submit': 'Import the recipe',
   'import.importing': 'Importing…',
+  'import.open.text':
+    'Some sites only answer the browser of a person. Open the page here and, once it shows the recipe, tap Import.',
+  'import.open': 'Open the page',
+  'import.page.done': 'Import',
+  'import.page.hint': 'Pass what the site asks. Once the recipe is shown, tap Import.',
+  'import.too_heavy': 'This page is too heavy to be imported: it weighs more than 4 MB.',
 
   'dishes.empty': 'Your dishes will be here, each made of the recipes you cook together.',
   'list.empty': 'The meals you plan to cook will be here.',

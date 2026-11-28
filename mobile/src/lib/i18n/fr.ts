@@ -63,6 +63,13 @@ export const fr: Record<MessageKey, string> = {
   'import.url': 'Adresse de la page',
   'import.submit': 'Importer la recette',
   'import.importing': 'Importation…',
+  'import.open.text':
+    'Certains sites ne répondent qu’au navigateur d’une personne. Ouvrez la page ici et, une fois la recette affichée, touchez Importer.',
+  'import.open': 'Ouvrir la page',
+  'import.page.done': 'Importer',
+  'import.page.hint':
+    'Faites ce que le site demande. Une fois la recette affichée, touchez Importer.',
+  'import.too_heavy': 'Cette page est trop lourde pour être importée : elle pèse plus de 4 Mo.',
 
   'dishes.empty': 'Vos plats seront ici, chacun fait des recettes que vous cuisinez ensemble.',
   'list.empty': 'Les repas que vous prévoyez de cuisiner seront ici.',

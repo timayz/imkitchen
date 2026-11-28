@@ -14,5 +14,6 @@ let sparklingAutolinkModules: [SparklingAutolinkModule] = [
     SparklingAutolinkModule(name: "sparkling-picture", iosModuleName: "Picture", className: "PictureChooseMethod"),
     SparklingAutolinkModule(name: "sparkling-secure-store", iosModuleName: "SecureStore", className: "SecureStoreGetMethod"),
     SparklingAutolinkModule(name: "sparkling-storage", iosModuleName: "SPKStorage", className: "StorageMethod"),
-    SparklingAutolinkModule(name: "sparkling-timer-alarm", iosModuleName: "TimerAlarm", className: "TimerAlarmScheduleMethod")
+    SparklingAutolinkModule(name: "sparkling-timer-alarm", iosModuleName: "TimerAlarm", className: "TimerAlarmScheduleMethod"),
+    SparklingAutolinkModule(name: "sparkling-web-page", iosModuleName: "WebPage", className: "WebPageOpenMethod")
 ]
