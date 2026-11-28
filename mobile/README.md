@@ -12,7 +12,8 @@ and keeps their recipes, written by hand or imported from a page of the web,
 and the dishes they compose of them, fills their list by generating it or
 by picking its meals, and sets how the list is generated, the language they
 read and their account, cooks a recipe a step at a time, and checks their
-groceries in the shop, both with or without a connection.
+groceries in the shop, both with or without a connection. A tutorial walks a
+new user through all of it, in five steps done with what they really do.
 
 ## Layout
 
@@ -32,6 +33,7 @@ groceries in the shop, both with or without a connection.
 | `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
 | `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), and for each recipe being cooked the step the user is on and the timers they started |
 | `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked that the api has not taken yet, sent once it answers again |
+| `src/lib/api/tutorial.ts`, `src/lib/tutorial.ts` | The tutorial of the user, which is the api's: read, skip, start over; held for the `main` bundle and read again each time it may have moved (below) |
 | `src/lib/timer-alarm.ts`, `src/lib/keep-awake.ts`, `src/lib/countdown.ts` | The ring of a cooking timer handed to the system, the screen kept on, and what is left of a timer counted from the time it rings at |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
@@ -82,6 +84,24 @@ reached its time is left alone, since cancelling its alarm is what silences
 the ring; it is cancelled when the user stops it, and with the cooking. What
 the device keeps belongs to the user who signed in last (`claimKitchen`): it
 stays through a session that ends, and is forgotten when someone else signs in.
+
+### Tutorial
+
+The five steps (a recipe written or imported, a dish composed, the settings
+changed, the list filled, an item of the groceries checked) are kept by the
+api, so the tutorial is the same on every device and in the web application:
+the app keeps nothing of it. `main` shows the step the user is at above every
+tab (`src/pages/main/Tutorial.tsx`), with the way to where it is done, and
+every step when asked; it is skipped from there, and skipped or started over
+from the settings.
+
+No command does a step for its own sake, and the api notes one a moment after
+the command that does it. So the tutorial is read again when the tab changes,
+when `main` is back in front (a screen pushed on top wrote a recipe), and
+1.5 s after any command of `main` went through (`onCommand` of the client),
+once more at 4 s should the api be late. Nothing is asked once it is skipped
+or done. Without a connection it stays as it was last read, and an app
+started without one shows none.
 
 ### Talking to the api
 
@@ -199,7 +219,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, name, password, the other devices, sign out) |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
@@ -250,6 +270,8 @@ it without fetching anything (`POST /v1/recipes/import`).
   `FormData`/`Blob`: the app talks to the api with a token and JSON bodies.
   It does take an `ArrayBuffer` as a body, which is how a picture is sent;
   the runtime has no `atob`, hence `src/lib/base64.ts`.
+- The Lynx `clearTimeout` throws when handed more than the timer:
+  `timers.forEach(clearTimeout)` passes the index and the array too. Wrap it.
 - Sparkling (Android) tells a page it is back in front with its own
   `viewAppeared` global event; Lynx's `onShow` never comes. `useShown`
   listens to both.

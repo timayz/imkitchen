@@ -157,6 +157,39 @@ export const en = {
   'groceries.waiting': '%{count} items will be sent once the connection is back.',
   'groceries.waiting.one': '1 item will be sent once the connection is back.',
 
+  'tutorial.title': 'Get started',
+  'tutorial.text':
+    'Five steps through imkitchen, done with your own recipes, in any order. Leave whenever you like: imkitchen remembers where you are, on every device.',
+  'tutorial.done.title': 'You went through the tutorial',
+  'tutorial.done.text':
+    'Every step is done: imkitchen is yours. The tutorial can be started over from the settings.',
+  'tutorial.step_done': '%{title}, done',
+  'tutorial.all_steps': 'All the steps',
+  'tutorial.one_step': 'Only the step you are at',
+  'tutorial.skip': 'Skip the tutorial',
+  'tutorial.close': 'Close the tutorial',
+  'tutorial.recipe': 'Write or import a recipe',
+  'tutorial.recipe.text':
+    'Everything starts with your recipes: write one, or import it from a page you like.',
+  'tutorial.recipe.write': 'Write a recipe',
+  'tutorial.recipe.import': 'Import a recipe',
+  'tutorial.plat': 'Compose a dish',
+  'tutorial.plat.text': 'A dish brings recipes together, in the order they are served.',
+  'tutorial.plat.compose': 'Compose a dish',
+  'tutorial.settings': 'Set up your list',
+  'tutorial.settings.text':
+    'Change how many people you cook for, how many meals your list holds or what they are drawn from, or choose the language you read.',
+  'tutorial.settings.open': 'Open the settings',
+  'tutorial.list': 'Fill your list',
+  'tutorial.list.text':
+    'Let imkitchen draw your meals as your settings say, or pick a meal yourself.',
+  'tutorial.list.open': 'Go to your list',
+  'tutorial.list.pick': 'Pick a meal',
+  'tutorial.groceries': 'Do the groceries',
+  'tutorial.groceries.text':
+    'What your list takes, added up: check an item once it is in your basket.',
+  'tutorial.groceries.open': 'Open the groceries',
+
   'settings.saved': 'Saved.',
   'settings.save': 'Save',
   'settings.saving': 'Saving…',
@@ -173,6 +206,11 @@ export const en = {
   'settings.language': 'Language',
   'settings.language.hint': 'The language imkitchen is read in, on every device you sign in on.',
   'settings.language.device': 'The language of the device',
+  'settings.tutorial': 'Tutorial',
+  'settings.tutorial.at': 'You are at step %{number} of %{count}.',
+  'settings.tutorial.skipped': 'You skipped the tutorial.',
+  'settings.tutorial.completed': 'You went through every step of the tutorial.',
+  'settings.tutorial.restart': 'Start the tutorial over',
   'settings.account': 'Your account',
   'settings.account.email': 'You sign in with %{email}.',
   'settings.name': 'Name',

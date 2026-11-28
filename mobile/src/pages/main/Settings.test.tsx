@@ -16,6 +16,7 @@ import {
   loadSession,
 } from '../../lib/session.js';
 import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { forgetTutorial, refreshTutorial } from '../../lib/tutorial.js';
 import { Settings } from './Settings.js';
 
 const alice: Session = {
@@ -42,6 +43,31 @@ async function opened(session: Session = alice, settings: unknown = standing) {
   return rendered;
 }
 
+/** The tutorial of a user who did `done` steps, as the api says it. */
+function tutorial(done: number, skipped = false) {
+  return {
+    steps: ['recipe', 'plat', 'settings', 'list', 'groceries'].map((step, index) => ({
+      step,
+      completed: index < done,
+    })),
+    skipped,
+    completed: done === 5,
+  };
+}
+
+/** The tab as it opens once the shell has read `said`, the tutorial of the user. */
+async function openedAt(said: unknown) {
+  store.set('session', JSON.stringify(alice));
+  await loadSession();
+  fetchMock.mockResolvedValueOnce(answer(200, said));
+  await refreshTutorial();
+  return opened();
+}
+
+function off(id: string): boolean {
+  return find(id)!.getAttribute('class')!.includes('button--disabled');
+}
+
 /** The lines marked as the ones chosen. */
 function chosen(container: Element): string[] {
   return [...container.querySelectorAll('.row')]
@@ -53,6 +79,7 @@ beforeEach(() => {
   open.mockReset();
   store.clear();
   forgetSessionInMemory();
+  forgetTutorial();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset();
   lynx.__globalProps = { language: 'en-US', theme: 'light' };
@@ -158,6 +185,60 @@ describe('settings', () => {
     tap('settings-language-fr');
     await waitFor(() => expect(find('settings-language-error')).not.toBeNull());
     expect(currentSession()?.language).toBeUndefined();
+  });
+
+  it('says nothing of the tutorial until the api said where the user is', async () => {
+    await opened();
+    expect(find('settings-tutorial-state')).toBeNull();
+    expect(find('settings-tutorial-skip')).toBeNull();
+  });
+
+  it('says the step of the tutorial the user is at, and skips it', async () => {
+    await openedAt(tutorial(1));
+    expect(find('settings-tutorial-state')!.textContent).toBe('You are at step 2 of 5.');
+    expect(off('settings-tutorial-skip')).toBe(false);
+    expect(off('settings-tutorial-restart')).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('settings-tutorial-skip');
+    await waitFor(() =>
+      expect(find('settings-tutorial-state')!.textContent).toBe('You skipped the tutorial.')
+    );
+    expect(last()).toMatchObject({ method: 'POST', url: 'http://api.test/v1/tutorial/skip' });
+    expect(off('settings-tutorial-skip')).toBe(true);
+    expect(off('settings-tutorial-restart')).toBe(false);
+  });
+
+  it('starts a skipped tutorial over', async () => {
+    await openedAt(tutorial(2, true));
+    expect(find('settings-tutorial-state')!.textContent).toBe('You skipped the tutorial.');
+
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('settings-tutorial-restart');
+    await waitFor(() =>
+      expect(find('settings-tutorial-state')!.textContent).toBe('You are at step 1 of 5.')
+    );
+    expect(last()).toMatchObject({ method: 'POST', url: 'http://api.test/v1/tutorial/restart' });
+    // Nothing is done yet: there is nothing to start over.
+    expect(off('settings-tutorial-restart')).toBe(true);
+  });
+
+  it('starts over a tutorial the user went through', async () => {
+    await openedAt(tutorial(5));
+    expect(find('settings-tutorial-state')!.textContent).toBe(
+      'You went through every step of the tutorial.'
+    );
+    expect(off('settings-tutorial-skip')).toBe(true);
+    expect(off('settings-tutorial-restart')).toBe(false);
+  });
+
+  it('says so when the tutorial cannot be skipped, and leaves it as it is', async () => {
+    await openedAt(tutorial(0));
+    expect(off('settings-tutorial-restart')).toBe(true);
+    fetchMock.mockResolvedValueOnce(answer(499));
+    tap('settings-tutorial-skip');
+    await waitFor(() => expect(find('settings-tutorial-error')).not.toBeNull());
+    expect(find('settings-tutorial-state')!.textContent).toBe('You are at step 1 of 5.');
   });
 
   it('sets the name the account shows', async () => {

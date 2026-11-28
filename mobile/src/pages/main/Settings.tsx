@@ -20,28 +20,37 @@ import { LOCALES, type Locale, type MessageKey, spoken, t } from '../../lib/i18n
 import { push } from '../../lib/nav.js';
 import { whole } from '../../lib/recipe-form.js';
 import type { Session } from '../../lib/session.js';
+import { currentStep, restart, skip, stepNumber, useTutorial } from '../../lib/tutorial.js';
 import { Button } from '../../ui/Button.js';
 import { TextField } from '../../ui/TextField.js';
 import './Settings.css';
 
 /** A part of the settings: what one command of the api sets. */
-type Part = 'list' | 'language' | 'name' | 'password' | 'sessions';
+type Part = 'list' | 'language' | 'tutorial' | 'name' | 'password' | 'sessions';
 
 /** The languages to choose among: the one of the device first. */
 const LANGUAGES: (Locale | null)[] = [null, ...(Object.keys(LOCALES) as Locale[])];
 
 /**
  * The settings of the user and their account: how their list is generated,
- * the language they read, the name the account shows, its password and the
- * devices it is signed in on.
+ * the language they read, the tutorial, the name the account shows, its
+ * password and the devices it is signed in on.
  *
  * Each part is set on its own, as a whole, by a command of the api's: what
  * is set here is set on every device the user signs in on, and what the api
  * refuses is said in the part it was asked of. The settings are read from
  * the api each time the tab is opened; the account is who the session signs
- * in.
+ * in. The tutorial is the one the shell shows above the tabs
+ * (`lib/tutorial.ts`): it is skipped and started over from here.
  */
-export function Settings({ session }: { session: Session }) {
+export function Settings({
+  session,
+  onTutorialRestart,
+}: {
+  session: Session;
+  /** The tutorial was started over: it is shown again, above the tabs. */
+  onTutorialRestart?: () => void;
+}) {
   // `null` until the api answered.
   const [standing, setStanding] = useState<Standing | null>(null);
   const [unread, setUnread] = useState<unknown>(null);
@@ -54,6 +63,8 @@ export function Settings({ session }: { session: Session }) {
   const password = useRef('');
   // The fields of the password are emptied once it is changed: new ones.
   const [passwordTurn, setPasswordTurn] = useState(0);
+  // `null` until the api said where the user is.
+  const tutorial = useTutorial();
 
   // The part being set, the one that was just set, and the one refused.
   const [busy, setBusy] = useState<Part | 'leaving' | null>(null);
@@ -146,6 +157,12 @@ export function Settings({ session }: { session: Session }) {
 
   const listRefused = fieldMessage(refused('list'), 'sources');
 
+  const step = tutorial ? currentStep(tutorial) : undefined;
+  // What there is to start over: a step done, or a tutorial skipped.
+  const begun =
+    tutorial !== null && (tutorial.skipped || tutorial.steps.some((one) => one.completed));
+  const tutorialError = refused('tutorial');
+
   return (
     <>
       <text className="h2 settings__first">{t('settings.list')}</text>
@@ -217,6 +234,45 @@ export function Settings({ session }: { session: Session }) {
         ))}
       </view>
       {said('language')}
+
+      {tutorial !== null && (
+        <>
+          <text className="h2">{t('settings.tutorial')}</text>
+          <text id="settings-tutorial-state" className="muted">
+            {step !== undefined
+              ? t('settings.tutorial.at', {
+                  number: stepNumber(step),
+                  count: tutorial.steps.length,
+                })
+              : t(tutorial.completed ? 'settings.tutorial.completed' : 'settings.tutorial.skipped')}
+          </text>
+          {/* Both stay where they are: one tap never lands on the other. */}
+          <Button
+            id="settings-tutorial-skip"
+            kind="quiet"
+            label={t('tutorial.skip')}
+            onTap={() => void set('tutorial', skip)}
+            disabled={busy !== null || step === undefined}
+          />
+          <Button
+            id="settings-tutorial-restart"
+            kind="quiet"
+            label={t('settings.tutorial.restart')}
+            onTap={() =>
+              void set('tutorial', async () => {
+                await restart();
+                onTutorialRestart?.();
+              })
+            }
+            disabled={busy !== null || !begun}
+          />
+          {tutorialError !== null && (
+            <text id="settings-tutorial-error" className="notice notice--error">
+              {errorMessage(tutorialError)}
+            </text>
+          )}
+        </>
+      )}
 
       <text className="h2">{t('settings.account')}</text>
       <text id="settings-email" className="muted">

@@ -22,6 +22,7 @@ import { Groceries } from './Groceries.js';
 import { List } from './List.js';
 import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
+import { Tutorial } from './Tutorial.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
@@ -89,7 +90,8 @@ export function App() {
 /**
  * The shell: one native container hosting the tabs, each a screen of its
  * own feature. Screens opened from a tab are separate bundles, pushed on top.
- * Above every tab, the recipes being cooked, to come back to.
+ * Above every tab, the step of the tutorial the user is at, and the recipes
+ * being cooked, to come back to.
  *
  * Whatever the tab, the groceries checked without a connection are sent
  * once the api answers again (`lib/groceries.ts`): it is asked from time to
@@ -115,6 +117,19 @@ function Shell({ session }: { session: Session }) {
     if (tab !== 'groceries') void sendChecks();
   });
 
+  // The tutorial started over is at the top of the page: so is the user.
+  const toTop = () => {
+    try {
+      lynx
+        .createSelectorQuery()
+        .select('#shell-scroll')
+        .invoke({ method: 'scrollTo', params: { offset: 0, smooth: true } })
+        .exec();
+    } catch {
+      // A host without the method: the tutorial is a scroll away.
+    }
+  };
+
   const tabs: Tab<TabKey>[] = TABS.map((key) => ({
     key,
     label: t(`tabs.${key}`),
@@ -125,12 +140,13 @@ function Shell({ session }: { session: Session }) {
     <Screen>
       {offline && <OfflineBanner onRetry={() => void refreshSession()} />}
       <view className="shell__body">
-        <scroll-view className="shell__scroll" scroll-orientation="vertical">
+        <scroll-view id="shell-scroll" className="shell__scroll" scroll-orientation="vertical">
           <view className="content">
+            <Tutorial tab={tab} onTab={setTab} />
             <Cooking />
             <text className="h1">{t(`tabs.${tab}`)}</text>
             {tab === 'settings' ? (
-              <Settings session={session} />
+              <Settings session={session} onTutorialRestart={toTop} />
             ) : tab === 'recipes' ? (
               <Recipes />
             ) : tab === 'dishes' ? (

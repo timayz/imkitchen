@@ -120,6 +120,17 @@ function userAgent(): string {
   return `imkitchen-mobile/${APP_VERSION} (${system})`;
 }
 
+const commandListeners = new Set<() => void>();
+
+/**
+ * Calls `listener` each time the api took a command of this bundle: what
+ * follows the commands of the user (the tutorial) reads again then.
+ */
+export function onCommand(listener: () => void): () => void {
+  commandListeners.add(listener);
+  return () => commandListeners.delete(listener);
+}
+
 /** Rejects with a `NetworkError` after `ms`; the call itself keeps running. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -204,6 +215,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(response.status, refusal.code, refusal.message ?? '', refusal.fields ?? []);
   }
 
+  if (method !== 'GET' && session) {
+    commandListeners.forEach((listener) => {
+      try {
+        listener();
+      } catch {
+        // The command went through, whatever follows it.
+      }
+    });
+  }
   return { status: response.status, body: json as T };
 }
 

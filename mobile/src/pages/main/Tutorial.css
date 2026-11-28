@@ -1,0 +1,101 @@
+.tutorial {
+  padding: 16px;
+  gap: 12px;
+}
+
+.tutorial__label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+/* A step: its number, then what it asks and where it is done. */
+.tutorial__step {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.tutorial__badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--color-line);
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial__badge--at {
+  border-color: var(--color-ink);
+}
+
+.tutorial__badge--done {
+  border-color: var(--color-ink);
+  background-color: var(--color-ink);
+}
+
+.tutorial__number {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tutorial__number--done {
+  color: var(--color-paper);
+}
+
+.tutorial__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* On the line of the number. */
+.tutorial__title {
+  font-size: 15px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tutorial__title--done {
+  color: var(--color-ink-muted);
+}
+
+.tutorial__ways {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.tutorial__foot {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.tutorial__link {
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.tutorial__link--quiet {
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
+
+.tutorial__link--off {
+  opacity: 0.5;
+}
+
+.tutorial__refusal {
+  align-self: stretch;
+}
