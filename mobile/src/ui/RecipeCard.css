@@ -1,0 +1,44 @@
+.rcard {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+/* The colour of the line while the picture loads, and for a recipe without one. */
+.rcard__picture {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-line);
+  overflow: hidden;
+}
+
+.rcard__image {
+  width: 64px;
+  height: 64px;
+}
+
+.rcard__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rcard__title {
+  font-size: 16px;
+  line-height: 21px;
+  font-family: 'Fraunces';
+  color: var(--color-ink);
+}
+
+.rcard__meta {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-ink-muted);
+}

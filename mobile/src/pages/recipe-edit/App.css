@@ -1,0 +1,73 @@
+/* Preparation, cooking, servings: three numbers side by side. */
+.edit__numbers {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.edit__number {
+  flex: 1;
+}
+
+/* An ingredient or a step, and what the api refused of it under it. */
+.edit__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edit__cells {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit__quantity {
+  width: 64px;
+}
+
+.edit__unit {
+  width: 72px;
+}
+
+.edit__name {
+  flex: 1;
+}
+
+.edit__remove {
+  width: 32px;
+  height: 48px;
+  font-size: 24px;
+  line-height: 48px;
+  text-align: center;
+  color: var(--color-ink-muted);
+}
+
+.edit__step-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.edit__timer {
+  width: 140px;
+}
+
+.edit__picture {
+  width: 160px;
+  height: 120px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-line);
+}
+
+.edit__picture-actions {
+  display: flex;
+  flex-direction: row;
+  gap: 24px;
+}
+
+.edit__picture-remove {
+  color: var(--color-danger);
+}

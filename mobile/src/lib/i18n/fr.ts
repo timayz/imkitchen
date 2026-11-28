@@ -7,7 +7,63 @@ export const fr: Record<MessageKey, string> = {
   'tabs.groceries': 'Courses',
   'tabs.settings': 'Réglages',
 
-  'recipes.empty': 'Vos recettes seront ici, écrites à la main ou importées.',
+  'recipes.new': 'Nouvelle recette',
+  'recipes.import': 'Importer',
+  'recipes.search': 'Titre ou ingrédient',
+  'recipes.empty':
+    'Vous n’avez pas encore de recette. Écrivez la première, ou importez-la d’un site que vous aimez.',
+  'recipes.none_found': 'Aucune recette trouvée.',
+  'recipes.more': 'Plus de recettes',
+
+  'recipe.minutes': '%{minutes} min',
+  'recipe.serves': 'Pour %{count} personnes',
+  'recipe.serves.one': 'Pour 1 personne',
+  'recipe.prep': 'Préparation',
+  'recipe.cook': 'Cuisson',
+  'recipe.servings': 'Personnes',
+  'recipe.ingredients': 'Ingrédients',
+  'recipe.instructions': 'Étapes',
+  'recipe.timer': 'Puis attendre %{minutes} min',
+  'recipe.edit': 'Modifier',
+  'recipe.delete': 'Supprimer…',
+  'recipe.delete.warning':
+    'La recette disparaît pour de bon, avec sa photo. Elle quitte les plats et la liste dont elle fait partie.',
+  'recipe.delete.confirm': 'Supprimer la recette',
+
+  'recipe.new.title': 'Nouvelle recette',
+  'recipe.edit.title': 'Modifier la recette',
+  'recipe.title': 'Titre',
+  'recipe.description': 'Description',
+  'recipe.prep_minutes': 'Prépa. (min)',
+  'recipe.cook_minutes': 'Cuisson (min)',
+  'recipe.ingredients.hint':
+    'Un ingrédient par ligne : combien, dans quelle unité, et ce que c’est. Une ligne laissée vide n’est pas gardée.',
+  'recipe.ingredient.quantity': 'Qté',
+  'recipe.ingredient.unit': 'Unité',
+  'recipe.ingredient.name': 'Ingrédient',
+  'recipe.ingredient.add': 'Ajouter un ingrédient',
+  'recipe.instructions.hint':
+    'Une étape par ligne, dans l’ordre où elles se font, chacune avec les minutes à attendre une fois faite quand il y a quelque chose à attendre.',
+  'recipe.instruction': 'Étape %{number}',
+  'recipe.instruction.timer': 'Minuteur (min)',
+  'recipe.instruction.add': 'Ajouter une étape',
+  'recipe.row.remove': 'Retirer cette ligne',
+  'recipe.picture': 'Photo',
+  'recipe.picture.choose': 'Choisir une photo',
+  'recipe.picture.change': 'Choisir une autre photo',
+  'recipe.picture.remove': 'Retirer cette photo',
+  'recipe.picture.not_chosen': 'Cette photo n’a pas pu être lue. Choisissez-en une autre.',
+  'recipe.save': 'Enregistrer la recette',
+  'recipe.saving': 'Enregistrement…',
+  'recipe.saved_without_picture': 'La recette est enregistrée, sans la photo.',
+
+  'import.title': 'Importer une recette',
+  'import.text':
+    'Collez l’adresse d’une page qui contient une recette. Elle devient l’une des vôtres, à modifier comme une recette que vous avez écrite.',
+  'import.url': 'Adresse de la page',
+  'import.submit': 'Importer la recette',
+  'import.importing': 'Importation…',
+
   'dishes.empty': 'Vos plats seront ici, chacun fait des recettes que vous cuisinez ensemble.',
   'list.empty': 'Les repas que vous prévoyez de cuisiner seront ici.',
   'groceries.empty': 'Ce qu’il faut acheter pour votre liste sera ici.',
@@ -43,5 +99,6 @@ export const fr: Record<MessageKey, string> = {
   'error.unexpected': 'Ce n’est pas possible pour le moment. Réessayez dans un instant.',
 
   'common.back': 'Retour',
+  'common.cancel': 'Annuler',
   'common.retry': 'Réessayer',
 };

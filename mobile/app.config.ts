@@ -24,6 +24,9 @@ const lynxConfig = defineConfig({
       // Keep in step with `Bundle` in src/lib/nav.ts.
       main: './src/pages/main/index.tsx',
       about: './src/pages/about/index.tsx',
+      recipe: './src/pages/recipe/index.tsx',
+      'recipe-edit': './src/pages/recipe-edit/index.tsx',
+      'recipe-import': './src/pages/recipe-import/index.tsx',
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),

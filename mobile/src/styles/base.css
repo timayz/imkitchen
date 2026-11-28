@@ -13,6 +13,11 @@
   flex-direction: column;
 }
 
+/* The scroll-view of a screen that is all one scrolling page. */
+.page__scroll {
+  height: 100%;
+}
+
 .content {
   padding: 20px;
   display: flex;
@@ -25,6 +30,15 @@
   font-family: 'Fraunces';
   font-weight: 400;
   letter-spacing: -0.5px;
+  color: var(--color-ink);
+}
+
+/* The title of a part of a screen. */
+.h2 {
+  margin-top: 8px;
+  font-size: 20px;
+  font-family: 'Fraunces';
+  font-weight: 400;
   color: var(--color-ink);
 }
 

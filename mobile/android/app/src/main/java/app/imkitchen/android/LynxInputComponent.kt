@@ -61,13 +61,14 @@ class LynxInputComponent(context: LynxContext?) : LynxUI<AppCompatEditText>(cont
     }
   }
 
-  /** `text` (default) | `password` | `email` | `number` | `digit` | `tel`. */
+  /** `text` (default) | `password` | `email` | `url` | `number` | `digit` | `tel`. */
   @LynxProp(name = "type")
   fun setType(value: String) {
     password = value == "password"
     mView.inputType = when (value) {
       "password" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
       "email" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+      "url" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
       "number" -> InputType.TYPE_CLASS_NUMBER
       "digit" -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
       "tel" -> InputType.TYPE_CLASS_PHONE

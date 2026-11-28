@@ -5,7 +5,63 @@ export const en = {
   'tabs.groceries': 'Groceries',
   'tabs.settings': 'Settings',
 
-  'recipes.empty': 'Your recipes will be here, written by hand or imported.',
+  'recipes.new': 'New recipe',
+  'recipes.import': 'Import',
+  'recipes.search': 'Title or ingredient',
+  'recipes.empty':
+    'You have no recipe yet. Write your first one, or import it from a site you like.',
+  'recipes.none_found': 'No recipe is found.',
+  'recipes.more': 'More recipes',
+
+  'recipe.minutes': '%{minutes} min',
+  'recipe.serves': 'Serves %{count}',
+  'recipe.serves.one': 'Serves 1',
+  'recipe.prep': 'Preparation',
+  'recipe.cook': 'Cooking',
+  'recipe.servings': 'Servings',
+  'recipe.ingredients': 'Ingredients',
+  'recipe.instructions': 'Steps',
+  'recipe.timer': 'Then wait %{minutes} min',
+  'recipe.edit': 'Edit',
+  'recipe.delete': 'Delete…',
+  'recipe.delete.warning':
+    'The recipe is gone for good, with its picture. It leaves the dishes and the list it is part of.',
+  'recipe.delete.confirm': 'Delete the recipe',
+
+  'recipe.new.title': 'New recipe',
+  'recipe.edit.title': 'Edit the recipe',
+  'recipe.title': 'Title',
+  'recipe.description': 'Description',
+  'recipe.prep_minutes': 'Prep. (min)',
+  'recipe.cook_minutes': 'Cooking (min)',
+  'recipe.ingredients.hint':
+    'One ingredient per row: how much of it, in what unit, and what it is. A row left blank is left out.',
+  'recipe.ingredient.quantity': 'Qty',
+  'recipe.ingredient.unit': 'Unit',
+  'recipe.ingredient.name': 'Ingredient',
+  'recipe.ingredient.add': 'Add an ingredient',
+  'recipe.instructions.hint':
+    'One step per row, in the order they are made, each with the minutes to wait once it is done when there is something to wait for.',
+  'recipe.instruction': 'Step %{number}',
+  'recipe.instruction.timer': 'Timer (min)',
+  'recipe.instruction.add': 'Add a step',
+  'recipe.row.remove': 'Remove this row',
+  'recipe.picture': 'Picture',
+  'recipe.picture.choose': 'Choose a picture',
+  'recipe.picture.change': 'Choose another picture',
+  'recipe.picture.remove': 'Remove this picture',
+  'recipe.picture.not_chosen': 'This picture could not be read. Choose another one.',
+  'recipe.save': 'Save the recipe',
+  'recipe.saving': 'Saving…',
+  'recipe.saved_without_picture': 'The recipe is saved, without the picture.',
+
+  'import.title': 'Import a recipe',
+  'import.text':
+    'Paste the address of a page that holds a recipe. It becomes one of yours, to edit like one you wrote.',
+  'import.url': 'Address of the page',
+  'import.submit': 'Import the recipe',
+  'import.importing': 'Importing…',
+
   'dishes.empty': 'Your dishes will be here, each made of the recipes you cook together.',
   'list.empty': 'The meals you plan to cook will be here.',
   'groceries.empty': 'What to buy for your list will be here.',
@@ -41,6 +97,7 @@ export const en = {
   'error.unexpected': 'This is not possible right now. Try again in a moment.',
 
   'common.back': 'Back',
+  'common.cancel': 'Cancel',
   'common.retry': 'Retry',
 };
 

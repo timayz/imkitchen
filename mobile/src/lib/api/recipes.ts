@@ -1,0 +1,133 @@
+import { API_BASE_URL } from '../config.js';
+import { decodeBase64 } from '../base64.js';
+import type { Picture } from '../picture.js';
+import { command, create, read, upload } from './client.js';
+
+/**
+ * The recipes of the user (`/v1/recipes/*`): theirs alone, written by hand
+ * or imported from a page of the web. Once it is there, nothing tells an
+ * imported recipe from a written one.
+ *
+ * One recipe reads as the last command left it. The list follows a moment
+ * later.
+ */
+
+/** One size of a picture. */
+export interface ImageFile {
+  /** Its address, from the root of the api: see `imageUrl`. */
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** The picture a recipe shows, in the two sizes the api keeps it in. */
+export interface RecipeImage {
+  /** For lists and cards: 400 pixels on its longest side at most. */
+  small: ImageFile;
+  /** For the recipe itself: 1200 pixels on its longest side at most. */
+  large: ImageFile;
+}
+
+/** What a recipe takes of one thing. */
+export interface Ingredient {
+  name: string;
+  /** Left out when the recipe does not say ("salt"). */
+  quantity?: number;
+  /** What `quantity` counts ("g"); left out for the thing itself ("2 eggs"). */
+  unit?: string;
+}
+
+/** One step of a recipe. */
+export interface Instruction {
+  text: string;
+  /** The minutes to wait once the step is done, when there is something to wait for. */
+  timer_minutes?: number;
+}
+
+/** What the list shows of a recipe. Times are minutes, 0 when it says none. */
+export interface RecipeSummary {
+  id: string;
+  title: string;
+  description?: string;
+  prep_minutes: number;
+  cook_minutes: number;
+  servings: number;
+  image?: RecipeImage;
+  /** Unix seconds. */
+  created_at: number;
+  updated_at: number;
+}
+
+export interface Recipe extends RecipeSummary {
+  ingredients: Ingredient[];
+  /** The steps, in the order they are made. */
+  instructions: Instruction[];
+}
+
+/** A page of the list, the most recent first. */
+export interface RecipePage {
+  recipes: RecipeSummary[];
+  /** What `after` takes to read the page that follows; left out on the last one. */
+  next?: string;
+}
+
+/**
+ * A number as it is sent: the one that was typed, or what was typed when it
+ * is not one, for the api to refuse.
+ */
+export type Typed = number | string;
+
+/** Everything a recipe says: what writing one and rewriting one take. */
+export interface RecipeBody {
+  title: string;
+  description: string;
+  ingredients: { name: string; quantity?: Typed; unit: string }[];
+  instructions: { text: string; timer_minutes?: Typed }[];
+  prep_minutes?: Typed;
+  cook_minutes?: Typed;
+  servings?: Typed;
+}
+
+/** Where `file` is fetched from: its address needs no token. */
+export function imageUrl(file: ImageFile): string {
+  return `${API_BASE_URL}${file.url}`;
+}
+
+/** A page of the recipes `q` is found in, all of them without it. */
+export function listRecipes(asked: { q?: string; after?: string } = {}): Promise<RecipePage> {
+  return read<RecipePage>(['recipes'], { q: asked.q, after: asked.after });
+}
+
+export function getRecipe(id: string): Promise<Recipe> {
+  return read<Recipe>(['recipes', id]);
+}
+
+export function createRecipe(body: RecipeBody): Promise<Recipe> {
+  return create<Recipe>(['recipes'], body);
+}
+
+/** Sets the recipe to what `body` says, as a whole. */
+export function editRecipe(id: string, body: RecipeBody): Promise<void> {
+  return command('PUT', ['recipes', id], body);
+}
+
+export function deleteRecipe(id: string): Promise<void> {
+  return command('DELETE', ['recipes', id]);
+}
+
+/** How long an import may take: the api fetches the page, then its picture. */
+const IMPORT_TIMEOUT_MS = 60_000;
+
+/** Makes a recipe of the user out of the one the page at `url` holds. */
+export function importRecipe(url: string): Promise<Recipe> {
+  return create<Recipe>(['recipes', 'import'], { url: url.trim() }, IMPORT_TIMEOUT_MS);
+}
+
+/** Gives the recipe `picture`, in place of the one it showed. */
+export function setRecipeImage(id: string, picture: Picture): Promise<void> {
+  return upload(['recipes', id, 'image'], decodeBase64(picture.base64), picture.mimeType);
+}
+
+export function removeRecipeImage(id: string): Promise<void> {
+  return command('DELETE', ['recipes', id, 'image']);
+}

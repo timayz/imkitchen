@@ -1,5 +1,6 @@
 import { useRef } from '@lynx-js/react';
 
+import { os } from '../lib/device.js';
 import { palette, theme } from '../lib/theme.js';
 import './TextField.css';
 
@@ -10,10 +11,24 @@ export interface TextFieldProps {
   /** The text the field starts with. Later values are ignored: see below. */
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'password' | 'email' | 'number';
+  /**
+   * `number` takes digits only, `digit` a decimal separator too; an `email`
+   * and a `url` are left as they are typed.
+   */
+  type?: 'text' | 'password' | 'email' | 'url' | 'number' | 'digit';
+  /** Shown in the field while it is empty. */
+  placeholder?: string;
+  /** Without its label above: a cell of a row, named by its placeholder. */
+  bare?: boolean;
+  /**
+   * A taller field for a text of several lines. Android wraps it and its
+   * return key starts a new line; the iOS host only has the one line, which
+   * scrolls.
+   */
+  multiline?: boolean;
   /** The hosts default to 140: always said. */
   maxlength?: number;
-  confirmType?: 'done' | 'next' | 'go' | 'send';
+  confirmType?: 'done' | 'next' | 'go' | 'search' | 'send';
   onConfirm?: () => void;
   /** Said under the field while nothing is wrong with it. */
   hint?: string;
@@ -33,6 +48,9 @@ export function TextField({
   value,
   onChange,
   type = 'text',
+  placeholder,
+  bare,
+  multiline,
   maxlength = 255,
   confirmType = 'done',
   onConfirm,
@@ -40,15 +58,23 @@ export function TextField({
   error,
 }: TextFieldProps) {
   const initial = useRef(value);
+  const area = multiline === true && os() === 'android';
+  const classes = ['field__input'];
+  if (area) classes.push('field__input--area');
+  if (error) classes.push('field__input--invalid');
   return (
     <view className="field">
-      <text className="field__label">{label}</text>
+      {!bare && <text className="field__label">{label}</text>}
       <input
         id={id}
-        className={error ? 'field__input field__input--invalid' : 'field__input'}
+        className={classes.join(' ')}
         accessibility-label={label}
         value={initial.current}
-        type={type}
+        // `url` is the hosts' own (`LynxInputComponent.kt`, `LynxInput.m`).
+        type={type as Exclude<TextFieldProps['type'], 'url'>}
+        placeholder={placeholder}
+        // Only where the host has it.
+        multiline={area ? true : undefined}
         maxlength={maxlength}
         confirm-type={confirmType}
         // Takes a literal colour, not a CSS variable.

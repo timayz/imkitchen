@@ -8,6 +8,15 @@
   background-color: var(--color-accent);
 }
 
+.button--quiet {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+
+.button--danger {
+  background-color: var(--color-danger);
+}
+
 .button--disabled {
   opacity: 0.5;
 }
@@ -16,4 +25,12 @@
   font-size: 16px;
   font-weight: 600;
   color: var(--color-on-accent);
+}
+
+.button__label--quiet {
+  color: var(--color-ink);
+}
+
+.button__label--danger {
+  color: var(--color-paper);
 }

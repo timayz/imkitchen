@@ -135,6 +135,8 @@ PODS:
     - Sparkling/Utils (= 2.0.1)
   - Sparkling-KeepAwake (0.1.0):
     - SparklingMethod/Core
+  - Sparkling-Picture (0.1.0):
+    - SparklingMethod/Core
   - Sparkling-Router (2.0.1):
     - Mantle (~> 2.2.0)
     - Sparkling-Router/Core (= 2.0.1)
@@ -144,6 +146,8 @@ PODS:
     - Mantle (~> 2.2.0)
     - SparklingMethod/Core
     - SparklingMethod/DIProvider
+  - Sparkling-SecureStore (0.1.0):
+    - SparklingMethod/Core
   - Sparkling-Storage (2.0.1):
     - Sparkling-Storage/Core (= 2.0.1)
     - SparklingMethod/Core
@@ -194,7 +198,9 @@ DEPENDENCIES:
   - SnapKit
   - Sparkling (= 2.0.1)
   - Sparkling-KeepAwake (from `../node_modules/sparkling-keep-awake/ios`)
+  - Sparkling-Picture (from `../node_modules/sparkling-picture/ios`)
   - Sparkling-Router (from `../node_modules/sparkling-navigation/ios`)
+  - Sparkling-SecureStore (from `../node_modules/sparkling-secure-store/ios`)
   - Sparkling-Storage (from `../node_modules/sparkling-storage/ios`)
   - Sparkling-TimerAlarm (from `../node_modules/sparkling-timer-alarm/ios`)
   - SparklingMethod/Debug (= 2.0.1)
@@ -223,8 +229,12 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   Sparkling-KeepAwake:
     :path: "../node_modules/sparkling-keep-awake/ios"
+  Sparkling-Picture:
+    :path: "../node_modules/sparkling-picture/ios"
   Sparkling-Router:
     :path: "../node_modules/sparkling-navigation/ios"
+  Sparkling-SecureStore:
+    :path: "../node_modules/sparkling-secure-store/ios"
   Sparkling-Storage:
     :path: "../node_modules/sparkling-storage/ios"
   Sparkling-TimerAlarm:
@@ -247,11 +257,13 @@ SPEC CHECKSUMS:
   SocketRocket: d4aabe649be1e368d1318fdf28a022d714d65748
   Sparkling: e9540c2847cc9b3e3d9fa3ca52464a474cad9e5b
   Sparkling-KeepAwake: 59bfba037c7dca32c62cf9bdef2f645b6897b8e8
+  Sparkling-Picture: d9200932a80244d7ccbfd91923e95c0a3f3c7c20
   Sparkling-Router: 326673d4ed422acc98583f64ad78d954d090061c
+  Sparkling-SecureStore: df05ca91108fd4c88ab24226e37be58c4680c8c5
   Sparkling-Storage: b64cc09db3585af5873bd75350a4ebdf13d720e7
   Sparkling-TimerAlarm: fe1d72fb24a075297916f7918cb40fb0eb94c269
   SparklingMethod: 49b276aabfac4578e3dcffab252f6119d6781e1f
 
-PODFILE CHECKSUM: 044bf81c2d018c6eda51831bba2ad60012b3f217
+PODFILE CHECKSUM: 53c2874ee2baff205bdaaa23e744aa7e65f1fa65
 
 COCOAPODS: 1.17.0

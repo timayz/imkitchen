@@ -8,12 +8,14 @@ import settingsIcon from '../../assets/icons/settings.png';
 import { refreshSession, signOut } from '../../lib/api/auth.js';
 import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
+import { useShown } from '../../lib/lifecycle.js';
 import { pageParams, push } from '../../lib/nav.js';
 import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
 import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
+import { Recipes } from './Recipes.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
@@ -55,21 +57,11 @@ export function App() {
 
   // Back in front: a screen pushed on top of this one may have been signed
   // out by the api, and the session may have ended while the app was away.
-  useEffect(() => {
-    const emitter = lynx.getJSModule?.('GlobalEventEmitter');
-    if (!emitter) return;
-    const onShow = () => {
-      void reloadSession().then((kept) => {
-        if (kept) void refreshSession();
-      });
-    };
-    emitter.addListener('onShow', onShow);
-    emitter.addListener('onEnterForeground', onShow);
-    return () => {
-      emitter.removeListener('onShow', onShow);
-      emitter.removeListener('onEnterForeground', onShow);
-    };
-  }, []);
+  useShown(() => {
+    void reloadSession().then((kept) => {
+      if (kept) void refreshSession();
+    });
+  });
 
   // The container is the colour of the page: nothing flashes meanwhile.
   if (session === undefined) return <Screen />;
@@ -102,6 +94,8 @@ function Shell({ session }: { session: Session }) {
             <text className="h1">{t(`tabs.${tab}`)}</text>
             {tab === 'settings' ? (
               <Settings session={session} />
+            ) : tab === 'recipes' ? (
+              <Recipes />
             ) : (
               <Empty message={`${tab}.empty`} />
             )}
