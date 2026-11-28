@@ -1,5 +1,5 @@
 /* What the screen offers when the api could not read the page itself. */
 .import-offer {
-  padding: 16px;
-  gap: 12px;
+  padding: var(--space-4);
+  gap: var(--space-3);
 }

@@ -134,7 +134,7 @@ export function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => 
   if (current === undefined) {
     return (
       <view id="tutorial" className="card tutorial">
-        <text className="tutorial__label">{t('tutorial.done.title')}</text>
+        <text className="label">{t('tutorial.done.title')}</text>
         <text className="muted">{t('tutorial.done.text')}</text>
         <view className="tutorial__foot">
           <Link id="tutorial-skip" label={t('tutorial.close')} off={busy} onTap={leave} />
@@ -149,7 +149,7 @@ export function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => 
 
   return (
     <view id="tutorial" className="card tutorial">
-      <text id="tutorial-at" className="tutorial__label">
+      <text id="tutorial-at" className="label">
         {`${t('tutorial.title')} · ${t('cook.step_of', { number: stepNumber(current), count })}`}
       </text>
       {all && <text className="muted">{t('tutorial.text')}</text>}

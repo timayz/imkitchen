@@ -5,18 +5,20 @@
 
 /* The one chosen among the lines of a card. */
 .settings__chosen {
-  font-size: 18px;
-  font-weight: 600;
+  font-family: var(--font-strong);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
   color: var(--color-accent);
 }
 
 /* Signing out and the about screen, apart from the parts that are set. */
 .settings__last {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .settings__sign-out {
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-danger);
 }

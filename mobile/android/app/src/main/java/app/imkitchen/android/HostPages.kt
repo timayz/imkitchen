@@ -29,9 +29,19 @@ internal object HostPages {
         open(context, scheme.build())
     }
 
+    /** `page` is a bundle and what it is opened with: `gallery?section=buttons`. */
+    fun openAt(context: Context, page: String) {
+        val asked = Uri.parse("hybrid://page/$page")
+        push(
+            context,
+            asked.lastPathSegment ?: "main",
+            asked.queryParameterNames.associateWith { asked.getQueryParameter(it) ?: "" },
+        )
+    }
+
     private fun scheme(context: Context, bundle: String): Uri.Builder {
-        // `--color-paper` in src/styles/tokens.css: what the container shows
-        // until the page has rendered.
+        // The paper of the design tokens (design/tokens.toml, which a test
+        // holds this to): what the container shows until the page has rendered.
         val paper = if (night(context)) "#1b140c" else "#fbf5e9"
         return Uri.parse("hybrid://lynxview_page").buildUpon()
             .appendQueryParameter("bundle", "$bundle.lynx.bundle")

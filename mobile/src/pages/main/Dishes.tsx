@@ -7,9 +7,9 @@ import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { Button } from '../../ui/Button.js';
+import { EmptyState } from '../../ui/EmptyState.js';
 import { DishCard } from '../../ui/DishCard.js';
 import { TextField } from '../../ui/TextField.js';
-import './Dishes.css';
 
 /** How long the search waits for the next keystroke before it asks. */
 const SEARCH_DELAY_MS = 350;
@@ -131,7 +131,7 @@ export function Dishes() {
         onConfirm={load}
       />
       {failure !== null && (
-        <view className="dishes__failure">
+        <view className="failure">
           <text id="dishes-error" className="notice notice--error">
             {errorMessage(failure)}
           </text>
@@ -139,9 +139,10 @@ export function Dishes() {
         </view>
       )}
       {plats !== null && plats.length === 0 && failure === null && (
-        <text id="dishes-none" className="muted">
-          {t(searched === '' ? 'dishes.empty' : 'dishes.none_found')}
-        </text>
+        <EmptyState
+          id="dishes-none"
+          text={t(searched === '' ? 'dishes.empty' : 'dishes.none_found')}
+        />
       )}
       {plats?.map((plat) => (
         <DishCard key={plat.id} plat={plat} onTap={() => void push('dish', { id: plat.id })} />

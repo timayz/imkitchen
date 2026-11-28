@@ -10,8 +10,8 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 8px 4px;
-  gap: 4px;
+  padding: var(--space-2) var(--space-1);
+  gap: var(--space-1);
 }
 
 .tab__icon {
@@ -20,10 +20,13 @@
 }
 
 .tab__label {
-  font-size: 12px;
+  font-family: var(--font-text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
   color: var(--color-ink-muted);
 }
 
 .tab__label--active {
+  font-family: var(--font-strong);
   color: var(--color-accent);
 }

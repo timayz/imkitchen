@@ -7,7 +7,8 @@
 //!   (`design/web/tokens.css`);
 //! - the custom properties of the Lynx pages, and the colours of what cannot
 //!   take one, for the mobile app (`mobile/src/styles/tokens.css`,
-//!   `mobile/src/lib/tokens.ts`);
+//!   `mobile/src/lib/tokens.ts`), and its fonts
+//!   (`mobile/src/styles/fonts.css`);
 //! - the reference page, which shows every token (`design/reference.html`).
 //!
 //! They are kept in the repository: the mobile app is built without Rust,
@@ -55,6 +56,10 @@ pub fn outputs(tokens: &Tokens) -> Vec<Output> {
         Output {
             path: "mobile/src/styles/tokens.css",
             content: lynx::stylesheet(tokens),
+        },
+        Output {
+            path: "mobile/src/styles/fonts.css",
+            content: lynx::fonts(tokens),
         },
         Output {
             path: "mobile/src/lib/tokens.ts",

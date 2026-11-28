@@ -18,7 +18,11 @@ class SplashActivity : AppCompatActivity() {
             finish()
             return
         }
-        HostPages.openMain(this)
+        // A debug build opens the page it is asked for instead: the component
+        // gallery, without a tap (`adb shell am start -n
+        // app.imkitchen.android/.SplashActivity --es page "gallery?section=buttons"`).
+        val page = if (BuildConfig.DEBUG) intent.getStringExtra("page") else null
+        if (page != null) HostPages.openAt(this, page) else HostPages.openMain(this)
         finish()
     }
 }

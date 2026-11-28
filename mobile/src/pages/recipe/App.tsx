@@ -10,6 +10,7 @@ import { back, pageParams, push } from '../../lib/nav.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
+import { PhotoHeader } from '../../ui/PhotoHeader.js';
 import { Screen } from '../../ui/Screen.js';
 import './App.css';
 
@@ -110,17 +111,11 @@ export function App() {
           )}
           {recipe !== undefined && !gone && (
             <>
-              {recipe.image && (
-                <image
-                  id="recipe-image"
-                  className="recipe__image"
-                  src={imageUrl(recipe.image.large)}
-                  mode="aspectFill"
-                />
-              )}
-              <text id="recipe-title" className="h1">
-                {recipe.title}
-              </text>
+              <PhotoHeader
+                id="recipe"
+                title={recipe.title}
+                image={recipe.image ? imageUrl(recipe.image.large) : undefined}
+              />
               {recipe.description && <text className="body">{recipe.description}</text>}
               {recipe.instructions.length > 0 && (
                 <Button

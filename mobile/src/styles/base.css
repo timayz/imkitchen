@@ -1,6 +1,14 @@
 @import './tokens.css';
 @import './fonts.css';
 
+/*
+ * What every screen is built from. A rule takes its colours, its fonts, its
+ * sizes of text, its distances and its corners from the design tokens
+ * (tokens.css), through `var()`: src/styles/theme.test.ts refuses anything
+ * else. A text names its font: Lynx hands none down from a parent, and one
+ * that names none is drawn in the font of the system.
+ */
+
 .screen {
   /* A definite height, not min-height: every page bounds its scroll-view with
      `flex: 1` or `height: 100%`, and those resolve against this. With
@@ -19,39 +27,61 @@
 }
 
 .content {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .h1 {
-  font-size: 28px;
-  font-family: 'Fraunces';
-  font-weight: 400;
-  letter-spacing: -0.5px;
+  font-family: var(--font-title);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
   color: var(--color-ink);
+  letter-spacing: var(--tracking-tight);
 }
 
 /* The title of a part of a screen. */
 .h2 {
-  margin-top: 8px;
-  font-size: 20px;
-  font-family: 'Fraunces';
-  font-weight: 400;
+  margin-top: var(--space-2);
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
   color: var(--color-ink);
 }
 
 .body {
-  font-size: 15px;
-  line-height: 22px;
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
+  /* A text held to a number of lines (`text-maxline`) is only cut there with
+     this: without it Android draws every line over what follows. */
+  text-overflow: ellipsis;
 }
 
 .muted {
-  font-size: 15px;
-  line-height: 22px;
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink-muted);
+}
+
+/* What is said in passing: under a name, beside a value. */
+.small {
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+  text-overflow: ellipsis;
+}
+
+/* What names a part of a card, above it. */
+.label {
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-accent);
 }
 
 .card {
@@ -69,9 +99,9 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 12px 16px;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
 }
 
 .row--divided {
@@ -79,17 +109,19 @@
 }
 
 .link {
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-accent);
 }
 
 /* What a screen says of what was just asked: refused, or done. */
 .notice {
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  font-size: 15px;
-  line-height: 22px;
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
 }
 
 .notice--error {
@@ -100,4 +132,11 @@
 .notice--done {
   background-color: var(--color-success-soft);
   color: var(--color-success);
+}
+
+/* What a screen shows under a notice it could not get past: a way out. */
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }

@@ -199,7 +199,7 @@ export function App() {
               {title}
             </text>
             {made !== '' && (
-              <text className="pick__made-of" text-maxline="1">
+              <text className="small pick__made-of" text-maxline="1">
                 {made}
               </text>
             )}
@@ -259,7 +259,7 @@ export function App() {
             </>
           )}
           {unread !== null && (
-            <view className="pick__failure">
+            <view className="failure">
               <text id="pick-unread" className="notice notice--error">
                 {errorMessage(unread)}
               </text>

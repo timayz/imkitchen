@@ -8,6 +8,7 @@ import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
 import { Button } from '../../ui/Button.js';
+import { EmptyState } from '../../ui/EmptyState.js';
 import './Groceries.css';
 
 /** `quantity` of the item, as a person reads it: `300 g`, `2`. */
@@ -96,7 +97,7 @@ export function Groceries() {
     <>
       <text className="muted">{t('groceries.hint')}</text>
       {failure !== null && !offline && (
-        <view className="groceries__failure">
+        <view className="failure">
           <text id="groceries-error" className="notice notice--error">
             {errorMessage(failure)}
           </text>
@@ -111,9 +112,7 @@ export function Groceries() {
         </text>
       )}
       {items !== null && count === 0 && (failure === null || offline) && (
-        <text id="groceries-none" className="muted">
-          {t('groceries.empty')}
-        </text>
+        <EmptyState id="groceries-none" text={t('groceries.empty')} />
       )}
       {count > 0 && (
         <text id="groceries-count" className="muted">

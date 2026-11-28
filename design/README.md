@@ -26,7 +26,8 @@ make test.design   # they are up to date, and the colours are legible
 | File | For | Holds |
 | --- | --- | --- |
 | `design/web/tokens.css` | www, admin, app | a Tailwind theme, imported by the `styles.css` of each: `bg-paper`, `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`… Dark follows the system. |
-| `mobile/src/styles/tokens.css` | mobile | the custom properties of the Lynx pages (`--color-*`, `--text-*`, `--leading-*`, `--space-*`, `--radius-*`, `--shadow-*`), dark under `.theme--dark` |
+| `mobile/src/styles/tokens.css` | mobile | the custom properties of the Lynx pages (`--color-*`, `--font-*`, `--text-*`, `--leading-*`, `--space-*`, `--radius-*`, `--shadow-*`), dark under `.theme--dark` |
+| `mobile/src/styles/fonts.css` | mobile | the `@font-face` of each file the tokens name for Lynx |
 | `mobile/src/lib/tokens.ts` | mobile | the colours for what takes a literal: the splash screen, `tint-color`, the container of a pushed page |
 | `design/reference.html` | everyone | the reference page: every token as it looks, in light and in dark, and the contrast of every pair. Open it in a browser. |
 
@@ -62,7 +63,15 @@ the web. Nothing is loaded from a third party:
   crate declares them as topcoat assets, so each application bundles and
   serves its own copy; `imkitchen_design::web::fonts()` in the `<head>` of a
   page writes their `@font-face`.
-- **mobile**: Lynx takes one file a weight and no variable font. The app
-  declares its faces itself (`mobile/src/styles/fonts.css`), from files
-  inlined in its bundles; it has Fraunces today, and gets Inter with the
-  Lynx theme (#783).
+- **mobile**: Lynx takes one file a weight and no variable font. `lynx` in
+  the tokens names a static file of `mobile/src/assets/fonts` (cut down to
+  Latin) for each use: `--font-title` (Fraunces SemiBold), `--font-text`
+  (Inter Regular) and `--font-strong` (Inter SemiBold).
+  `mobile/src/styles/fonts.css` is written from them, and rspeedy inlines
+  the files in the bundles. A text is made heavier by its font, never by a
+  `font-weight`.
+  Each file carries a name of its own (its PostScript name is the name of
+  the file): iOS registers a font under the name it carries, and two files
+  that share one are drawn as the same font. With fonttools, from the
+  variable font: `fonttools varLib.instancer Inter.ttf wght=600 opsz=14
+  --update-name-table`, then `pyftsubset` to the Latin range.

@@ -1,7 +1,7 @@
-import { APP_VERSION } from '../../lib/config.js';
+import { APP_VERSION, DEV_TOOLS } from '../../lib/config.js';
 import { hostProps, os } from '../../lib/device.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
-import { back } from '../../lib/nav.js';
+import { back, push } from '../../lib/nav.js';
 import { theme } from '../../lib/theme.js';
 import { Screen } from '../../ui/Screen.js';
 
@@ -32,7 +32,7 @@ export function App() {
           {`‹ ${t('common.back')}`}
         </text>
         <text className="h1">{t('about.title')}</text>
-        <view className="card">
+        <view id="about-facts" className="card">
           {rows.map(([label, value], index) => (
             <view key={label} className={index === 0 ? 'row' : 'row row--divided'}>
               <text className="body">{t(label)}</text>
@@ -40,6 +40,22 @@ export function App() {
             </view>
           ))}
         </view>
+        {DEV_TOOLS && (
+          <view
+            id="about-gallery"
+            className="card"
+            accessibility-element={true}
+            accessibility-label="Components"
+            accessibility-traits="button"
+            bindtap={() => void push('gallery')}
+          >
+            <view className="row">
+              {/* Not translated: no user is shown it. */}
+              <text className="body">Components</text>
+              <text className="muted">›</text>
+            </view>
+          </view>
+        )}
       </view>
     </Screen>
   );

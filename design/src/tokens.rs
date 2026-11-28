@@ -57,6 +57,17 @@ pub struct Font {
     pub web: String,
     /// The lightest and the heaviest weight the file holds.
     pub weight: (u16, u16),
+    /// The files of `mobile/src/assets/fonts` the mobile app is given, by
+    /// what each is for: one a weight.
+    pub lynx: Entries<String>,
+}
+
+impl Font {
+    /// The name a Lynx page knows the font of `file` by: the file's, without
+    /// what kind of file it is.
+    pub fn lynx_family(file: &str) -> &str {
+        file.rsplit_once('.').map_or(file, |(family, _)| family)
+    }
 }
 
 /// The distances: each is a number of units.

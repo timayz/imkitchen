@@ -1,15 +1,9 @@
 .recipes__actions {
   display: flex;
   flex-direction: row;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .recipes__action {
   flex: 1;
-}
-
-.recipes__failure {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }

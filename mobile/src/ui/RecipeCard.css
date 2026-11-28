@@ -2,43 +2,46 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px 10px 10px;
+  gap: var(--space-3);
+  padding: var(--space-3);
   background-color: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
-/* The colour of the line while the picture loads, and for a recipe without one. */
+/* What shows while the picture loads, and for a recipe without one. */
 .rcard__picture {
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-line);
+  background-color: var(--color-sunken);
   overflow: hidden;
 }
 
 .rcard__image {
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
 }
 
 .rcard__body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .rcard__title {
-  font-size: 16px;
-  line-height: 21px;
-  font-family: 'Fraunces';
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
   color: var(--color-ink);
+  text-overflow: ellipsis;
 }
 
 .rcard__meta {
-  font-size: 13px;
-  line-height: 18px;
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--color-ink-muted);
+  text-overflow: ellipsis;
 }

@@ -2,11 +2,12 @@
 //! Lynx pages, and the colours of what cannot take one.
 //!
 //! Lynx lays out in pixels, and its `@font-face` takes one file a weight:
-//! the app declares its fonts itself (`mobile/src/styles/fonts.css`).
+//! a font is a family of its own for each weight the app uses.
 
 use std::fmt::Write;
 
-use crate::{GENERATED, Tokens};
+use crate::tailwind::em;
+use crate::{Font, GENERATED, Tokens};
 
 /// `mobile/src/styles/tokens.css`.
 pub fn stylesheet(tokens: &Tokens) -> String {
@@ -23,14 +24,21 @@ pub fn stylesheet(tokens: &Tokens) -> String {
     }
 
     css.push('\n');
+    for (_, font) in tokens.font.iter() {
+        for (role, file) in font.lynx.iter() {
+            let _ = writeln!(css, "  --font-{role}: '{}';", Font::lynx_family(file));
+        }
+    }
+
+    css.push('\n');
     for (name, (size, line)) in tokens.text.iter() {
         let _ = writeln!(css, "  --text-{name}: {size}px;");
         let _ = writeln!(css, "  --leading-{name}: {line}px;");
     }
 
     css.push('\n');
-    for (name, weight) in tokens.weight.iter() {
-        let _ = writeln!(css, "  --weight-{name}: {weight};");
+    for (name, tracking) in tokens.tracking.iter() {
+        let _ = writeln!(css, "  --tracking-{name}: {};", em(*tracking));
     }
 
     css.push('\n');
@@ -65,6 +73,31 @@ pub fn stylesheet(tokens: &Tokens) -> String {
         let _ = writeln!(css, "  --shadow-{name}: {shadow};");
     }
     css.push_str("}\n");
+    css
+}
+
+/// `mobile/src/styles/fonts.css`.
+pub fn fonts(tokens: &Tokens) -> String {
+    let mut css = format!(
+        "/*\n * {GENERATED}\n *\n \
+         * The fonts of the design tokens, one static file a weight, cut down to\n \
+         * Latin: Lynx `@font-face` ignores `font-weight`, so each weight is a family\n \
+         * of its own (`--font-title`, `--font-text`, `--font-strong` in tokens.css),\n \
+         * and a rule never sets a `font-weight`, which Android would stack as a\n \
+         * synthetic bold on top of the outlines. The files (SIL OFL, see\n \
+         * ../assets/fonts) are inlined as base64 by rspeedy\n \
+         * (`output.dataUriLimit.font` in app.config.ts): Lynx only loads a custom\n \
+         * font from `url()` (remote or data URI) or an absolute `local(file://…)`.\n */\n"
+    );
+    for (_, font) in tokens.font.iter() {
+        for (_, file) in font.lynx.iter() {
+            let _ = write!(
+                css,
+                "@font-face {{\n  font-family: '{}';\n  src: url('../assets/fonts/{file}');\n}}\n",
+                Font::lynx_family(file)
+            );
+        }
+    }
     css
 }
 
