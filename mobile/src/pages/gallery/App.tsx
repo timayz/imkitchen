@@ -1,5 +1,7 @@
 import type { ReactNode } from '@lynx-js/react';
 
+// Small enough for rspeedy to inline it: the iOS host shows no picture that
+// is a file of the bundle.
 import sample from '../../assets/gallery/sample.jpg';
 import dishesIcon from '../../assets/icons/dishes.png';
 import groceriesIcon from '../../assets/icons/groceries.png';

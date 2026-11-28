@@ -70,3 +70,8 @@ the web. Nothing is loaded from a third party:
   `mobile/src/styles/fonts.css` is written from them, and rspeedy inlines
   the files in the bundles. A text is made heavier by its font, never by a
   `font-weight`.
+  Each file carries a name of its own (its PostScript name is the name of
+  the file): iOS registers a font under the name it carries, and two files
+  that share one are drawn as the same font. With fonttools, from the
+  variable font: `fonttools varLib.instancer Inter.ttf wght=600 opsz=14
+  --update-name-table`, then `pyftsubset` to the Latin range.
