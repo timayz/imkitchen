@@ -136,6 +136,15 @@ impl Mailer for Outbox {
     }
 }
 
+/// The field of a file in a form, and the file that was chosen there when
+/// one was.
+struct File<'a> {
+    field: &'a str,
+    name: &'a str,
+    content_type: &'a str,
+    bytes: Option<&'a [u8]>,
+}
+
 /// The web the api imports recipes from, in the tests: the pages and the
 /// pictures it was given, and nothing else.
 #[derive(Default)]
@@ -673,6 +682,59 @@ impl Browser {
         fields: &[(&str, &str)],
         picture: Option<&[u8]>,
     ) -> Answer {
+        let file = File {
+            field: "picture",
+            name: "picture.png",
+            content_type: "image/png",
+            bytes: picture,
+        };
+        self.post_with_file(router, path, fields, file).await
+    }
+
+    /// Posts `fields` to the form a recipe is imported with, as it asks for
+    /// the address alone: the first time.
+    async fn import(&mut self, router: &Router, fields: &[(&str, &str)]) -> Answer {
+        self.multipart(router, IMPORT, fields, None).await
+    }
+
+    /// Posts `fields` to the form a recipe is imported with, as it asks for
+    /// the page itself too: `page` as the file that was chosen when one was.
+    async fn import_page(
+        &mut self,
+        router: &Router,
+        fields: &[(&str, &str)],
+        page: Option<&[u8]>,
+    ) -> Answer {
+        let file = File {
+            field: "page",
+            name: "toast.html",
+            content_type: "text/html",
+            bytes: page,
+        };
+        self.post_with_file(router, IMPORT, fields, file).await
+    }
+
+    /// Posts `fields` to `path` as `multipart/form-data`, with the field of
+    /// `file` after them.
+    async fn post_with_file(
+        &mut self,
+        router: &Router,
+        path: &str,
+        fields: &[(&str, &str)],
+        file: File<'_>,
+    ) -> Answer {
+        self.multipart(router, path, fields, Some(file)).await
+    }
+
+    /// Posts `fields` to `path` as `multipart/form-data`, in the order they
+    /// are given, and the field of `file` after them when the form has one.
+    async fn multipart(
+        &mut self,
+        router: &Router,
+        path: &str,
+        fields: &[(&str, &str)],
+        file: Option<File<'_>>,
+    ) -> Answer {
         const BOUNDARY: &str = "the-boundary-of-the-tests";
         let mut body = Vec::new();
         for (name, value) in fields {
@@ -683,20 +745,24 @@ impl Browser {
                 .as_bytes(),
             );
         }
-        // A browser sends the field of a file nobody chose, empty.
-        let (file_name, content_type) = match picture {
-            Some(_) => ("picture.png", "image/png"),
-            None => ("", "application/octet-stream"),
-        };
-        body.extend_from_slice(
-            format!(
-                "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"picture\"; \
-                 filename=\"{file_name}\"\r\nContent-Type: {content_type}\r\n\r\n"
-            )
-            .as_bytes(),
-        );
-        body.extend_from_slice(picture.unwrap_or_default());
-        body.extend_from_slice(format!("\r\n--{BOUNDARY}--\r\n").as_bytes());
+        if let Some(file) = file {
+            // A browser sends the field of a file nobody chose, empty.
+            let (file_name, content_type) = match file.bytes {
+                Some(_) => (file.name, file.content_type),
+                None => ("", "application/octet-stream"),
+            };
+            body.extend_from_slice(
+                format!(
+                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{}\"; \
+                     filename=\"{file_name}\"\r\nContent-Type: {content_type}\r\n\r\n",
+                    file.field
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(file.bytes.unwrap_or_default());
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
         let content_type = format!("multipart/form-data; boundary={BOUNDARY}");
         self.send(router, "POST", path, Some((&content_type, body)))
             .await
@@ -2101,10 +2167,12 @@ async fn a_user_imports_a_recipe_by_pasting_the_address_of_its_page() {
         "{page}"
     );
     assert!(page.contains("name=\"url\""), "{page}");
+    // Nothing else is asked.
+    assert!(!page.contains("data-page"), "{page}");
 
     // The address is all it takes: the recipe is the user's, with the
     // picture of the page.
-    let answer = cook.post(&router, IMPORT, &[("url", PAGE)]).await;
+    let answer = cook.import(&router, &[("url", PAGE)]).await;
     let id = recipe_sent_to(&answer);
     let at = format!("/recipes/{id}");
     let page = cook.get(&router, &at).await.body;
@@ -2161,21 +2229,100 @@ async fn a_user_imports_a_recipe_by_pasting_the_address_of_its_page() {
     let nowhere = "https://recipes.example.com/nothing";
     let Answer {
         status, body: page, ..
-    } = cook.post(&router, IMPORT, &[("url", nowhere)]).await;
+    } = cook.import(&router, &[("url", nowhere)]).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
     assert!(page.contains("data-code=\"page_unreachable\""), "{page}");
     assert!(page.contains("This page could not be read."), "{page}");
     assert!(page.contains(&format!("value=\"{nowhere}\"")), "{page}");
     api.web
         .put(nowhere, "<html><body>Nothing to cook.</body></html>");
-    let page = cook.post(&router, IMPORT, &[("url", nowhere)]).await.body;
+    let page = cook.import(&router, &[("url", nowhere)]).await.body;
     assert!(page.contains("data-code=\"no_recipe_on_page\""), "{page}");
-    let page = cook.post(&router, IMPORT, &[("url", "toast")]).await.body;
+    let page = cook.import(&router, &[("url", "toast")]).await.body;
     assert!(page.contains("data-field=\"url\""), "{page}");
     assert!(
         page.contains("This is not the address of a web page."),
         "{page}"
     );
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_user_imports_a_recipe_from_a_page_the_api_cannot_fetch() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    // The site answers nobody but its picture's.
+    api.web.put_image(PICTURE, &png(800, 600, [180, 140, 90]));
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+
+    // The page the api could not fetch is asked of the person: its source,
+    // or the file it was saved as.
+    let Answer {
+        status, body: page, ..
+    } = cook.import(&router, &[("url", PAGE)]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
+    assert!(page.contains("data-code=\"page_unreachable\""), "{page}");
+    assert!(page.contains("data-page=\"asked\""), "{page}");
+    assert!(page.contains("name=\"html\""), "{page}");
+    assert!(page.contains("name=\"page\""), "{page}");
+    assert!(page.contains("enctype=\"multipart/form-data\""), "{page}");
+    assert!(page.contains(&format!("value=\"{PAGE}\"")), "{page}");
+
+    // Neither given, the api is asked to fetch it again.
+    let fields = [("url", PAGE), ("html", "  ")];
+    let page = cook.import_page(&router, &fields, None).await.body;
+    assert!(page.contains("data-code=\"page_unreachable\""), "{page}");
+    assert!(page.contains("data-page=\"asked\""), "{page}");
+
+    // A source that holds no recipe is said so, the page still asked.
+    let fields = [
+        ("url", PAGE),
+        ("html", "<html><body>Nothing.</body></html>"),
+    ];
+    let page = cook.import_page(&router, &fields, None).await.body;
+    assert!(page.contains("data-code=\"no_recipe_on_page\""), "{page}");
+    assert!(page.contains("data-page=\"asked\""), "{page}");
+
+    // One past what the api takes is not handed to it.
+    let heavy = format!("<html>{}</html>", " ".repeat(4 * 1024 * 1024));
+    let fields = [("url", PAGE), ("html", heavy.as_str())];
+    let Answer {
+        status, body: page, ..
+    } = cook.import_page(&router, &fields, None).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{page}");
+    assert!(page.contains("data-field=\"html\""), "{page}");
+    assert!(page.contains("more than 4 MB"), "{page}");
+    let fields = [("url", PAGE), ("html", "")];
+    let answer = cook
+        .import_page(&router, &fields, Some(heavy.as_bytes()))
+        .await;
+    assert_eq!(answer.status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    // The source pasted makes the recipe, with the picture the page names.
+    let toast = page_of_toast();
+    let fields = [("url", PAGE), ("html", toast.as_str())];
+    let answer = cook.import_page(&router, &fields, None).await;
+    let at = format!("/recipes/{}", recipe_sent_to(&answer));
+    let page = cook.get(&router, &at).await.body;
+    assert!(page.contains(">Toast</h1>"), "{page}");
+    assert!(page.contains("Toast the bread."), "{page}");
+    assert!(page.contains("data-picture"), "{page}");
+
+    // So does the page saved as a file, which is read before what is
+    // pasted.
+    let fields = [("url", PAGE), ("html", "<html></html>")];
+    let answer = cook
+        .import_page(&router, &fields, Some(toast.as_bytes()))
+        .await;
+    let other = format!("/recipes/{}", recipe_sent_to(&answer));
+    assert_ne!(other, at);
+    let page = cook.get(&router, &other).await.body;
+    assert!(page.contains(">Toast</h1>"), "{page}");
 
     app.stop().await;
     api.shutdown().await;

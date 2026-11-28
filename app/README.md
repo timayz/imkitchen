@@ -244,7 +244,7 @@ past five seconds the browser is sent on anyway.
 | --- | --- |
 | `/recipes` | The recipes of who reads it, the most recent first, 24 at a time; `q` searches their titles and their ingredients, whatever the case and the accents. |
 | `/recipes/new` | The form a recipe is written with. |
-| `/recipes/import` | Where the address of a page is pasted: the api fetches it and makes a recipe of it. |
+| `/recipes/import` | Where the address of a page is pasted: the api fetches it and makes a recipe of it. A page the api cannot fetch (`page_unreachable`: a site that only answers the browsers of people) is then asked of the person, as its source pasted or the page saved as a file (4 MiB at most), and sent next to its address: the api reads the recipe on it. |
 | `/recipes/{id}` | A recipe, and the button that deletes it. |
 | `/recipes/{id}/edit` | The same form, to rewrite it. |
 
