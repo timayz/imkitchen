@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const store = vi.hoisted(() => new Map<string, string>());
+vi.mock('../secure-store.js', () => ({
+  secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
+  secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),
+  secretRemove: vi.fn(async (key: string) => void store.delete(key)),
+}));
+
+import { currentSession, forgetSessionInMemory, loadSession } from '../session.js';
+import { refreshSession, register, signIn, signOut } from './auth.js';
+import { setOffline } from './reachability.js';
+
+function answer(status: number, body = ''): Response {
+  return { status, text: async () => body } as unknown as Response;
+}
+
+const alice = { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user' };
+const signedIn = JSON.stringify({ token: 'tok', expires_at: 4_000_000_000, user: alice });
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function sent(call = 0): { url: string; body: unknown; headers: Record<string, string> } {
+  const [url, init] = fetchMock.mock.calls[call]!;
+  return {
+    url: String(url),
+    body: init!.body ? JSON.parse(String(init!.body)) : undefined,
+    headers: init!.headers as Record<string, string>,
+  };
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockReset();
+  store.clear();
+  forgetSessionInMemory();
+  setOffline(false);
+  lynx.__globalProps = { language: 'en-US' };
+  await loadSession();
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('signing in', () => {
+  it('asks for the code first, then opens the session with it', async () => {
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    expect(await signIn({ email: ' alice@example.com ', password: 'correct horse' })).toEqual({
+      status: 'code_sent',
+    });
+    expect(sent().url).toBe('http://api.test/v1/auth/sign-in');
+    expect(sent().body).toEqual({ email: 'alice@example.com', password: 'correct horse' });
+    expect(currentSession()).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    const opening = await signIn({
+      email: 'alice@example.com',
+      password: 'correct horse',
+      code: ' 123456 ',
+    });
+    expect(sent(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'correct horse',
+      code: '123456',
+    });
+    expect(opening).toMatchObject({ status: 'signed_in', session: { token: 'tok' } });
+  });
+
+  it('keeps the session for the next start of the app', async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    await signIn({ email: 'root@example.com', password: 'root test password' });
+    forgetSessionInMemory();
+    expect(await loadSession()).toEqual({ token: 'tok', expiresAt: 4_000_000_000, user: alice });
+  });
+
+  it('registers on its own address', async () => {
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    await register({ email: 'alice@example.com', password: 'correct horse' });
+    expect(sent().url).toBe('http://api.test/v1/auth/register');
+  });
+
+  it('signs nobody in when the api refuses', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(422, '{"error":{"code":"invalid_code","message":"This code is not right."}}')
+    );
+    await expect(
+      signIn({ email: 'alice@example.com', password: 'correct horse', code: '000000' })
+    ).rejects.toMatchObject({ code: 'invalid_code', message: 'This code is not right.' });
+    expect(currentSession()).toBeNull();
+  });
+});
+
+describe('signing out', () => {
+  beforeEach(async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    fetchMock.mockClear();
+  });
+
+  it('ends the session at the api and on the device', async () => {
+    fetchMock.mockResolvedValueOnce(answer(204));
+    await signOut();
+    expect(sent().url).toBe('http://api.test/v1/auth/sign-out');
+    expect(sent().headers.Authorization).toBe('Bearer tok');
+    expect(currentSession()).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it('signs out of the device even when the api cannot be told', async () => {
+    fetchMock.mockResolvedValueOnce(answer(499));
+    await signOut();
+    expect(currentSession()).toBeNull();
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('refreshing', () => {
+  beforeEach(async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    fetchMock.mockClear();
+  });
+
+  it('keeps what the api now says of the user and of the session', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        200,
+        JSON.stringify({ expires_at: 4_100_000_000, user: { ...alice, name: 'Alice B.' } })
+      )
+    );
+    await refreshSession();
+    forgetSessionInMemory();
+    expect(await loadSession()).toMatchObject({
+      token: 'tok',
+      expiresAt: 4_100_000_000,
+      user: { name: 'Alice B.' },
+    });
+  });
+
+  it('signs out when the api ended the session', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(401, '{"error":{"code":"signed_out","message":"Your session has ended."}}')
+    );
+    await refreshSession();
+    expect(currentSession()).toBeNull();
+  });
+
+  it('stays signed in while the api cannot be reached', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await refreshSession();
+    expect(currentSession()?.token).toBe('tok');
+  });
+
+  it('does not bring back a session signed out meanwhile', async () => {
+    let answerAccount!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (answerAccount = resolve)));
+    const refreshing = refreshSession();
+    fetchMock.mockResolvedValueOnce(answer(204));
+    await signOut();
+    answerAccount(answer(200, JSON.stringify({ expires_at: 4_100_000_000, user: alice })));
+    await refreshing;
+    expect(currentSession()).toBeNull();
+    expect(store.size).toBe(0);
+  });
+});

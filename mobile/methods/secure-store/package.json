@@ -1,0 +1,20 @@
+{
+  "name": "sparkling-secure-store",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {},
+  "files": [
+    "index.ts",
+    "android/build.gradle.kts",
+    "android/src",
+    "ios/Sparkling-SecureStore.podspec",
+    "ios/Sources"
+  ],
+  "dependencies": {
+    "sparkling-method": "2.0.1"
+  },
+  "description": "imkitchen: secrets in the Android Keystore and the iOS Keychain",
+  "main": "index.ts",
+  "types": "index.ts",
+  "type": "module"
+}

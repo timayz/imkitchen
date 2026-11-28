@@ -8,6 +8,7 @@ const defaultConfig = await createVitestConfig()
 const config = defineConfig({
   // What `source.define` in app.config.ts injects into the bundles.
   define: {
+    __API_BASE_URL__: JSON.stringify('http://api.test'),
     __APP_VERSION__: JSON.stringify('test'),
   },
   test: {

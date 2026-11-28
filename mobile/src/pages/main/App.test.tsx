@@ -1,56 +1,310 @@
-import { fireEvent, render } from '@lynx-js/react/testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, waitFor } from '@lynx-js/react/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open } = vi.hoisted(() => ({ open: vi.fn() }));
+const { open, store } = vi.hoisted(() => ({ open: vi.fn(), store: new Map<string, string>() }));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('../../lib/secure-store.js', () => ({
+  secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
+  secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),
+  secretRemove: vi.fn(async (key: string) => void store.delete(key)),
+}));
 
+import { setOffline } from '../../lib/api/reachability.js';
+import { forgetSessionInMemory } from '../../lib/session.js';
 import { App } from './App.js';
 
+function answer(status: number, body = ''): Response {
+  return { status, text: async () => body } as unknown as Response;
+}
+
+const alice = { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user' };
+const me = JSON.stringify({ expires_at: 4_000_000_000, user: alice });
+const signedIn = JSON.stringify({ token: 'tok', expires_at: 4_000_000_000, user: alice });
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function find(id: string) {
+  return elementTree.root!.querySelector(`#${id}`);
+}
+
 function tap(id: string) {
-  fireEvent.tap(elementTree.root!.querySelector(`#${id}`)!);
+  fireEvent.tap(find(id)!);
+}
+
+/**
+ * What the host input says as the user types. The element goes by its
+ * selector: `fireEvent` does not take the `<input>` jsdom makes of it.
+ */
+function type(id: string, value: string) {
+  fireEvent(
+    lynx.createSelectorQuery().select(`#${id}`) as unknown as Element,
+    Object.assign(new Event('bindEvent:input'), { detail: { value } })
+  );
+}
+
+function asked(call: number): { url: string; body: unknown } {
+  const [url, init] = fetchMock.mock.calls[call]!;
+  return { url: String(url), body: init!.body ? JSON.parse(String(init!.body)) : undefined };
+}
+
+/** The app as it starts on a device that keeps a session. */
+async function signedInApp() {
+  store.set('session', JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice }));
+  const rendered = render(<App />);
+  await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+  return rendered;
 }
 
 beforeEach(() => {
   open.mockReset();
+  store.clear();
+  forgetSessionInMemory();
+  setOffline(false);
+  vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockReset();
+  fetchMock.mockResolvedValue(answer(200, me));
   lynx.__globalProps = { language: 'en-US', theme: 'light' };
 });
 
-describe('main', () => {
-  it('opens on the recipes', () => {
-    const { container } = render(<App />);
+afterEach(() => vi.unstubAllGlobals());
+
+describe('main, signed in', () => {
+  it('opens on the recipes', async () => {
+    const { container } = await signedInApp();
     expect(container.querySelector('.h1')!.textContent).toBe('Recipes');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('Recipes');
   });
 
-  it('opens on the tab the container was asked for', () => {
+  it('opens on the tab the container was asked for', async () => {
     lynx.__globalProps = { language: 'en-US', queryItems: { tab: 'groceries' } };
-    const { container } = render(<App />);
+    const { container } = await signedInApp();
     expect(container.querySelector('.h1')!.textContent).toBe('Groceries');
   });
 
-  it('moves from one tab to another', () => {
-    const { container } = render(<App />);
+  it('moves from one tab to another', async () => {
+    const { container } = await signedInApp();
     tap('tab-list');
     expect(container.querySelector('.h1')!.textContent).toBe('List');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('List');
   });
 
-  it('speaks French on a French device', () => {
+  it('speaks French on a French device', async () => {
     lynx.__globalProps = { language: 'fr-FR' };
-    const { container } = render(<App />);
+    const { container } = await signedInApp();
     expect(container.querySelector('.h1')!.textContent).toBe('Recettes');
   });
 
-  it('is dark when the system is', () => {
+  it('is dark when the system is', async () => {
     lynx.__globalProps = { language: 'en-US', theme: 'dark' };
-    const { container } = render(<App />);
+    const { container } = await signedInApp();
     expect(container.querySelector('.theme--dark')).not.toBeNull();
   });
 
-  it('pushes the about screen from the settings', () => {
-    render(<App />);
+  it('pushes the about screen from the settings', async () => {
+    await signedInApp();
     tap('tab-settings');
     tap('settings-about');
     expect(open.mock.calls[0]![0].scheme).toContain('bundle=about.lynx.bundle');
+  });
+
+  it('asks the api whether the session still stands', async () => {
+    await signedInApp();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(asked(0).url).toBe('http://api.test/v1/account');
+  });
+
+  it('shows the sign-in again once the api ended the session', async () => {
+    fetchMock.mockResolvedValue(
+      answer(401, '{"error":{"code":"signed_out","message":"Your session has ended."}}')
+    );
+    store.set('session', JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice }));
+    render(<App />);
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    expect(store.size).toBe(0);
+  });
+
+  it('stays signed in, and says so, while the api cannot be reached', async () => {
+    fetchMock.mockResolvedValue(answer(499));
+    await signedInApp();
+    await waitFor(() => expect(find('offline')).not.toBeNull());
+    expect(find('tab-recipes')).not.toBeNull();
+
+    fetchMock.mockResolvedValue(answer(200, me));
+    tap('offline-retry');
+    await waitFor(() => expect(find('offline')).toBeNull());
+  });
+
+  it('signs out from the settings', async () => {
+    await signedInApp();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    tap('tab-settings');
+    expect(find('settings-email')!.textContent).toBe('You sign in with alice@example.com.');
+    fetchMock.mockResolvedValue(answer(204));
+    tap('settings-sign-out');
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    expect(asked(1).url).toBe('http://api.test/v1/auth/sign-out');
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('main, signed out', () => {
+  async function signedOutApp() {
+    const rendered = render(<App />);
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    return rendered;
+  }
+
+  it('shows the sign-in form and no tab', async () => {
+    await signedOutApp();
+    expect(find('auth-title')!.textContent).toBe('Sign in');
+    expect(find('tab-recipes')).toBeNull();
+    expect(find('auth-code')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('signs in with the mailed code and opens the shell', async () => {
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    expect(find('auth-code-sent')).not.toBeNull();
+    expect(asked(0)).toEqual({
+      url: 'http://api.test/v1/auth/sign-in',
+      body: { email: 'alice@example.com', password: 'correct horse' },
+    });
+
+    type('auth-code', '123456');
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    tap('auth-submit');
+    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    expect(asked(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'correct horse',
+      code: '123456',
+    });
+    expect(JSON.parse(store.get('session')!).token).toBe('tok');
+  });
+
+  it('creates an account from the other form', async () => {
+    await signedOutApp();
+    tap('auth-turn');
+    expect(find('auth-title')!.textContent).toBe('Create an account');
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    expect(asked(0).url).toBe('http://api.test/v1/auth/register');
+  });
+
+  it('says what the api refuses, in the language it was asked in', async () => {
+    lynx.__globalProps = { language: 'fr-FR' };
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'wrong');
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        401,
+        '{"error":{"code":"invalid_credentials","message":"L’adresse e-mail ou le mot de passe est incorrect."}}'
+      )
+    );
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    expect(find('auth-error')!.textContent).toBe(
+      'L’adresse e-mail ou le mot de passe est incorrect.'
+    );
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect((init!.headers as Record<string, string>)['Accept-Language']).toBe('fr');
+  });
+
+  it('says what is wrong with a field under the field', async () => {
+    const { container } = await signedOutApp();
+    tap('auth-turn');
+    type('auth-email', 'alice');
+    type('auth-password', 'short');
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        422,
+        JSON.stringify({
+          error: {
+            code: 'validation_failed',
+            message: 'Some fields are not valid.',
+            fields: [
+              {
+                field: 'email',
+                code: 'invalid_email',
+                message: 'This is not a valid e-mail address.',
+              },
+              {
+                field: 'password',
+                code: 'weak_password',
+                message: 'The password must be between 8 and 128 characters.',
+              },
+            ],
+          },
+        })
+      )
+    );
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    const refused = [...container.querySelectorAll('.field__error')].map((el) => el.textContent);
+    expect(refused).toEqual([
+      'This is not a valid e-mail address.',
+      'The password must be between 8 and 128 characters.',
+    ]);
+  });
+
+  it('asks for the code before sending the form again without it', async () => {
+    const { container } = await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+
+    tap('auth-submit');
+    await waitFor(() => expect(container.querySelector('.field__error')).not.toBeNull());
+    expect(container.querySelector('.field__error')!.textContent).toBe(
+      'Type the code you were mailed.'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the api for a new code', async () => {
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-resend')).not.toBeNull());
+
+    type('auth-code', '111111');
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        429,
+        '{"error":{"code":"code_recently_sent","message":"A code was sent a moment ago. Wait before asking for another."}}'
+      )
+    );
+    tap('auth-resend');
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    expect(asked(1).body).toEqual({ email: 'alice@example.com', password: 'correct horse' });
+    expect(find('auth-error')!.textContent).toBe(
+      'A code was sent a moment ago. Wait before asking for another.'
+    );
+  });
+
+  it('says the app is offline when the api cannot be reached', async () => {
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(499));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    expect(find('auth-error')!.textContent).toBe(
+      'imkitchen cannot be reached. Check your connection and try again.'
+    );
   });
 });

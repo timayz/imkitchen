@@ -33,6 +33,15 @@
 }
 @end
 
+@interface LynxInput ()
+
+/// What `maxlength` says: the most characters the field takes, 0 for no
+/// limit. Nil until it is set, when the field takes what the Android input
+/// (`LynxInputComponent.kt`) takes by default.
+@property(nonatomic, strong) NSNumber *maxLength;
+
+@end
+
 @implementation LynxInput
 
 - (UITextField *)createView {
@@ -71,6 +80,76 @@ LYNX_PROP_SETTER("text-color", setTextColor, NSString *) {
   } else {
     [self.view setValue:placeholderColor forKeyPath:@"_placeholderLabel.textColor"];
   }
+}
+
+/// `text` (default) | `password` | `email` | `number` | `digit` | `tel`, as
+/// on Android. What is typed into an address or a password is left as it is.
+LYNX_PROP_SETTER("type", setType, NSString *) {
+  UITextField *field = self.view;
+  BOOL password = [value isEqualToString:@"password"];
+  BOOL email = [value isEqualToString:@"email"];
+  field.secureTextEntry = password;
+  if (email) {
+    field.keyboardType = UIKeyboardTypeEmailAddress;
+  } else if ([value isEqualToString:@"number"]) {
+    field.keyboardType = UIKeyboardTypeNumberPad;
+  } else if ([value isEqualToString:@"digit"]) {
+    field.keyboardType = UIKeyboardTypeDecimalPad;
+  } else if ([value isEqualToString:@"tel"]) {
+    field.keyboardType = UIKeyboardTypePhonePad;
+  } else {
+    field.keyboardType = UIKeyboardTypeDefault;
+  }
+  BOOL verbatim = password || email;
+  field.autocapitalizationType =
+      verbatim ? UITextAutocapitalizationTypeNone : UITextAutocapitalizationTypeSentences;
+  field.autocorrectionType = verbatim ? UITextAutocorrectionTypeNo : UITextAutocorrectionTypeDefault;
+  field.spellCheckingType = verbatim ? UITextSpellCheckingTypeNo : UITextSpellCheckingTypeDefault;
+  if (password) {
+    field.textContentType = UITextContentTypePassword;
+  } else if (email) {
+    field.textContentType = UITextContentTypeUsername;
+  } else {
+    field.textContentType = nil;
+  }
+}
+
+LYNX_PROP_SETTER("maxlength", setMaxlength, NSInteger) { self.maxLength = @(value); }
+
+/// The keyboard's return key: `done` | `next` | `go` | `search` | `send`.
+LYNX_PROP_SETTER("confirm-type", setConfirmType, NSString *) {
+  UITextField *field = self.view;
+  if ([value isEqualToString:@"next"]) {
+    field.returnKeyType = UIReturnKeyNext;
+  } else if ([value isEqualToString:@"go"]) {
+    field.returnKeyType = UIReturnKeyGo;
+  } else if ([value isEqualToString:@"search"]) {
+    field.returnKeyType = UIReturnKeySearch;
+  } else if ([value isEqualToString:@"send"]) {
+    field.returnKeyType = UIReturnKeySend;
+  } else {
+    field.returnKeyType = UIReturnKeyDone;
+  }
+}
+
+- (BOOL)textField:(UITextField *)textField
+    shouldChangeCharactersInRange:(NSRange)range
+                replacementString:(NSString *)string {
+  NSInteger most = self.maxLength ? self.maxLength.integerValue : 140;
+  if (most <= 0) {
+    return YES;
+  }
+  NSString *text = textField.text ?: @"";
+  if (range.location + range.length > text.length) {
+    return NO;
+  }
+  return text.length - range.length + string.length <= (NSUInteger)most;
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+  [self emitEvent:@"confirm" detail:@{@"value" : textField.text ?: @""}];
+  [textField resignFirstResponder];
+  return NO;
 }
 
 - (void)textFieldDidChange:(NSNotification *)notification {

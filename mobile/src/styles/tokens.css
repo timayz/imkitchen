@@ -17,8 +17,15 @@
   --color-ink: #1b140c;
   --color-ink-muted: #6f6354;
 
-  /* The one warm accent */
+  /* The one warm accent, and what is written on it */
   --color-accent: #b03d14;
+  --color-on-accent: #ffffff;
+
+  /* What was refused, what went through */
+  --color-danger: #a1241c;
+  --color-danger-soft: #fbe6e2;
+  --color-positive: #2f6b3a;
+  --color-positive-soft: #e3f1e2;
 
   /* Radii */
   --radius-sm: 8px;
@@ -35,4 +42,10 @@
   --color-ink-muted: #b5a894;
 
   --color-accent: #f58a47;
+  --color-on-accent: #1b140c;
+
+  --color-danger: #ff9d8f;
+  --color-danger-soft: #45201b;
+  --color-positive: #9bd3a2;
+  --color-positive-soft: #1f3523;
 }

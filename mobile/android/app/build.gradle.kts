@@ -119,6 +119,7 @@ dependencies {
     listOf(
         project(":sparkling-keep-awake"),
         project(":sparkling-navigation"),
+        project(":sparkling-secure-store"),
         project(":sparkling-storage"),
         project(":sparkling-timer-alarm")
     ).forEach { dep -> add("implementation", dep) }

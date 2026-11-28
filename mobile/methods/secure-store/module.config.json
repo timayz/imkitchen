@@ -1,0 +1,34 @@
+{
+  "name": "sparkling-secure-store",
+  "platforms": ["android", "ios"],
+  "version": "1.0.0",
+  "description": "Secrets in the Android Keystore and the iOS Keychain",
+  "methods": {
+    "get": {
+      "description": "Read the value kept under a key",
+      "parameters": { "key": "string" },
+      "returns": { "found": "boolean", "value": "string" }
+    },
+    "set": {
+      "description": "Keep a value under a key, in place of the one it held",
+      "parameters": { "key": "string", "value": "string" },
+      "returns": { "ok": "boolean" }
+    },
+    "remove": {
+      "description": "Forget what a key held",
+      "parameters": { "key": "string" },
+      "returns": { "ok": "boolean" }
+    }
+  },
+  "android": {
+    "packageName": "app.imkitchen.securestore",
+    "className": "SecureStoreGetMethod",
+    "buildGradle": "android/build.gradle.kts"
+  },
+  "ios": {
+    "moduleName": "SecureStore",
+    "className": "SecureStoreGetMethod",
+    "podspecPath": "ios/Sparkling-SecureStore.podspec",
+    "swiftVersion": "5.0"
+  }
+}
