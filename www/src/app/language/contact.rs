@@ -11,7 +11,7 @@ use topcoat::{
     l10n::locale,
     metadata::Metadata,
     router::{StatusCode, content::Form, error::see_other, href, page, query_params},
-    view::{View, class, component, view},
+    view::{View, component, view},
 };
 
 use super::{language, privacy};
@@ -105,16 +105,15 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
     let refused_whole = refusal
         .filter(|_| name.is_none() && address.is_none() && message.is_none())
         .map(|refusal| refusal.message.clone());
-    let input = "mt-1 block w-full rounded-lg border bg-white px-3 py-2";
 
     Ok(view! {
         (status)
-        <main class="mx-auto max-w-3xl px-4 pt-12 pb-16">
-            <h1 class="text-4xl font-bold tracking-tight">(t!(contact_title))</h1>
-            <p class="mt-6 text-lg leading-relaxed text-stone-600">(t!(contact_text))</p>
+        <main class="page">
+            <h1 class="h1">(t!(contact_title))</h1>
+            <p class="lead mt-4">(t!(contact_text))</p>
             if matches!(outcome, Outcome::Sent) {
                 <p
-                    class="mt-8 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                    class="notice notice-done mt-8"
                     role="status"
                     data-contact="sent"
                 >
@@ -128,7 +127,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                 >
                     if matches!(outcome, Outcome::Failed) {
                         <p
-                            class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                            class="notice notice-error"
                             role="alert"
                             data-contact="failed"
                         >
@@ -137,7 +136,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                     }
                     if let Some(refused_whole) = refused_whole {
                         <p
-                            class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                            class="notice notice-error"
                             role="alert"
                             data-contact="refused"
                         >
@@ -145,12 +144,12 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                         </p>
                     }
                     <div>
-                        <label class="text-sm font-medium" for="contact-name">
+                        <label class="label" for="contact-name">
                             (t!(contact_name))
                         </label>
                         <input
                             id="contact-name"
-                            class=(class!(input, "border-stone-300" if name.is_none(), "border-red-500" if name.is_some()))
+                            class="input"
                             type="text"
                             name="name"
                             value=(written.name)
@@ -161,16 +160,16 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                             aria-describedby=(name.is_some().then_some("contact-name-error"))
                         >
                         if let Some(name) = name {
-                            <p id="contact-name-error" class="mt-1 text-sm text-red-700">(name)</p>
+                            <p id="contact-name-error" class="field-error">(name)</p>
                         }
                     </div>
                     <div>
-                        <label class="text-sm font-medium" for="contact-email">
+                        <label class="label" for="contact-email">
                             (t!(contact_email))
                         </label>
                         <input
                             id="contact-email"
-                            class=(class!(input, "border-stone-300" if address.is_none(), "border-red-500" if address.is_some()))
+                            class="input"
                             type="email"
                             name="email"
                             value=(written.email)
@@ -180,18 +179,18 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                             aria-describedby=(address.is_some().then_some("contact-email-error"))
                         >
                         if let Some(address) = address {
-                            <p id="contact-email-error" class="mt-1 text-sm text-red-700">
+                            <p id="contact-email-error" class="field-error">
                                 (address)
                             </p>
                         }
                     </div>
                     <div>
-                        <label class="text-sm font-medium" for="contact-message">
+                        <label class="label" for="contact-message">
                             (t!(contact_message))
                         </label>
                         <textarea
                             id="contact-message"
-                            class=(class!(input, "border-stone-300" if message.is_none(), "border-red-500" if message.is_some()))
+                            class="input"
                             name="message"
                             rows="8"
                             maxlength="4000"
@@ -202,7 +201,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                             (written.message)
                         </textarea>
                         if let Some(message) = message {
-                            <p id="contact-message-error" class="mt-1 text-sm text-red-700">
+                            <p id="contact-message-error" class="field-error">
                                 (message)
                             </p>
                         }
@@ -219,7 +218,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                     </div>
                     <div>
                         <button
-                            class="rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700"
+                            class="btn"
                             type="submit"
                         >
                             (t!(contact_send))
@@ -228,15 +227,15 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                 </form>
             }
             <p class="mt-10">
-                <span class="block text-sm text-stone-500">(t!(contact_email_label))</span>
-                <a class="text-xl font-semibold underline" href=(format!("mailto:{email}"))>
+                <span class="small block">(t!(contact_email_label))</span>
+                <a class="link text-xl" href=(format!("mailto:{email}"))>
                     (email)
                 </a>
             </p>
-            <p class="mt-8 leading-relaxed text-stone-700">
+            <p class="mt-8 text-ink-muted">
                 (t!(contact_data_text))
                 " "
-                <a class="underline" href=(href!(privacy::privacy, language: language(cx)?))>
+                <a class="link" href=(href!(privacy::privacy, language: language(cx)?))>
                     (t!(contact_privacy_link))
                 </a>
             </p>

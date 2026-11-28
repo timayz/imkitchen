@@ -196,12 +196,12 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
             </head>
-            <body class="flex min-h-screen flex-col bg-stone-50 text-stone-900 antialiased">
+            <body class="flex min-h-dvh flex-col">
                 <header
-                    class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6"
+                    class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 md:px-8"
                 >
                     <a
-                        class="text-xl font-semibold tracking-tight"
+                        class="brand"
                         href=(href!(language::home, language: current))
                     >
                         "imkitchen"
@@ -221,15 +221,15 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 (t!(nav_contact))
                             </a>
                             if let Some(sign_in) = sign_in {
-                                <a class="font-semibold hover:underline" href=(sign_in)>
+                                <a class="font-semibold text-accent hover:underline" href=(sign_in)>
                                     (t!(nav_sign_in))
                                 </a>
                             }
                         </nav>
-                        <nav class="flex gap-3 text-stone-500" aria-label=(t!(languages))>
+                        <nav class="flex gap-3 text-ink-muted" aria-label=(t!(languages))>
                             for spoken in locales() {
                                 <a
-                                    class=(class!("hover:underline", "font-semibold text-stone-900" if spoken == current))
+                                    class=(class!("hover:underline", "font-semibold text-ink" if spoken == current))
                                     href=(language::address(spoken, page.unwrap_or_default()))
                                     hreflang=(spoken.id())
                                     lang=(spoken.id())
@@ -251,9 +251,9 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             Ok(
                                 view! {
                                     (topcoat::router::StatusCode::NOT_FOUND)
-                                    <main class="mx-auto max-w-3xl px-4 py-16">
-                                        <h1 class="text-3xl font-bold">(t!(not_found_title))</h1>
-                                        <p class="mt-4 text-stone-600">(t!(not_found_text))</p>
+                                    <main class="page">
+                                        <h1 class="h1">(t!(not_found_title))</h1>
+                                        <p class="lead mt-4">(t!(not_found_text))</p>
                                     </main>
                                 },
                             )
@@ -261,9 +261,9 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         (slot)
                     )
                 </div>
-                <footer class="border-t border-stone-200">
+                <footer class="border-t border-line">
                     <div
-                        class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-8 text-sm text-stone-600"
+                        class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-8 text-sm text-ink-muted md:px-8"
                     >
                         <p>"© 2026 imkitchen · " (t!(footer_tagline))</p>
                         <nav class="flex flex-wrap gap-4" aria-label=(t!(footer_pages))>

@@ -11,10 +11,7 @@ use topcoat::{
 
 use super::recipes::{self, recipe_id};
 use super::users::{self, user_id};
-use super::{
-    ACTIONS, DONE, H1, H2, LINK, MAIN, TABLE, TD, TH, act_for_good, done, fresh, not_done, notice,
-    pager, read, token, when,
-};
+use super::{DONE, act_for_good, done, fresh, not_done, notice, pager, read, token, when};
 use crate::app::{api, db, events};
 use crate::listing::{PAGE_SIZE, Pages};
 
@@ -61,12 +58,11 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
         href!(list).query(pairs).resolve(cx)
     };
     let (previous, next) = (pages.previous().map(at), pages.next().map(at));
-    let tab = "rounded-lg border px-3 py-1";
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>"Pictures"</h1>
-            <p class="mt-2 text-stone-600">
+        <main class="page">
+            <h1 class="h1">"Pictures"</h1>
+            <p class="mt-2 text-ink-muted">
                 "A picture is stored once however many recipes show it."
             </p>
             if removed {
@@ -77,50 +73,52 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             }
             <nav class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Which pictures">
                 <a
-                    class=(class!(tab, "border-stone-900 font-semibold" if !shared, "border-stone-300" if shared))
+                    class=(class!("tab", "tab-current" if !shared))
                     href=(href!(list))
                 >
                     "All"
                 </a>
                 <a
-                    class=(class!(tab, "border-stone-900 font-semibold" if shared, "border-stone-300" if !shared))
+                    class=(class!("tab", "tab-current" if shared))
                     href=(href!(list).query([("shared", "1")]))
                 >
                     "Shared"
                 </a>
             </nav>
-            <table class=(TABLE)>
-                <thead>
-                    <tr>
-                        <th class=(TH)>"Picture"</th>
-                        <th class=(TH)>"Uses"</th>
-                        <th class=(TH)>"Size"</th>
-                        <th class=(TH)>"Weight"</th>
-                        <th class=(TH)>"Stored"</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    for image in &images {
-                        <tr data-image=(image.image_id.as_str()) data-uses=(image.uses)>
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(show, image_id: image.image_id.as_str()))>
-                                    if let Some(picture) = api(cx).picture(&image.file_id) {
-                                        <img class="h-16 w-16 rounded object-cover" src=(picture) alt="" loading="lazy">
-                                    } else {
-                                        (image.image_id.get(..12).unwrap_or(&image.image_id))
-                                    }
-                                </a>
-                            </td>
-                            <td class=(TD)>(image.uses)</td>
-                            <td class=(TD)>(image.width) " × " (image.height)</td>
-                            <td class=(TD)>(weight(image.bytes))</td>
-                            <td class=(TD)>(when(image.stored_at))</td>
+            <div class="table-scroll mt-6">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>"Picture"</th>
+                            <th>"Uses"</th>
+                            <th>"Size"</th>
+                            <th>"Weight"</th>
+                            <th>"Stored"</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        for image in &images {
+                            <tr data-image=(image.image_id.as_str()) data-uses=(image.uses)>
+                                <td>
+                                    <a class="link" href=(href!(show, image_id: image.image_id.as_str()))>
+                                        if let Some(picture) = api(cx).picture(&image.file_id) {
+                                            <img class="size-16 rounded-sm object-cover" src=(picture) alt="" loading="lazy">
+                                        } else {
+                                            (image.image_id.get(..12).unwrap_or(&image.image_id))
+                                        }
+                                    </a>
+                                </td>
+                                <td>(image.uses)</td>
+                                <td>(image.width) " × " (image.height)</td>
+                                <td>(weight(image.bytes))</td>
+                                <td>(when(image.stored_at))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             if images.is_empty() {
-                <p class="mt-6 text-stone-600" data-empty="">"No picture is found."</p>
+                <p class="empty mt-6" data-empty="">"No picture is found."</p>
             }
             pager(pages: pages, previous: previous, next: next)
         </main>
@@ -144,24 +142,24 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let owners = read(crate::users::names(db, owners).await)?;
 
     Ok(view! {
-        <main class=(MAIN) data-image=(image.image_id.as_str())>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>"Pictures"</a></p>
-            <h1 class=(H1)>"Picture"</h1>
+        <main class="page" data-image=(image.image_id.as_str())>
+            <p class="text-sm"><a class="link" href=(href!(list))>"Pictures"</a></p>
+            <h1 class="h1">"Picture"</h1>
             if let Some(picture) = api(cx).picture(&image.file_id) {
                 <img class="mt-6 max-h-80 rounded-lg" src=(picture) alt="" loading="lazy">
             }
-            <dl class="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-                <div><dt class="text-stone-500">"Uses"</dt><dd data-uses=(image.uses)>(image.uses)</dd></div>
-                <div><dt class="text-stone-500">"Size"</dt><dd>(image.width) " × " (image.height)</dd></div>
-                <div><dt class="text-stone-500">"Weight"</dt><dd>(weight(image.bytes))</dd></div>
-                <div><dt class="text-stone-500">"Stored"</dt><dd>(when(image.stored_at))</dd></div>
+            <dl class="facts mt-6">
+                <div><dt>"Uses"</dt><dd data-uses=(image.uses)>(image.uses)</dd></div>
+                <div><dt>"Size"</dt><dd>(image.width) " × " (image.height)</dd></div>
+                <div><dt>"Weight"</dt><dd>(weight(image.bytes))</dd></div>
+                <div><dt>"Stored"</dt><dd>(when(image.stored_at))</dd></div>
                 <div class="sm:col-span-2">
-                    <dt class="text-stone-500">"SHA-256"</dt>
+                    <dt>"SHA-256"</dt>
                     <dd class="break-all">(image.image_id.as_str())</dd>
                 </div>
             </dl>
 
-            <div class=(ACTIONS)>
+            <div class="mt-4 flex flex-wrap items-start gap-3 text-sm">
                 act_for_good(
                     action: href!(remove, image_id: image.image_id.as_str()).resolve(cx),
                     what: "remove",
@@ -170,18 +168,18 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 )
             </div>
 
-            <h2 class=(H2)>"Shown by"</h2>
+            <h2 class="h2 mt-10">"Shown by"</h2>
             if shown_by.is_empty() {
-                <p class="mt-4 text-sm text-stone-600">"No recipe."</p>
+                <p class="mt-4 text-sm text-ink-muted">"No recipe."</p>
             } else {
                 <ul class="mt-4 grid gap-1 text-sm" data-shown-by=(shown_by.len())>
                     for recipe in &shown_by {
                         <li>
-                            <a class=(LINK) href=(href!(recipes::show, recipe_id: recipe.id.as_str()))>
+                            <a class="link" href=(href!(recipes::show, recipe_id: recipe.id.as_str()))>
                                 (recipe.title.as_str())
                             </a>
                             " of "
-                            <a class=(LINK) href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
+                            <a class="link" href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
                                 (owners.get(&recipe.owner_id).map_or(recipe.owner_id.as_str(), String::as_str))
                             </a>
                         </li>
@@ -200,5 +198,6 @@ async fn remove(cx: &Cx) -> Result<impl View> {
     let outcome = api(cx).delete_image(&token(cx)?, id).await;
     let then = href!(list).query([(DONE, "removed")]).resolve(cx);
     let failure = done(cx, outcome, then)?;
+
     Ok(view! { not_done(failure: failure, back: href!(show, image_id: id).resolve(cx)) })
 }

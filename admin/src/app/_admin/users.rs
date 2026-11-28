@@ -13,8 +13,8 @@ use topcoat::{
 
 use super::recipes::{self, recipe_id};
 use super::{
-    ACTIONS, DONE, H1, H2, LINK, MAIN, TABLE, TD, TH, account, act, act_for_good, done, followed,
-    not_done, notice, pager, read, search, token, when,
+    DONE, account, act, act_for_good, done, followed, not_done, notice, pager, read, search, token,
+    when,
 };
 use crate::api::CommandError;
 use crate::app::{api, db};
@@ -58,41 +58,43 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let (previous, next) = (pages.previous().map(at), pages.next().map(at));
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>"Users"</h1>
+        <main class="page">
+            <h1 class="h1">"Users"</h1>
             search(
                 action: href!(list).resolve(cx),
                 q: q.unwrap_or_default().to_owned(),
                 label: "Address or name",
             )
-            <table class=(TABLE)>
-                <thead>
-                    <tr>
-                        <th class=(TH)>"Name"</th>
-                        <th class=(TH)>"Address"</th>
-                        <th class=(TH)>"Role"</th>
-                        <th class=(TH)>"Registered"</th>
-                        <th class=(TH)>"Last sign-in"</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    for user in &users {
-                        <tr data-user=(user.id.as_str())>
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(show, user_id: user.id.as_str()))>
-                                    (user.label.as_str())
-                                </a>
-                            </td>
-                            <td class=(TD)>(user.account.as_str())</td>
-                            <td class=(TD)>(role(user))</td>
-                            <td class=(TD)>(when(user.registered_at))</td>
-                            <td class=(TD)>(user.last_sign_in_at.map(when).unwrap_or_default())</td>
+            <div class="table-scroll mt-6">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>"Name"</th>
+                            <th>"Address"</th>
+                            <th>"Role"</th>
+                            <th>"Registered"</th>
+                            <th>"Last sign-in"</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        for user in &users {
+                            <tr data-user=(user.id.as_str())>
+                                <td>
+                                    <a class="link" href=(href!(show, user_id: user.id.as_str()))>
+                                        (user.label.as_str())
+                                    </a>
+                                </td>
+                                <td>(user.account.as_str())</td>
+                                <td>(role(user))</td>
+                                <td>(when(user.registered_at))</td>
+                                <td>(user.last_sign_in_at.map(when).unwrap_or_default())</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             if users.is_empty() {
-                <p class="mt-6 text-stone-600" data-empty="">"No user is found."</p>
+                <p class="empty mt-6" data-empty="">"No user is found."</p>
             }
             pager(pages: pages, previous: previous, next: next)
         </main>
@@ -145,45 +147,45 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     .join(", ");
 
     Ok(view! {
-        <main class=(MAIN) data-user=(user.id.as_str())>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>"Users"</a></p>
-            <h1 class=(H1)>(user.label.as_str())</h1>
+        <main class="page" data-user=(user.id.as_str())>
+            <p class="text-sm"><a class="link" href=(href!(list))>"Users"</a></p>
+            <h1 class="h1">(user.label.as_str())</h1>
             if let Some((what, message)) = done {
                 notice(what: what, message: message)
             }
-            <dl class="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-                <div><dt class="text-stone-500">"Address"</dt><dd>(user.account.as_str())</dd></div>
+            <dl class="facts mt-6">
+                <div><dt>"Address"</dt><dd>(user.account.as_str())</dd></div>
                 <div>
-                    <dt class="text-stone-500">"Role"</dt>
+                    <dt>"Role"</dt>
                     <dd data-role="">(role(&user))</dd>
                 </div>
                 if let Some(since) = user.suspended_at {
                     <div class="sm:col-span-2">
-                        <dt class="text-stone-500">"Suspended"</dt>
+                        <dt>"Suspended"</dt>
                         <dd data-suspended="">
                             (when(since))
                             if let Some(by) = &suspended_by {
                                 " by "
-                                <a class=(LINK) href=(href!(show, user_id: by.id.as_str()))>
+                                <a class="link" href=(href!(show, user_id: by.id.as_str()))>
                                     (by.label.as_str())
                                 </a>
                             }
                         </dd>
                     </div>
                 }
-                <div><dt class="text-stone-500">"Registered"</dt><dd>(when(user.registered_at))</dd></div>
+                <div><dt>"Registered"</dt><dd>(when(user.registered_at))</dd></div>
                 <div>
-                    <dt class="text-stone-500">"Last sign-in"</dt>
+                    <dt>"Last sign-in"</dt>
                     <dd>(user.last_sign_in_at.map(when).unwrap_or_else(|| "Never".to_owned()))</dd>
                 </div>
-                <div><dt class="text-stone-500">"Sign-ins"</dt><dd>(user.sign_in_count)</dd></div>
-                <div><dt class="text-stone-500">"Signs in with"</dt><dd>(methods)</dd></div>
-                <div><dt class="text-stone-500">"Id"</dt><dd class="break-all">(user.id.as_str())</dd></div>
+                <div><dt>"Sign-ins"</dt><dd>(user.sign_in_count)</dd></div>
+                <div><dt>"Signs in with"</dt><dd>(methods)</dd></div>
+                <div><dt>"Id"</dt><dd class="break-all">(user.id.as_str())</dd></div>
             </dl>
 
             if acts {
-                <h2 class=(H2)>"Account"</h2>
-                <div class=(ACTIONS)>
+                <h2 class="h2 mt-10">"Account"</h2>
+                <div class="mt-4 flex flex-wrap items-start gap-3 text-sm">
                     if user.is_suspended() {
                         act(
                             action: href!(reactivate, user_id: user.id.as_str()).resolve(cx),
@@ -205,52 +207,54 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     )
                 </div>
                 if !user.is_suspended() {
-                    <p class="mt-3 text-sm text-stone-600">
+                    <p class="mt-3 text-sm text-ink-muted">
                         "Suspended, they are signed out everywhere and cannot sign in until reactivated. Their account and what they keep stay."
                     </p>
                 }
             }
 
-            <h2 class=(H2)>"Recipes (" (recipe_count) ")"</h2>
+            <h2 class="h2 mt-10">"Recipes (" (recipe_count) ")"</h2>
             if recipes.is_empty() {
-                <p class="mt-4 text-sm text-stone-600">"None."</p>
+                <p class="mt-4 text-sm text-ink-muted">"None."</p>
             } else {
                 <ul class="mt-4 grid gap-1 text-sm" data-recipes=(recipe_count)>
                     for recipe in &recipes {
                         <li>
-                            <a class=(LINK) href=(href!(recipes::show, recipe_id: recipe.id.as_str()))>
+                            <a class="link" href=(href!(recipes::show, recipe_id: recipe.id.as_str()))>
                                 (recipe.title.as_str())
                             </a>
-                            <span class="text-stone-500">" · " (when(recipe.created_at))</span>
+                            <span class="text-ink-muted">" · " (when(recipe.created_at))</span>
                         </li>
                     }
                 </ul>
             }
 
-            <h2 class=(H2)>"Sessions"</h2>
+            <h2 class="h2 mt-10">"Sessions"</h2>
             if sessions.is_empty() {
-                <p class="mt-4 text-sm text-stone-600">"None."</p>
+                <p class="mt-4 text-sm text-ink-muted">"None."</p>
             } else {
-                <table class=(TABLE)>
-                    <thead>
-                        <tr>
-                            <th class=(TH)>"Started"</th>
-                            <th class=(TH)>"Until"</th>
-                            <th class=(TH)>"State"</th>
-                            <th class=(TH)>"Browser"</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        for session in &sessions {
-                            <tr data-session=(if session.is_active_at(now) { "active" } else { "ended" })>
-                                <td class=(TD)>(when(session.started_at))</td>
-                                <td class=(TD)>(when(session.expires_at))</td>
-                                <td class=(TD)>(if session.is_active_at(now) { "Active" } else { "Ended" })</td>
-                                <td class=(TD)>(session.user_agent.as_deref().unwrap_or_default())</td>
+                <div class="table-scroll mt-6">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>"Started"</th>
+                                <th>"Until"</th>
+                                <th>"State"</th>
+                                <th>"Browser"</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            for session in &sessions {
+                                <tr data-session=(if session.is_active_at(now) { "active" } else { "ended" })>
+                                    <td>(when(session.started_at))</td>
+                                    <td>(when(session.expires_at))</td>
+                                    <td>(if session.is_active_at(now) { "Active" } else { "Ended" })</td>
+                                    <td>(session.user_agent.as_deref().unwrap_or_default())</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
         </main>
     })

@@ -165,7 +165,12 @@ home (see [Tutorial](#tutorial)).
 A screen added under `src/app/_signed_in/` is also added to `screens` in
 `src/app/_signed_in.rs`, which is what the navigation lists.
 
-Classes are Tailwind's, found in the `.rs` files when the crate is built.
+Classes are Tailwind's, found in the `.rs` files when the crate is built,
+and the theme is the design tokens: a colour, a font, a size of text, a
+distance or a corner is one of `design/tokens.toml`, and the parts a page is
+built from (`btn`, `input`, `notice`, `card`…) are those app shares with www
+and admin, in `design/web/components.css`. `make test.design` refuses a
+class that is of neither (see [`design/README.md`](../design/README.md)).
 
 ## Languages
 

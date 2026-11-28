@@ -29,7 +29,7 @@ use topcoat::{
 
 use super::dishes::{self, dish_id};
 use super::recipes::{self, recipe_id};
-use super::{BUTTON, BUTTON_QUIET, Failure, H1, account, asking, failed, fresh, read, tutorial};
+use super::{Failure, account, asking, failed, fresh, read, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::list::Entry;
@@ -300,25 +300,25 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
         Some((done, said))
     });
     let count = cards.len();
-    let action = "rounded-lg border border-stone-300 bg-white px-3 py-1 text-center text-sm font-semibold hover:border-stone-500";
+    let action = "btn btn-quiet btn-sm";
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-8 md:px-8 md:py-12">
+        <main class="page">
             <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class=(H1)>(t!(list_title))</h1>
+                <h1 class="h1">(t!(list_title))</h1>
                 <div class="flex gap-3 text-sm">
-                    <a class=(BUTTON_QUIET) href=(href!(_pick::add)) data-action="add">
+                    <a class="btn btn-quiet" href=(href!(_pick::add)) data-action="add">
                         (t!(list_add))
                     </a>
                     <form method="post" action=(href!(generate)) data-action="generate">
-                        <button class=(BUTTON) type="submit">(t!(list_generate))</button>
+                        <button class="btn" type="submit">(t!(list_generate))</button>
                     </form>
                 </div>
             </div>
-            <p class="mt-3 text-sm text-stone-500">(t!(list_generate_hint))</p>
+            <p class="small mt-3">(t!(list_generate_hint))</p>
             if let Some((done, said)) = done {
                 <p
-                    class="mt-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                    class="notice notice-done mt-6"
                     role="status"
                     data-done=(done)
                 >
@@ -327,19 +327,19 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             }
             <div class="mt-6">failed(failure: failure)</div>
             if count == 0 {
-                <p class="mt-8 text-stone-600" data-empty="">(t!(list_none))</p>
+                <p class="empty mt-8" data-empty="">(t!(list_none))</p>
             } else {
-                <p class="mt-8 text-sm text-stone-500">(t!(list_meals, count: count))</p>
+                <p class="small mt-8">(t!(list_meals, count: count))</p>
             }
             <ol class="mt-4 grid gap-3" data-entries=(count)>
                 for card in cards {
                     <li
-                        class="flex items-center gap-4 overflow-hidden rounded-xl border border-stone-200 bg-white"
+                        class="flex items-center gap-4 overflow-hidden card"
                         data-entry=(card.id)
                         data-kind=(card.kind)
                     >
                         // As tall as the meal is told, whatever it says.
-                        <div class="relative min-h-20 w-20 shrink-0 self-stretch bg-stone-100">
+                        <div class="relative min-h-20 w-20 shrink-0 self-stretch bg-sunken">
                             if let Some(picture) = card.picture {
                                 <img
                                     class="absolute inset-0 size-full object-cover"
@@ -350,19 +350,19 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             }
                         </div>
                         <div class="min-w-0 flex-1 py-3">
-                            <h2 class="font-semibold wrap-break-word">
+                            <h2 class="font-serif text-lg font-semibold wrap-break-word">
                                 <a class="hover:underline" href=(card.address)>(card.title.as_str())</a>
                             </h2>
                             if let Some(made_of) = card.made_of {
-                                <p class="mt-1 line-clamp-2 text-sm text-stone-500">(made_of)</p>
+                                <p class="small mt-1 line-clamp-2">(made_of)</p>
                             }
-                            <p class="mt-1 text-sm text-stone-500" data-servings=(card.servings)>
+                            <p class="small mt-1" data-servings=(card.servings)>
                                 (t!(recipe_serves, count: card.servings))
                             </p>
                         </div>
                         <div class="flex shrink-0 flex-col gap-2 py-3 pr-3 sm:flex-row">
                             <a
-                                class="rounded-lg bg-stone-900 px-3 py-1 text-center text-sm font-semibold text-stone-50 hover:bg-stone-700"
+                                class="btn btn-sm"
                                 href=(card.cook)
                                 aria-label=(t!(list_cook_of, title: card.title.as_str()))
                                 data-action="cook"
@@ -378,7 +378,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             </a>
                             <form method="post" action=(card.remove)>
                                 <button
-                                    class=(class!(action, "w-full text-red-800"))
+                                    class=(class!(action, "w-full text-danger"))
                                     type="submit"
                                     aria-label=(t!(list_remove_of, title: card.title.as_str()))
                                 >

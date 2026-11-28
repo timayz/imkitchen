@@ -8,8 +8,8 @@
 //! at runtime.
 fn main() {
     println!("cargo:rerun-if-changed=styles.css");
-    // The design tokens, which the stylesheet imports.
-    println!("cargo:rerun-if-changed=../design/web/tokens.css");
+    // The design tokens and the shared parts, which the stylesheet imports.
+    println!("cargo:rerun-if-changed=../design/web");
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-env-changed=TAILWIND_CLI");
     let mut tailwind = topcoat::tailwind::BuildConfig::new().input("styles.css");

@@ -108,7 +108,15 @@ A page is declared in `src/app/_admin.rs` or in a module below it: that is
 what puts it behind the guard, and the module adds nothing to its address.
 Only signing in, signing out and `/health` are declared outside.
 
-Classes are Tailwind's, found in the `.rs` files when the crate is built.
+Classes are Tailwind's, found in the `.rs` files when the crate is built,
+and the theme is the design tokens: a colour, a font, a size of text, a
+distance or a corner is one of `design/tokens.toml`, and the parts a page is
+built from (`btn`, `input`, `notice`, `table`…) are those admin shares with
+www and app, in `design/web/components.css`. The `<body>` is `dense`: the
+same parts, lower and smaller, for tables and forms read at a desk; a table
+is inside a `table-scroll`, which a phone reads sideways. `make test.design`
+refuses a class that is of neither (see
+[`design/README.md`](../design/README.md)).
 
 ## Who reads admin
 

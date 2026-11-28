@@ -1,10 +1,13 @@
-/* The stylesheet of app: Tailwind, themed by the design tokens. The pages
-   still wear the stock palette until #785 moves them onto the tokens. */
+/* The stylesheet of app: Tailwind, themed by the design tokens and
+   built from the parts www, admin and app share. */
 
 @import "tailwindcss" source(none);
 
 /* Written from design/tokens.toml (`make tokens`). */
 @import "../design/web/tokens.css";
+
+/* What a page is built from: buttons, fields, notices, cards, tables. */
+@import "../design/web/components.css";
 
 /* The pages are Rust: nothing else holds a class. */
 @source "./src/**/*.rs";

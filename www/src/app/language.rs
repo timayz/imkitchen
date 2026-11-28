@@ -78,58 +78,58 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
 
     Ok(view! {
         <main>
-            <section class="mx-auto max-w-5xl px-4 pt-12 pb-16 sm:pt-20">
-                <h1 class="max-w-2xl text-4xl font-bold tracking-tight sm:text-6xl">
+            <section class="mx-auto max-w-5xl px-4 pt-12 pb-16 md:px-8 md:pt-16">
+                <h1 class="max-w-2xl font-serif text-4xl font-semibold tracking-tight sm:text-5xl">
                     (t!(home_title))
                 </h1>
-                <p class="mt-6 max-w-2xl text-lg leading-relaxed text-stone-600">
+                <p class="lead mt-6 max-w-2xl">
                     (t!(home_text))
                 </p>
                 <a
-                    class="mt-8 inline-block rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700"
+                    class="btn mt-8"
                     href="#get"
                 >
                     (t!(nav_get))
                 </a>
             </section>
             <section
-                class="border-y border-stone-200 bg-white"
+                class="border-y border-line bg-surface"
                 aria-labelledby="features"
             >
-                <div class="mx-auto max-w-5xl px-4 py-16">
-                    <h2 id="features" class="text-2xl font-bold tracking-tight sm:text-3xl">
+                <div class="mx-auto max-w-5xl px-4 py-16 md:px-8">
+                    <h2 id="features" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
                         (t!(home_features_title))
                     </h2>
                     <ul class="mt-8 grid gap-8 sm:grid-cols-2">
                         for (title, text) in features {
                             <li>
-                                <h3 class="text-lg font-semibold">(title)</h3>
-                                <p class="mt-2 leading-relaxed text-stone-600">(text)</p>
+                                <h3 class="font-serif text-xl font-semibold">(title)</h3>
+                                <p class="mt-2 text-ink-muted">(text)</p>
                             </li>
                         }
                     </ul>
                 </div>
             </section>
-            <section class="mx-auto max-w-5xl px-4 py-16" aria-labelledby="start">
-                <h2 id="start" class="text-2xl font-bold tracking-tight sm:text-3xl">
+            <section class="mx-auto max-w-5xl px-4 py-16 md:px-8" aria-labelledby="start">
+                <h2 id="start" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
                     (t!(home_start_title))
                 </h2>
-                <p class="mt-4 max-w-2xl leading-relaxed text-stone-600">
+                <p class="mt-4 max-w-2xl text-ink-muted">
                     (t!(home_start_text))
                 </p>
             </section>
             <section
                 id="get"
-                class="border-t border-stone-200 bg-white"
+                class="border-t border-line bg-surface"
                 aria-labelledby="get-title"
             >
-                <div class="mx-auto max-w-5xl px-4 py-16">
-                    <h2 id="get-title" class="text-2xl font-bold tracking-tight sm:text-3xl">
+                <div class="mx-auto max-w-5xl px-4 py-16 md:px-8">
+                    <h2 id="get-title" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
                         (t!(get_title))
                     </h2>
-                    <p class="mt-4 max-w-2xl leading-relaxed text-stone-600">(t!(get_text))</p>
+                    <p class="mt-4 max-w-2xl text-ink-muted">(t!(get_text))</p>
                     if listings.is_empty() {
-                        <p class="mt-4 max-w-2xl leading-relaxed text-stone-600" data-get="coming">
+                        <p class="mt-4 max-w-2xl text-ink-muted" data-get="coming">
                             (t!(get_coming))
                         </p>
                     } else {
@@ -137,7 +137,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
                             for (label, link) in listings {
                                 <li>
                                     <a
-                                        class="inline-block rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700"
+                                        class="btn"
                                         href=(link)
                                         rel="noopener"
                                     >
@@ -147,7 +147,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
                             }
                         </ul>
                     }
-                    <p class="mt-8 text-sm text-stone-500" data-recipes=(recipes)>
+                    <p class="small mt-8" data-recipes=(recipes)>
                         (t!(home_recipes, count: recipes))
                     </p>
                 </div>
@@ -194,28 +194,28 @@ pub(crate) async fn document(
     sections: Vec<Section>,
 ) -> Result<impl View> {
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 pt-12 pb-16">
-            <h1 class="text-4xl font-bold tracking-tight">(title)</h1>
-            <p class="mt-6 text-lg leading-relaxed text-stone-600">(intro)</p>
-            <p class="mt-2 text-sm text-stone-500">(t!(legal_updated))</p>
+        <main class="page">
+            <h1 class="h1">(title)</h1>
+            <p class="lead mt-4">(intro)</p>
+            <p class="small mt-2">(t!(legal_updated))</p>
             for section in sections {
                 <section class="mt-10">
-                    <h2 class="text-xl font-semibold">(section.title)</h2>
+                    <h2 class="h2">(section.title)</h2>
                     for paragraph in section.paragraphs {
-                        <p class="mt-3 leading-relaxed text-stone-700">(paragraph)</p>
+                        <p class="mt-3">(paragraph)</p>
                     }
                     if !section.facts.is_empty() {
-                        <dl class="mt-4 grid gap-x-6 gap-y-2 text-stone-700 sm:grid-cols-[12rem_1fr]">
+                        <dl class="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-[12rem_1fr]">
                             for (name, fact) in section.facts {
-                                <dt class="font-medium text-stone-900">(name)</dt>
+                                <dt class="text-ink-muted">(name)</dt>
                                 <dd>(fact)</dd>
                             }
                         </dl>
                     }
                 </section>
             }
-            <p class="mt-10 text-sm text-stone-500">
-                <a class="underline" href=(href!(contact::contact, language: language(cx)?))>
+            <p class="mt-10 text-sm">
+                <a class="link" href=(href!(contact::contact, language: language(cx)?))>
                     (t!(legal_contact))
                 </a>
             </p>

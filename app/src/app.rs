@@ -125,7 +125,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
             </head>
-            <body class="min-h-dvh bg-stone-50 text-stone-900 antialiased">(slot)</body>
+            <body class="min-h-dvh">(slot)</body>
         </html>
     })
 }

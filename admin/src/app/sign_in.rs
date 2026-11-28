@@ -142,17 +142,16 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
             "Signing in is not possible right now. Try again in a moment.".to_owned(),
         )),
     };
-    let input = "mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2";
 
     Ok(view! {
         (status)
         <main class="mx-auto max-w-sm px-4 py-16">
-            <p class="text-xl font-semibold tracking-tight">"imkitchen admin"</p>
-            <h1 class="mt-8 text-3xl font-bold tracking-tight">"Sign in"</h1>
+            <p class="brand">"imkitchen admin"</p>
+            <h1 class="h1 mt-8">"Sign in"</h1>
             <form class="mt-8 grid gap-5" method="post" action=(href!(submit))>
                 if let Some((what, message)) = refused {
                     <p
-                        class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                        class="notice notice-error"
                         role="alert"
                         data-sign-in=(what)
                     >
@@ -161,7 +160,7 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
                 }
                 if code_sent {
                     <p
-                        class="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                        class="notice notice-done"
                         role="status"
                         data-sign-in="code-sent"
                     >
@@ -169,10 +168,10 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
                     </p>
                 }
                 <div>
-                    <label class="text-sm font-medium" for="sign-in-email">"Email"</label>
+                    <label class="label" for="sign-in-email">"Email"</label>
                     <input
                         id="sign-in-email"
-                        class=(input)
+                        class="input"
                         type="email"
                         name="email"
                         value=(email)
@@ -181,10 +180,10 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
                     >
                 </div>
                 <div>
-                    <label class="text-sm font-medium" for="sign-in-password">"Password"</label>
+                    <label class="label" for="sign-in-password">"Password"</label>
                     <input
                         id="sign-in-password"
-                        class=(input)
+                        class="input"
                         type="password"
                         name="password"
                         autocomplete="current-password"
@@ -193,10 +192,10 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
                 </div>
                 if asks_code {
                     <div>
-                        <label class="text-sm font-medium" for="sign-in-code">"Code"</label>
+                        <label class="label" for="sign-in-code">"Code"</label>
                         <input
                             id="sign-in-code"
-                            class=(input)
+                            class="input"
                             type="text"
                             name="code"
                             inputmode="numeric"
@@ -207,7 +206,7 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
                 }
                 <div>
                     <button
-                        class="rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700"
+                        class="btn w-full"
                         type="submit"
                     >
                         "Sign in"

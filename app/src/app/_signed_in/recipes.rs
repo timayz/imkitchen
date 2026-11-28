@@ -26,12 +26,10 @@ use topcoat::{
         error::{not_found, see_other},
         href, page, path_param, query_params,
     },
-    view::{View, class, view},
+    view::{View, view},
 };
 
-use super::{
-    BUTTON, BUTTON_QUIET, Failure, H1, H2, LINK, MAIN, account, asking, failed, fresh, read,
-};
+use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
 use crate::recipes::{Ingredient, Recipe};
 
@@ -146,21 +144,21 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let searched = q.unwrap_or_default().to_owned();
 
     Ok(view! {
-        <main class="mx-auto max-w-5xl px-4 py-8 md:px-8 md:py-12">
+        <main class="page max-w-5xl">
             <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class=(H1)>(t!(recipes_title))</h1>
+                <h1 class="h1">(t!(recipes_title))</h1>
                 <p class="flex gap-3 text-sm">
-                    <a class=(BUTTON_QUIET) href=(href!(import::ask)) data-action="import">
+                    <a class="btn btn-quiet" href=(href!(import::ask)) data-action="import">
                         (t!(recipes_import))
                     </a>
-                    <a class=(BUTTON) href=(href!(new::blank)) data-action="new">
+                    <a class="btn" href=(href!(new::blank)) data-action="new">
                         (t!(recipes_new))
                     </a>
                 </p>
             </div>
             if deleted {
                 <p
-                    class="mt-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                    class="notice notice-done mt-6"
                     role="status"
                     data-done=(DELETED)
                 >
@@ -171,16 +169,16 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
                 <input
                     id="recipes-q"
-                    class="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+                    class="input"
                     type="search"
                     name="q"
                     value=(searched)
                     placeholder=(t!(recipes_search_label))
                 >
-                <button class=(BUTTON_QUIET) type="submit">(t!(recipes_search))</button>
+                <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
             </form>
             if cards.is_empty() {
-                <p class="mt-8 text-stone-600" data-empty="">
+                <p class="empty mt-8" data-empty="">
                     if whole {
                         (t!(recipes_none))
                     } else {
@@ -192,7 +190,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 for card in cards {
                     <li data-recipe=(card.id)>
                         <a
-                            class="block h-full overflow-hidden rounded-xl border border-stone-200 bg-white hover:border-stone-400"
+                            class="block h-full overflow-hidden card hover:border-ink"
                             href=(card.address)
                         >
                             if let Some(picture) = card.picture {
@@ -203,12 +201,12 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                                     loading="lazy"
                                 >
                             } else {
-                                <div class="aspect-4/3 w-full bg-stone-100" aria-hidden="true"></div>
+                                <div class="aspect-4/3 w-full bg-sunken" aria-hidden="true"></div>
                             }
                             <div class="p-4">
-                                <h2 class="font-semibold">(card.title)</h2>
+                                <h2 class="font-serif text-lg font-semibold">(card.title)</h2>
                                 <p
-                                    class="mt-1 text-sm text-stone-500"
+                                    class="small mt-1"
                                     data-minutes=(card.minutes)
                                     data-servings=(card.servings)
                                 >
@@ -225,7 +223,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             </ul>
             if let Some(next) = next {
                 <p class="mt-8 text-center">
-                    <a class=(BUTTON_QUIET) href=(next) rel="next" data-more="">(t!(recipes_more))</a>
+                    <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(recipes_more))</a>
                 </p>
             }
         </main>
@@ -249,11 +247,11 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let steps = recipe.instructions.0;
 
     Ok(view! {
-        <main class=(MAIN) data-recipe=(recipe.id)>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>(t!(recipes_title))</a></p>
+        <main class="page" data-recipe=(recipe.id)>
+            <p class="text-sm"><a class="link" href=(href!(list))>(t!(recipes_title))</a></p>
             // A title someone typed, or a site wrote: it may be one long
             // word.
-            <h1 class=(class!(H1, "mt-2 wrap-break-word"))>(recipe.title)</h1>
+            <h1 class="h1 mt-2 wrap-break-word">(recipe.title)</h1>
             if let Some((picture, width, height)) = picture {
                 <img
                     class="mt-6 h-auto w-full rounded-xl"
@@ -265,14 +263,14 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 >
             }
             if !recipe.description.is_empty() {
-                <p class="mt-6 whitespace-pre-line text-lg leading-relaxed text-stone-600">
+                <p class="mt-6 whitespace-pre-line text-lg text-ink-muted">
                     (recipe.description)
                 </p>
             }
             <dl class="mt-6 flex flex-wrap gap-x-10 gap-y-3 text-sm">
                 if recipe.prep_minutes > 0 {
                     <div>
-                        <dt class="text-stone-500">(t!(recipe_prep))</dt>
+                        <dt class="text-ink-muted">(t!(recipe_prep))</dt>
                         <dd data-prep=(recipe.prep_minutes)>
                             (t!(recipe_minutes, minutes: recipe.prep_minutes))
                         </dd>
@@ -280,37 +278,37 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 }
                 if recipe.cook_minutes > 0 {
                     <div>
-                        <dt class="text-stone-500">(t!(recipe_cook))</dt>
+                        <dt class="text-ink-muted">(t!(recipe_cook))</dt>
                         <dd data-cook=(recipe.cook_minutes)>
                             (t!(recipe_minutes, minutes: recipe.cook_minutes))
                         </dd>
                     </div>
                 }
                 <div>
-                    <dt class="text-stone-500">(t!(recipe_servings))</dt>
+                    <dt class="text-ink-muted">(t!(recipe_servings))</dt>
                     <dd data-servings=(recipe.servings)>(recipe.servings)</dd>
                 </div>
             </dl>
             <p class="mt-6">
-                <a class=(BUTTON) href=(href!(_cook::cook, recipe_id: id)) data-action="cook">
+                <a class="btn" href=(href!(_cook::cook, recipe_id: id)) data-action="cook">
                     (t!(recipe_cook_it))
                 </a>
             </p>
 
-            <h2 class=(H2)>(t!(recipe_ingredients))</h2>
+            <h2 class="h2 mt-10">(t!(recipe_ingredients))</h2>
             <ul class="mt-4 list-disc space-y-1 pl-6" data-ingredients=(ingredients.len())>
                 for ingredient in ingredients {
                     <li>(ingredient)</li>
                 }
             </ul>
 
-            <h2 class=(H2)>(t!(recipe_instructions))</h2>
+            <h2 class="h2 mt-10">(t!(recipe_instructions))</h2>
             <ol class="mt-4 list-decimal space-y-3 pl-6" data-instructions=(steps.len())>
                 for step in steps {
                     <li class="whitespace-pre-line">
                         (step.text)
                         if let Some(minutes) = step.timer_minutes {
-                            <span class="ml-2 text-sm text-stone-500" data-timer=(minutes)>
+                            <span class="small ml-2" data-timer=(minutes)>
                                 (t!(recipe_minutes, minutes: minutes))
                             </span>
                         }
@@ -318,19 +316,19 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 }
             </ol>
 
-            <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-stone-200 pt-6 text-sm">
+            <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6 text-sm">
                 <a
-                    class=(BUTTON_QUIET)
+                    class="btn btn-quiet"
                     href=(href!(_form::edit, recipe_id: id))
                     data-action="edit"
                 >
                     (t!(recipe_edit))
                 </a>
-                <details class="rounded-lg border border-stone-300 bg-white px-5 py-3">
-                    <summary class="cursor-pointer font-semibold text-red-800">
+                <details class="disclosure">
+                    <summary>
                         (t!(recipe_delete))
                     </summary>
-                    <p class="mt-3 max-w-sm text-stone-700">(t!(recipe_delete_warning))</p>
+                    <p class="mt-3 max-w-sm text-ink-muted">(t!(recipe_delete_warning))</p>
                     <form
                         class="mt-3"
                         method="post"
@@ -338,7 +336,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                         data-action="delete"
                     >
                         <button
-                            class="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
+                            class="btn btn-danger"
                             type="submit"
                         >
                             (t!(recipe_delete_confirm))
@@ -376,11 +374,11 @@ async fn delete(cx: &Cx) -> Result<impl View> {
     };
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>(t!(recipe_not_deleted))</h1>
+        <main class="page">
+            <h1 class="h1">(t!(recipe_not_deleted))</h1>
             <div class="mt-6">failed(failure: Some(failure))</div>
             <p class="mt-6">
-                <a class=(LINK) href=(href!(show, recipe_id: id))>(t!(recipe_back))</a>
+                <a class="link" href=(href!(show, recipe_id: id))>(t!(recipe_back))</a>
             </p>
         </main>
     })
