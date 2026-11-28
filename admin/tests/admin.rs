@@ -546,14 +546,26 @@ impl Admin {
             key: Key::derive_from(SESSION_KEY),
             secure,
         };
+        // The stylesheet, and the fonts of the design.
+        let mut assets = vec![ManifestEntry {
+            id: app::STYLESHEET.id(),
+            file: "tailwind.css".to_owned(),
+            hash: String::new(),
+            content_type: "text/css".to_owned(),
+        }];
+        assets.extend(
+            imkitchen_design::web::FONTS
+                .iter()
+                .map(|(file, font)| ManifestEntry {
+                    id: font.id(),
+                    file: (*file).to_owned(),
+                    hash: String::new(),
+                    content_type: "font/woff2".to_owned(),
+                }),
+        );
         let manifest = Manifest {
             version: MANIFEST_VERSION,
-            assets: vec![ManifestEntry {
-                id: app::STYLESHEET.id(),
-                file: "tailwind.css".to_owned(),
-                hash: String::new(),
-                content_type: "text/css".to_owned(),
-            }],
+            assets,
         };
         app::router(self.db.clone(), self.events.clone(), api, sessions)
             .assets(AssetConfig::hosted_at("https://assets.test", manifest))
@@ -833,6 +845,13 @@ async fn the_dashboard_says_what_admin_followed() {
         page.contains("href=\"https://assets.test/tailwind.css\""),
         "{page}"
     );
+    // The fonts of the design are served by admin itself.
+    for font in ["Inter.woff2", "Fraunces.woff2"] {
+        assert!(
+            page.contains(&format!("src:url(\"https://assets.test/{font}\")")),
+            "{page}"
+        );
+    }
     // No search engine is to list a page of admin.
     assert!(page.contains("content=\"noindex, nofollow\""), "{page}");
 

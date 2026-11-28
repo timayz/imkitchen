@@ -316,14 +316,26 @@ impl Www {
 
     /// The pages, the application got at `app`.
     fn router_with(&self, app: AppConfig) -> Router {
+        // The stylesheet, and the fonts of the design.
+        let mut assets = vec![ManifestEntry {
+            id: app::STYLESHEET.id(),
+            file: "tailwind.css".to_owned(),
+            hash: String::new(),
+            content_type: "text/css".to_owned(),
+        }];
+        assets.extend(
+            imkitchen_design::web::FONTS
+                .iter()
+                .map(|(file, font)| ManifestEntry {
+                    id: font.id(),
+                    file: (*file).to_owned(),
+                    hash: String::new(),
+                    content_type: "font/woff2".to_owned(),
+                }),
+        );
         let manifest = Manifest {
             version: MANIFEST_VERSION,
-            assets: vec![ManifestEntry {
-                id: app::STYLESHEET.id(),
-                file: "tailwind.css".to_owned(),
-                hash: String::new(),
-                content_type: "text/css".to_owned(),
-            }],
+            assets,
         };
         let site = app::Site {
             url: BaseUrl::new(SITE).unwrap(),
@@ -549,6 +561,13 @@ async fn the_pages_are_read_in_the_language_of_their_address() {
         page.contains("href=\"https://assets.test/tailwind.css\""),
         "{page}"
     );
+    // The fonts of the design are served by www itself.
+    for font in ["Inter.woff2", "Fraunces.woff2"] {
+        assert!(
+            page.contains(&format!("src:url(\"https://assets.test/{font}\")")),
+            "{page}"
+        );
+    }
 
     let (status, _, page) = get(&router, "/fr", "en").await;
     assert_eq!(status, StatusCode::OK);
@@ -693,7 +712,8 @@ async fn every_page_is_there_in_every_language() {
             assert!(!html.contains("noindex"), "{path}");
 
             // Nothing tells anyone the page was read: no script, and
-            // nothing fetched but the stylesheet.
+            // nothing fetched but the stylesheet and the fonts, which www
+            // serves itself.
             for fetching in [
                 "<script",
                 "<img",
@@ -713,7 +733,14 @@ async fn every_page_is_there_in_every_language() {
                 1,
                 "{path}"
             );
-            assert_eq!(html.matches("https://assets.test").count(), 1, "{path}");
+            // The stylesheet, the font of the text fetched at once, and
+            // the two fonts where the page says what they are.
+            assert_eq!(html.matches("https://assets.test").count(), 4, "{path}");
+            assert_eq!(
+                html.matches("https://").count() - html.matches(SITE).count(),
+                4,
+                "{path}"
+            );
 
             let words = words(&html);
             for word in dropped {

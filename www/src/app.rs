@@ -192,6 +192,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         <link rel="alternate" hreflang="x-default" href=(base_url(cx).join("/"))>
                     }
                 }
+                imkitchen_design::web::fonts()
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
             </head>

@@ -1,6 +1,6 @@
 /*
- * Fraunces is the serif the web app uses for every heading (`h1`–`h4` in
- * tailwind.css). One static SemiBold instance, subset to Latin, is enough for
+ * Fraunces is the serif of the design tokens (design/tokens.toml): the one of
+ * the titles. One static SemiBold instance, subset to Latin, is enough for
  * the native app: Lynx `@font-face` ignores `font-weight`, so each weight would
  * be a separate family anyway, and the file (SIL OFL, see
  * ../assets/fonts/OFL.txt) is inlined as base64 by rspeedy

@@ -5,6 +5,7 @@ members = [
 	"www",
 	"admin",
 	"app",
+	"design",
 ]
 resolver = "3"
 
@@ -77,6 +78,11 @@ bytes = "1"
 # application turns on the features it needs, its build script the same
 # version's `tailwind`.
 topcoat = { version = "0.12.1", default-features = false }
+# The design tokens, the files written from them and, for www, admin and
+# app, the fonts.
+imkitchen-design = { path = "design" }
+# What the design tokens are written in.
+toml = "1.2"
 
 [profile.release]
 codegen-units = 1

@@ -1,7 +1,10 @@
-/* The stylesheet of app: Tailwind's defaults until the design tokens of the
-   rewrite are there (#785). */
+/* The stylesheet of app: Tailwind, themed by the design tokens. The pages
+   still wear the stock palette until #785 moves them onto the tokens. */
 
 @import "tailwindcss" source(none);
+
+/* Written from design/tokens.toml (`make tokens`). */
+@import "../design/web/tokens.css";
 
 /* The pages are Rust: nothing else holds a class. */
 @source "./src/**/*.rs";

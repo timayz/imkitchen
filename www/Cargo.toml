@@ -16,6 +16,8 @@ topcoat = { workspace = true, features = ["anyhow", "asset", "compression", "dis
 # The store of the read models, and the client of the api's listener.
 evento = { workspace = true, features = ["turso", "remote"] }
 imkitchen-aggregates.workspace = true
+# The fonts of the design, served as assets of www.
+imkitchen-design = { workspace = true, features = ["web"] }
 timada-core.workspace = true
 tokio-rustls.workspace = true
 # The client of the api's commands.
