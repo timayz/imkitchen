@@ -42,3 +42,11 @@ export function keep(key: string, value: unknown): Promise<void> {
     }
   });
 }
+
+/**
+ * Where the groceries are kept (`lib/groceries.ts`): the items as the api
+ * last said them, and what the user checked since. Named here for what
+ * forgets a kitchen (`lib/cooking.ts`) to empty them without the api.
+ */
+export const GROCERIES_ITEMS = 'groceries.items';
+export const GROCERIES_WAITING = 'groceries.waiting';

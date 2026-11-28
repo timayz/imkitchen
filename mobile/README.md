@@ -11,8 +11,8 @@ translations are in place, a user registers, signs in and out at the api
 and keeps their recipes, written by hand or imported from a page of the web,
 and the dishes they compose of them, fills their list by generating it or
 by picking its meals, and sets how the list is generated, the language they
-read and their account, and cooks a recipe a step at a time, with or without
-a connection; the groceries tab is empty until its feature lands.
+read and their account, cooks a recipe a step at a time, and checks their
+groceries in the shop, both with or without a connection.
 
 ## Layout
 
@@ -31,6 +31,7 @@ a connection; the groceries tab is empty until its feature lands.
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
 | `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
 | `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), and for each recipe being cooked the step the user is on and the timers they started |
+| `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked that the api has not taken yet, sent once it answers again |
 | `src/lib/timer-alarm.ts`, `src/lib/keep-awake.ts`, `src/lib/countdown.ts` | The ring of a cooking timer handed to the system, the screen kept on, and what is left of a timer counted from the time it rings at |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
@@ -198,7 +199,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries, Settings (how the list is generated, language, name, password, the other devices, sign out) |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, name, password, the other devices, sign out) |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |

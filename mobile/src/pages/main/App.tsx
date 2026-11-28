@@ -7,7 +7,8 @@ import recipesIcon from '../../assets/icons/recipes.png';
 import settingsIcon from '../../assets/icons/settings.png';
 import { refreshSession } from '../../lib/api/auth.js';
 import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
-import { type MessageKey, t } from '../../lib/i18n/index.js';
+import { sendChecks } from '../../lib/groceries.js';
+import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { pageParams } from '../../lib/nav.js';
 import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
@@ -17,6 +18,7 @@ import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
 import { Cooking } from './Cooking.js';
 import { Dishes } from './Dishes.js';
+import { Groceries } from './Groceries.js';
 import { List } from './List.js';
 import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
@@ -39,6 +41,9 @@ function initialTab(): TabKey {
   const tab = pageParams().tab as TabKey | undefined;
   return tab && TABS.includes(tab) ? tab : 'recipes';
 }
+
+/** How long the api is left alone before it is asked again, while offline. */
+const RETRY_MS = 30_000;
 
 /**
  * The app: the sign-in form for whoever is not signed in, the shell for who
@@ -85,12 +90,30 @@ export function App() {
  * The shell: one native container hosting the tabs, each a screen of its
  * own feature. Screens opened from a tab are separate bundles, pushed on top.
  * Above every tab, the recipes being cooked, to come back to.
+ *
+ * Whatever the tab, the groceries checked without a connection are sent
+ * once the api answers again (`lib/groceries.ts`): it is asked from time to
+ * time while it does not.
  */
 function Shell({ session }: { session: Session }) {
   const [tab, setTab] = useState<TabKey>(initialTab);
   const [offline, setOffline] = useState(isOffline);
 
   useEffect(() => onOfflineChange(setOffline), []);
+
+  useEffect(() => {
+    if (offline) {
+      const timer = setInterval(() => void sendChecks(), RETRY_MS);
+      return () => clearInterval(timer);
+    }
+    // The groceries tab tells the api itself, and shows what it answers.
+    if (tab !== 'groceries') void sendChecks();
+  }, [offline, tab]);
+
+  // Back in front: the connection may have come back while the app was away.
+  useShown(() => {
+    if (tab !== 'groceries') void sendChecks();
+  });
 
   const tabs: Tab<TabKey>[] = TABS.map((key) => ({
     key,
@@ -115,7 +138,7 @@ function Shell({ session }: { session: Session }) {
             ) : tab === 'list' ? (
               <List />
             ) : (
-              <Empty message={`${tab}.empty`} />
+              <Groceries />
             )}
           </view>
         </scroll-view>
@@ -123,9 +146,4 @@ function Shell({ session }: { session: Session }) {
       <BottomTabs tabs={tabs} active={tab} onSelect={setTab} />
     </Screen>
   );
-}
-
-/** What a tab shows until its feature is built. */
-function Empty({ message }: { message: MessageKey }) {
-  return <text className="muted">{t(message)}</text>;
 }
