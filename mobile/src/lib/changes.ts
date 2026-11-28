@@ -8,7 +8,7 @@ import { getItem, setItem } from 'sparkling-storage';
  */
 
 /** What a mark is left about. */
-export type Changed = 'recipes';
+export type Changed = 'recipes' | 'plats';
 
 /** Namespace inside the native key/value store. */
 const BIZ = 'imkitchen';

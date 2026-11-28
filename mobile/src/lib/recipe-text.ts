@@ -17,3 +17,9 @@ export function ingredientAmount(ingredient: Ingredient): string {
   const quantity = shownQuantity(ingredient.quantity, locale() === 'fr' ? ',' : '.');
   return ingredient.unit ? `${quantity} ${ingredient.unit}` : quantity;
 }
+
+/** How many recipes a dish is made of: `3 recipes`, `1 recipe`, `No recipe`. */
+export function recipesCount(count: number): string {
+  if (count === 0) return t('dish.recipes_count.none');
+  return t(count === 1 ? 'dish.recipes_count.one' : 'dish.recipes_count', { count });
+}
