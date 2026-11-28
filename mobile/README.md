@@ -9,8 +9,9 @@ imkitchen api as backend over its JSON API.
 This is the project the features are built in (#812): navigation, theme and
 translations are in place, a user registers, signs in and out at the api
 and keeps their recipes, written by hand or imported from a page of the web,
-and the dishes they compose of them; the other tabs are empty until their
-features land.
+and the dishes they compose of them, and sets how their list is generated,
+the language they read and their account; the other tabs are empty until
+their features land.
 
 ## Layout
 
@@ -20,10 +21,11 @@ features land.
 | `src/pages/<name>/` | One Lynx entry per native container; `main` hosts the tab bar |
 | `src/ui/` | Shared components: `Screen` (page root: theme, status bar inset), `BottomTabs` |
 | `src/lib/nav.ts` | Navigation between containers: `push`, `replace`, `back`, `pageParams` |
-| `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the device's |
+| `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the one the user chose in their settings, else the device's (below) |
 | `src/lib/theme.ts`, `src/styles/tokens.css` | Light and dark themes following the system; a screen only uses the tokens |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
-| `src/lib/api/auth.ts` | Registering, signing in and out, and who the session signs in |
+| `src/lib/api/auth.ts` | Registering, signing in and out, who the session signs in, and their account: name, password, the other devices |
+| `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
@@ -84,6 +86,21 @@ await upload(['recipes', id, 'image'], bytes, 'image/jpeg');    // 204
   bundle hears of it (`onSessionChange`) and shows the sign-in form. A
   pushed bundle reads the session from the secure store on its first
   request; `main` reads it again each time it comes back in front.
+
+### The language
+
+The app is read in the language the user chose in their settings
+(`PUT /v1/settings/language`), on every device they sign in on, and in the
+language of the device when they chose none. The api keeps it; the device
+keeps what the api said last with the session (`Session.language`), so the
+app starts in it, the api reached or not:
+
+- `main` asks for it with the session (`refreshSession`: at start, after a
+  sign-in, each time it is back in front) and renders again when it changed.
+- Every bundle is its own JS runtime, and reads the session only after its
+  first render: `scheme()` hands the language to the container it opens
+  (`lang`), which is what `locale()` goes by until then.
+- The api words its refusals in it too (`Accept-Language`).
 
 The api the bundles talk to is fixed at build time: `IMKITCHEN_API_URL`,
 `http://10.0.2.2:3000` by default (the api of `make dev`, seen from the
@@ -159,7 +176,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List, Groceries, Settings (account, sign out) |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List, Groceries, Settings (how the list is generated, language, name, password, the other devices, sign out) |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |

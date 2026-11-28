@@ -5,11 +5,11 @@ import groceriesIcon from '../../assets/icons/groceries.png';
 import listIcon from '../../assets/icons/list.png';
 import recipesIcon from '../../assets/icons/recipes.png';
 import settingsIcon from '../../assets/icons/settings.png';
-import { refreshSession, signOut } from '../../lib/api/auth.js';
+import { refreshSession } from '../../lib/api/auth.js';
 import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
-import { pageParams, push } from '../../lib/nav.js';
+import { pageParams } from '../../lib/nav.js';
 import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
 import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
@@ -17,6 +17,7 @@ import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
 import { Dishes } from './Dishes.js';
 import { Recipes } from './Recipes.js';
+import { Settings } from './Settings.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
@@ -42,6 +43,10 @@ function initialTab(): TabKey {
  * is. The session is the one kept on the device, so a user stays signed in
  * from one start of the app to the next; the api is then asked whether it
  * still stands, and an api that cannot be reached leaves the user in.
+ *
+ * The app is read in the language the user chose in their settings, which
+ * the session keeps (`refreshSession`): every screen renders again when it
+ * changes, here or on another device.
  */
 export function App() {
   // `undefined` until the device said whether it keeps a session.
@@ -49,12 +54,16 @@ export function App() {
 
   useEffect(() => {
     const stop = onSessionChange(setSession);
-    void loadSession().then((kept) => {
-      setSession(kept);
-      if (kept) void refreshSession();
-    });
+    void loadSession().then(setSession);
     return stop;
   }, []);
+
+  // A session kept from the last start, or just opened: the api is asked
+  // whether it stands, and what language its user chose to read.
+  const token = session?.token;
+  useEffect(() => {
+    if (token !== undefined) void refreshSession();
+  }, [token]);
 
   // Back in front: a screen pushed on top of this one may have been signed
   // out by the api, and the session may have ended while the app was away.
@@ -113,51 +122,4 @@ function Shell({ session }: { session: Session }) {
 /** What a tab shows until its feature is built. */
 function Empty({ message }: { message: MessageKey }) {
   return <text className="muted">{t(message)}</text>;
-}
-
-function Settings({ session }: { session: Session }) {
-  const [leaving, setLeaving] = useState(false);
-
-  const leave = () => {
-    if (leaving) return;
-    setLeaving(true);
-    // The sign-in form takes the place of the shell once the session is gone.
-    void signOut().catch(() => setLeaving(false));
-  };
-
-  return (
-    <>
-      <view className="card">
-        <view className="row settings__account">
-          <text className="body">{t('settings.account')}</text>
-          <text id="settings-email" className="muted">
-            {t('settings.account.email', { email: session.user.email })}
-          </text>
-        </view>
-        <view
-          id="settings-sign-out"
-          className="row row--divided"
-          accessibility-element={true}
-          accessibility-label={t('settings.sign_out')}
-          accessibility-traits="button"
-          bindtap={leave}
-        >
-          <text className="settings__sign-out">{t('settings.sign_out')}</text>
-        </view>
-      </view>
-      <view className="card">
-        <view
-          id="settings-about"
-          className="row"
-          accessibility-element={true}
-          accessibility-label={t('settings.about')}
-          accessibility-traits="button"
-          bindtap={() => void push('about')}
-        >
-          <text className="body">{t('settings.about')}</text>
-          <text className="muted">›</text>
-        </view>
-      </view>
-    </>
-  );
 }

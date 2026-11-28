@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { open, close } = vi.hoisted(() => ({ open: vi.fn(), close: vi.fn() }));
 vi.mock('sparkling-navigation', () => ({ open, close }));
 
+import { speak } from './i18n/index.js';
 import { back, pageParams, push, replace, scheme } from './nav.js';
 
 afterEach(() => {
@@ -12,6 +13,16 @@ afterEach(() => {
 });
 
 describe('scheme', () => {
+  it('carries the language the user chose, and none when they chose none', () => {
+    expect(new URL(scheme('about')).searchParams.has('lang')).toBe(false);
+    speak('fr');
+    expect(new URL(scheme('about')).searchParams.get('lang')).toBe('fr');
+    speak(null);
+    // A screen opened in it opens the next one in it.
+    vi.stubGlobal('lynx', { __globalProps: { pageQuery: { lang: 'fr' } } });
+    expect(new URL(scheme('about')).searchParams.get('lang')).toBe('fr');
+  });
+
   it('names the bundle and carries the page parameters', () => {
     const url = new URL(scheme('main', { tab: 'list' }));
     expect(url.protocol).toBe('hybrid:');

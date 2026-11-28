@@ -5,11 +5,14 @@ import {
   currentSession,
   saveSession,
 } from '../session.js';
-import { at, request } from './client.js';
+import { spoken } from '../i18n/index.js';
+import { at, command, request } from './client.js';
+import { type Settings, getSettings } from './settings.js';
 
 /**
  * Creating an account, signing in and out (`/v1/auth/*`), and who the
- * session of this device signs in (`/v1/account`).
+ * session of this device signs in and what they do with their account
+ * (`/v1/account/*`).
  *
  * Registering and signing in take the same two steps on one route: asked
  * without a code, the api mails one to the address and answers 202; asked
@@ -96,29 +99,65 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * Asks the api who the session of this device signs in, and keeps what it
- * says: the name they changed elsewhere, the time the api gave the session
- * by its being used. A session the api ended is forgotten by the client
+ * Asks the api who the session of this device signs in and what language
+ * they chose, and keeps what it says: the name they changed elsewhere, the
+ * language they set on another device, the time the api gave the session by
+ * its being used. A session the api ended is forgotten by the client
  * (`onSessionChange`); an api that cannot be reached leaves it as it is.
  */
 export async function refreshSession(): Promise<void> {
   const asked = currentSession();
   if (!asked) return;
   let me: Me;
+  let settings: Settings | null;
   try {
-    me = (await request<Me>(at('account'))).body;
+    [me, settings] = await Promise.all([
+      request<Me>(at('account')).then((answer) => answer.body),
+      // Settings that cannot be read leave the language as it is.
+      getSettings().catch(() => null),
+    ]);
   } catch {
     return;
   }
   // Unless the user signed out, or in again, while the api was answering.
   const held = currentSession();
   if (!held || held.token !== asked.token) return;
+  const language = settings ? spoken(settings.language) : held.language;
   const same =
     held.expiresAt === me.expires_at &&
     held.user.id === me.user.id &&
     held.user.email === me.user.email &&
     held.user.name === me.user.name &&
-    held.user.role === me.user.role;
+    held.user.role === me.user.role &&
+    held.language === language;
   if (same) return;
-  await saveSession({ token: held.token, expiresAt: me.expires_at, user: me.user }).catch(() => {});
+  await saveSession({
+    token: held.token,
+    expiresAt: me.expires_at,
+    user: me.user,
+    language,
+  }).catch(() => {});
+}
+
+/** Sets the name the account shows, at the api and in the session kept here. */
+export async function updateProfile(name: string): Promise<void> {
+  const asked = currentSession();
+  await command('PUT', ['account', 'profile'], { name });
+  const held = currentSession();
+  if (!held || held.token !== asked?.token) return;
+  // The api keeps the name trimmed.
+  await saveSession({ ...held, user: { ...held.user, name: name.trim() } }).catch(() => {});
+}
+
+/**
+ * Sets a new password for who knows the current one. Every other session of
+ * the user ends; the one of this device stays.
+ */
+export function changePassword(currentPassword: string, password: string): Promise<void> {
+  return command('PUT', ['account', 'password'], { current_password: currentPassword, password });
+}
+
+/** Ends every other session of the user; the one of this device stays. */
+export function signOutEverywhereElse(): Promise<void> {
+  return command('POST', ['account', 'sign-out-everywhere']);
 }

@@ -22,15 +22,3 @@
   align-self: center;
   padding: 8px 0;
 }
-
-.settings__account {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.settings__sign-out {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-danger);
-}

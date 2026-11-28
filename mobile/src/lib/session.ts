@@ -1,3 +1,4 @@
+import { type Locale, speak } from './i18n/index.js';
 import { secretGet, secretRemove, secretSet } from './secure-store.js';
 
 /** A user, as the api tells of them. */
@@ -19,6 +20,11 @@ export interface Session {
   /** Unix seconds: when the api ends the session, if it is not used. */
   expiresAt: number;
   user: Account;
+  /**
+   * The language they chose to read, in their settings; left out when they
+   * chose none, and the app is then in the language of the device.
+   */
+  language?: Locale;
 }
 
 const KEY = 'session';
@@ -33,6 +39,8 @@ function settle(session: Session | null) {
   // The first read is answered to who asked for it; nothing changed yet.
   const changed = current !== undefined && current !== session;
   current = session;
+  // Before the screens are told: they render in it.
+  speak(session?.language);
   if (changed) listeners.forEach((listener) => listener(session));
 }
 
@@ -119,5 +127,6 @@ export function onSessionChange(listener: Listener): () => void {
 /** For the tests: as if the bundle had just started. */
 export function forgetSessionInMemory(): void {
   current = undefined;
+  speak(null);
   listeners.clear();
 }

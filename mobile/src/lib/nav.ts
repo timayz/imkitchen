@@ -1,26 +1,25 @@
 import { close, open } from 'sparkling-navigation';
 
-import { hostProps } from './device.js';
+import { pageParams } from './device.js';
+import { chosenLocale } from './i18n/index.js';
 import { palette, theme } from './theme.js';
 
 /** One per entry in app.config.ts. */
 export type Bundle =
   'main' | 'about' | 'recipe' | 'recipe-edit' | 'recipe-import' | 'dish' | 'dish-edit';
 
-/**
- * Query parameters the current container was opened with. Sparkling 2.0.1
- * only delivers them through `queryItems` on iOS; on Android the host router
- * injects them as `pageQuery`.
- */
-export function pageParams(): Record<string, string> {
-  const props = hostProps();
-  return { ...(props.queryItems ?? {}), ...(props.pageQuery ?? {}) };
-}
+export { pageParams };
 
+/**
+ * The address of a container showing `bundle`. Every bundle is its own JS
+ * runtime: the language the user chose goes with the address (`lang`), for
+ * the screen to be in it from its first render.
+ */
 export function scheme(bundle: Bundle, params: Record<string, string> = {}): string {
   const dark = theme() === 'dark';
   // What the container shows before the page has rendered.
   const paper = palette[dark ? 'dark' : 'light'].paper;
+  const lang = chosenLocale();
   const query = new URLSearchParams({
     bundle: `${bundle}.lynx.bundle`,
     hide_nav_bar: '1',
@@ -30,6 +29,7 @@ export function scheme(bundle: Bundle, params: Record<string, string> = {}): str
     container_bg_color: paper,
     loading_bg_color: paper,
     status_font_mode: dark ? 'light' : 'dark',
+    ...(lang ? { lang } : {}),
     ...params,
   });
   return `hybrid://lynxview_page?${query.toString()}`;
