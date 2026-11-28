@@ -1,0 +1,68 @@
+# imkitchen design
+
+The design tokens of imkitchen: the colours, fonts, sizes and shapes of the
+personal cookbook design (#781), decided once for www, admin, app and the
+mobile app.
+
+## The tokens
+
+[`tokens.toml`](tokens.toml) is the only file to edit. It holds:
+
+- **colour**: paper surfaces, ink text, one warm accent and the semantic
+  colours (success, warning, danger), each in light and in dark;
+- **typography**: a serif for the titles (Fraunces), a sans-serif for the
+  text (Inter), the type scale, the weights and the tracking;
+- **spacing**, **radius**, **elevation** and **motion**.
+
+After a change:
+
+```sh
+make tokens        # writes again everything made from the tokens
+make test.design   # they are up to date, and the colours are legible
+```
+
+## What is written from them
+
+| File | For | Holds |
+| --- | --- | --- |
+| `design/web/tokens.css` | www, admin, app | a Tailwind theme, imported by the `styles.css` of each: `bg-paper`, `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`… Dark follows the system. |
+| `mobile/src/styles/tokens.css` | mobile | the custom properties of the Lynx pages (`--color-*`, `--text-*`, `--leading-*`, `--space-*`, `--radius-*`, `--shadow-*`), dark under `.theme--dark` |
+| `mobile/src/lib/tokens.ts` | mobile | the colours for what takes a literal: the splash screen, `tint-color`, the container of a pushed page |
+| `design/reference.html` | everyone | the reference page: every token as it looks, in light and in dark, and the contrast of every pair. Open it in a browser. |
+
+The files are kept in the repository: the mobile app is built without Rust,
+and a change of a token is read in a diff. `make test.design` (part of CI)
+fails while one of them is behind `tokens.toml`.
+
+The shells of the mobile app show the paper before a page has rendered and
+cannot read a generated file (`HostPages.kt`, `SparklingSwiftVC.swift`, the
+background of the launcher icon): they write the colour themselves, and the
+same test fails when it is no longer the token.
+
+## Contrast
+
+Every colour a text is written in keeps 4.5 to 1 against each surface it is
+written on, and the edge of a control 3 to 1 (WCAG 2 AA, 1.4.3 and 1.4.11),
+in light and in dark. The pairs are listed in
+[`src/contrast.rs`](src/contrast.rs): a colour added to the tokens has to be
+named there, and a value that falls under its ratio fails the test.
+
+## Fonts
+
+| Font | Use | Licence |
+| --- | --- | --- |
+| [Fraunces](https://github.com/undercasetype/Fraunces) | titles | SIL Open Font License 1.1 (`fonts/Fraunces-OFL.txt`) |
+| [Inter](https://github.com/rsms/inter) | text | SIL Open Font License 1.1 (`fonts/Inter-OFL.txt`) |
+
+The licence allows embedding the fonts in an application and serving them on
+the web. Nothing is loaded from a third party:
+
+- **web**: `fonts/*.woff2` are the variable fonts, cut down to Latin (from
+  the `@fontsource-variable` packages, 5.3.0). The `web` feature of this
+  crate declares them as topcoat assets, so each application bundles and
+  serves its own copy; `imkitchen_design::web::fonts()` in the `<head>` of a
+  page writes their `@font-face`.
+- **mobile**: Lynx takes one file a weight and no variable font. The app
+  declares its faces itself (`mobile/src/styles/fonts.css`), from files
+  inlined in its bundles; it has Fraunces today, and gets Inter with the
+  Lynx theme (#783).

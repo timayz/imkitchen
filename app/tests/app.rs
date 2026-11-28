@@ -519,31 +519,41 @@ impl App {
         )
     }
 
-    /// What a bundle says of the assets: the stylesheet, and the scripts of
-    /// the cooking screen and of the groceries.
+    /// What a bundle says of the assets: the stylesheet, the scripts of the
+    /// cooking screen and of the groceries, and the fonts of the design.
     fn assets() -> Manifest {
+        let fonts = imkitchen_design::web::FONTS
+            .iter()
+            .map(|(file, font)| ManifestEntry {
+                id: font.id(),
+                file: (*file).to_owned(),
+                hash: String::new(),
+                content_type: "font/woff2".to_owned(),
+            });
+        let mut assets = vec![
+            ManifestEntry {
+                id: app::STYLESHEET.id(),
+                file: "tailwind.css".to_owned(),
+                hash: String::new(),
+                content_type: "text/css".to_owned(),
+            },
+            ManifestEntry {
+                id: app::_signed_in::recipes::_cook::SCRIPT.id(),
+                file: "cook.js".to_owned(),
+                hash: String::new(),
+                content_type: "text/javascript".to_owned(),
+            },
+            ManifestEntry {
+                id: app::_signed_in::groceries::SCRIPT.id(),
+                file: "groceries.js".to_owned(),
+                hash: String::new(),
+                content_type: "text/javascript".to_owned(),
+            },
+        ];
+        assets.extend(fonts);
         Manifest {
             version: MANIFEST_VERSION,
-            assets: vec![
-                ManifestEntry {
-                    id: app::STYLESHEET.id(),
-                    file: "tailwind.css".to_owned(),
-                    hash: String::new(),
-                    content_type: "text/css".to_owned(),
-                },
-                ManifestEntry {
-                    id: app::_signed_in::recipes::_cook::SCRIPT.id(),
-                    file: "cook.js".to_owned(),
-                    hash: String::new(),
-                    content_type: "text/javascript".to_owned(),
-                },
-                ManifestEntry {
-                    id: app::_signed_in::groceries::SCRIPT.id(),
-                    file: "groceries.js".to_owned(),
-                    hash: String::new(),
-                    content_type: "text/javascript".to_owned(),
-                },
-            ],
+            assets,
         }
     }
 
@@ -1008,6 +1018,9 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     std::fs::write(bundle.join("tailwind.css"), "body{}").unwrap();
     std::fs::write(bundle.join("cook.js"), "cook()").unwrap();
     std::fs::write(bundle.join("groceries.js"), "groceries()").unwrap();
+    for (font, _) in imkitchen_design::web::FONTS {
+        std::fs::write(bundle.join(font), font).unwrap();
+    }
     let router = assets::serve(app.pages(false), AssetBundle::load_dir(&bundle).unwrap()).build();
 
     // The pages of a visitor link to the stylesheet under `/_app`, which
@@ -1056,6 +1069,33 @@ async fn the_assets_are_at_addresses_of_app_alone() {
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         assert_eq!(&body[..], holds.as_bytes());
     }
+
+    // So are the fonts of the design, which the page loads from app and
+    // from nowhere else: the font of the text at once.
+    assert!(
+        page.contains(
+            "<link rel=\"preload\" href=\"/_app/assets/Inter.woff2\" as=\"font\" \
+             type=\"font/woff2\" crossorigin=\"\">"
+        ),
+        "{page}"
+    );
+    for (font, family) in [("Inter.woff2", "Inter"), ("Fraunces.woff2", "Fraunces")] {
+        assert!(
+            page.contains(&format!(
+                "@font-face{{font-family:\"{family}\";src:url(\"/_app/assets/{font}\") \
+                 format(\"woff2\")"
+            )),
+            "{page}"
+        );
+        let request = Request::builder()
+            .uri(format!("/_app/assets/{font}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = router.handle(request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[CONTENT_TYPE], "font/woff2");
+    }
+    assert!(!page.contains("fonts.googleapis.com"), "{page}");
 
     // And nowhere else.
     let (status, location, _) = get(&router, "/_topcoat/assets/tailwind.css", "en").await;

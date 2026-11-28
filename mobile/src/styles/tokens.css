@@ -1,51 +1,102 @@
 /*
- * The colours and shapes every screen is built from, light then dark. A
- * screen takes them through `var()` only; `Screen` (src/ui/Screen.tsx) puts
- * `theme--dark` on the page root when the system is in dark mode.
+ * Generated from design/tokens.toml by `make tokens`: do not edit.
  *
- * Placeholder values until the shared design tokens exist (#782, #783). The
- * accent and ink colours are repeated in src/lib/theme.ts for the props that
- * cannot take a variable.
+ * The design tokens every screen is built from, light then dark. A screen
+ * takes them through `var()` only; `Screen` (src/ui/Screen.tsx) puts
+ * `theme--dark` on the page root when the system is in dark mode. What cannot
+ * take a variable reads the same colours from src/lib/tokens.ts.
  */
 :root {
-  /* Surfaces */
   --color-paper: #fbf5e9;
   --color-surface: #ffffff;
+  --color-sunken: #f3ead6;
   --color-line: #e8dfc8;
-
-  /* Text */
+  --color-line-strong: #8d7e62;
   --color-ink: #1b140c;
-  --color-ink-muted: #6f6354;
-
-  /* The one warm accent, and what is written on it */
+  --color-ink-muted: #665a4b;
   --color-accent: #b03d14;
+  --color-accent-strong: #8f3010;
+  --color-accent-soft: #fde3cf;
   --color-on-accent: #ffffff;
-
-  /* What was refused, what went through */
+  --color-success: #2a6335;
+  --color-success-soft: #e3f1e2;
+  --color-warning: #7d5200;
+  --color-warning-soft: #fbefc9;
   --color-danger: #a1241c;
   --color-danger-soft: #fbe6e2;
-  --color-positive: #2f6b3a;
-  --color-positive-soft: #e3f1e2;
 
-  /* Radii */
+  --text-xs: 12px;
+  --leading-xs: 16px;
+  --text-sm: 14px;
+  --leading-sm: 20px;
+  --text-base: 16px;
+  --leading-base: 24px;
+  --text-lg: 18px;
+  --leading-lg: 28px;
+  --text-xl: 20px;
+  --leading-xl: 28px;
+  --text-2xl: 24px;
+  --leading-2xl: 32px;
+  --text-3xl: 30px;
+  --leading-3xl: 36px;
+  --text-4xl: 36px;
+  --leading-4xl: 40px;
+  --text-5xl: 48px;
+  --leading-5xl: 52px;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
   --radius-sm: 8px;
   --radius-md: 14px;
   --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04);
+  --shadow-md: 0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06);
+  --shadow-lg: 0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08);
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
 .theme--dark {
   --color-paper: #1b140c;
   --color-surface: #2a2016;
+  --color-sunken: #120d07;
   --color-line: #3a2e21;
-
+  --color-line-strong: #857560;
   --color-ink: #fbf5e9;
   --color-ink-muted: #b5a894;
-
   --color-accent: #f58a47;
+  --color-accent-strong: #f9a86a;
+  --color-accent-soft: #4a2713;
   --color-on-accent: #1b140c;
-
+  --color-success: #9bd3a2;
+  --color-success-soft: #1f3523;
+  --color-warning: #f0c36a;
+  --color-warning-soft: #3d2f0f;
   --color-danger: #ff9d8f;
   --color-danger-soft: #45201b;
-  --color-positive: #9bd3a2;
-  --color-positive-soft: #1f3523;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5);
 }

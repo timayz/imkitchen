@@ -2574,6 +2574,7 @@ dependencies = [
  "evento",
  "imkitchen-aggregates",
  "imkitchen-api",
+ "imkitchen-design",
  "reqwest",
  "serde",
  "serde_json",
@@ -2656,6 +2657,7 @@ dependencies = [
  "image",
  "imkitchen-aggregates",
  "imkitchen-api",
+ "imkitchen-design",
  "reqwest",
  "serde",
  "serde_json",
@@ -2670,6 +2672,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "imkitchen-design"
+version = "1.13.0"
+dependencies = [
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
+ "topcoat",
+]
+
+[[package]]
 name = "imkitchen-www"
 version = "1.13.0"
 dependencies = [
@@ -2679,6 +2690,7 @@ dependencies = [
  "evento",
  "imkitchen-aggregates",
  "imkitchen-api",
+ "imkitchen-design",
  "reqwest",
  "serde",
  "tempfile",

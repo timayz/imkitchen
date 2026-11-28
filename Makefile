@@ -1,4 +1,4 @@
-.PHONY: start dev run migrate dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app machete l10n check
+.PHONY: start dev run migrate dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens machete l10n check
 
 # Traefik and the mail catcher, then the api: what a bare `make` runs.
 start: up dev
@@ -231,10 +231,21 @@ test.admin:
 test.app:
 	cargo test -p imkitchen-app
 
+# The design tokens: the files written from them are the ones in the
+# repository, and the colours are legible enough (WCAG AA).
+test.design:
+	cargo test -p imkitchen-design --all-features
+
+# Write again what is made from design/tokens.toml: the theme of www, admin
+# and app, the tokens of the mobile app and the reference page
+# (design/reference.html).
+tokens:
+	cargo run -p imkitchen-design
+
 # Check for unused dependencies. Scoped to the workspace members: the previous
 # code base is still on disk until #780 and no longer resolves.
 machete:
-	cargo machete --with-metadata api aggregates www admin app
+	cargo machete --with-metadata api aggregates www admin app design
 
 # The sentences of www and app: a key a language lacks, one no page uses, an
 # argument a page does not give.

@@ -1,0 +1,340 @@
+<!doctype html>
+<!-- Generated from design/tokens.toml by `make tokens`: do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>imkitchen design tokens</title>
+<style>
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("fonts/Inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --color-paper: #fbf5e9;
+  --color-surface: #ffffff;
+  --color-sunken: #f3ead6;
+  --color-line: #e8dfc8;
+  --color-line-strong: #8d7e62;
+  --color-ink: #1b140c;
+  --color-ink-muted: #665a4b;
+  --color-accent: #b03d14;
+  --color-accent-strong: #8f3010;
+  --color-accent-soft: #fde3cf;
+  --color-on-accent: #ffffff;
+  --color-success: #2a6335;
+  --color-success-soft: #e3f1e2;
+  --color-warning: #7d5200;
+  --color-warning-soft: #fbefc9;
+  --color-danger: #a1241c;
+  --color-danger-soft: #fbe6e2;
+  --shadow-sm: 0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04);
+  --shadow-md: 0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06);
+  --shadow-lg: 0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08);
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #1b140c;
+    --color-surface: #2a2016;
+    --color-sunken: #120d07;
+    --color-line: #3a2e21;
+    --color-line-strong: #857560;
+    --color-ink: #fbf5e9;
+    --color-ink-muted: #b5a894;
+    --color-accent: #f58a47;
+    --color-accent-strong: #f9a86a;
+    --color-accent-soft: #4a2713;
+    --color-on-accent: #1b140c;
+    --color-success: #9bd3a2;
+    --color-success-soft: #1f3523;
+    --color-warning: #f0c36a;
+    --color-warning-soft: #3d2f0f;
+    --color-danger: #ff9d8f;
+    --color-danger-soft: #45201b;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5);
+  }
+}
+.light {
+  color-scheme: light;
+  --color-paper: #fbf5e9;
+  --color-surface: #ffffff;
+  --color-sunken: #f3ead6;
+  --color-line: #e8dfc8;
+  --color-line-strong: #8d7e62;
+  --color-ink: #1b140c;
+  --color-ink-muted: #665a4b;
+  --color-accent: #b03d14;
+  --color-accent-strong: #8f3010;
+  --color-accent-soft: #fde3cf;
+  --color-on-accent: #ffffff;
+  --color-success: #2a6335;
+  --color-success-soft: #e3f1e2;
+  --color-warning: #7d5200;
+  --color-warning-soft: #fbefc9;
+  --color-danger: #a1241c;
+  --color-danger-soft: #fbe6e2;
+  --shadow-sm: 0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04);
+  --shadow-md: 0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06);
+  --shadow-lg: 0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08);
+}
+.dark {
+  color-scheme: dark;
+  --color-paper: #1b140c;
+  --color-surface: #2a2016;
+  --color-sunken: #120d07;
+  --color-line: #3a2e21;
+  --color-line-strong: #857560;
+  --color-ink: #fbf5e9;
+  --color-ink-muted: #b5a894;
+  --color-accent: #f58a47;
+  --color-accent-strong: #f9a86a;
+  --color-accent-soft: #4a2713;
+  --color-on-accent: #1b140c;
+  --color-success: #9bd3a2;
+  --color-success-soft: #1f3523;
+  --color-warning: #f0c36a;
+  --color-warning-soft: #3d2f0f;
+  --color-danger: #ff9d8f;
+  --color-danger-soft: #45201b;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink);
+  font: 16px/24px var(--font-sans); -webkit-font-smoothing: antialiased; }
+main { max-width: 1120px; margin: 0 auto; padding: 48px 24px 96px; }
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+h1 { font-size: 48px; line-height: 52px; }
+h2 { font-size: 30px; line-height: 36px; margin-top: 64px; padding-top: 24px;
+  border-top: 1px solid var(--color-line); }
+h3 { font-size: 20px; line-height: 28px; margin: 32px 0 12px; }
+p { margin: 12px 0 0; }
+.lead { max-width: 68ch; color: var(--color-ink-muted); font-size: 18px; line-height: 28px; }
+.note { max-width: 68ch; color: var(--color-ink-muted); }
+code, .value { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+.value { color: var(--color-ink-muted); }
+.themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;
+  margin-top: 24px; }
+.theme { background: var(--color-paper); color: var(--color-ink); padding: 24px;
+  border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
+.theme > h3 { margin-top: 0; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px; }
+.swatch .chip { height: 64px; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.swatch .name { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+table { border-collapse: collapse; width: 100%; margin-top: 24px; font-size: 14px; line-height: 20px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--color-line); }
+th { color: var(--color-ink-muted); font-weight: 500; }
+.sample { display: inline-block; min-width: 132px; padding: 6px 12px; font-weight: 500;
+  border-radius: var(--radius-sm); }
+.sample.edge { background-clip: padding-box; border: 2px solid; }
+.pass { color: var(--color-success); font-weight: 600; }
+.fail { color: var(--color-danger); font-weight: 600; }
+.specimen { display: grid; grid-template-columns: 148px 1fr; gap: 8px 24px; align-items: baseline;
+  padding: 16px 0; border-bottom: 1px solid var(--color-line); }
+.specimen p { margin: 0; overflow-wrap: anywhere; }
+.serif { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.02em; }
+.row { display: grid; grid-template-columns: 148px 1fr; gap: 24px; align-items: center; padding: 8px 0; }
+.bar { height: 16px; background: var(--color-accent); border-radius: 4px; }
+.shapes { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 24px; }
+.shape { width: 132px; }
+.shape .box { height: 96px; background: var(--color-surface); border: 1px solid var(--color-line-strong); }
+.shape .lifted { height: 96px; background: var(--color-surface); border-radius: var(--radius-lg); }
+.shape .name { display: block; margin-top: 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.track { background: var(--color-sunken); border-radius: var(--radius-full); padding: 4px; }
+.runner { width: 32px; height: 32px; background: var(--color-accent); border-radius: var(--radius-full);
+  transition-property: transform; }
+.track:hover .runner, .track:focus .runner { transform: translateX(240px); }
+@media (prefers-reduced-motion: reduce) { .runner { transition-duration: 0s !important; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Design tokens</h1>
+<p class="lead">Every colour, font, size and shape of imkitchen, as <code>design/tokens.toml</code> decides them for www, admin, app and the mobile app. The page follows the theme of the system; what depends on the theme is shown in both.</p>
+</header>
+<section>
+<h2>Colour</h2>
+<div class="themes">
+<div class="theme light">
+<h3>Light</h3>
+<div class="swatches">
+<div class="swatch"><div class="chip" style="background: #fbf5e9"></div><span class="name">paper</span><span class="value">#fbf5e9</span></div>
+<div class="swatch"><div class="chip" style="background: #ffffff"></div><span class="name">surface</span><span class="value">#ffffff</span></div>
+<div class="swatch"><div class="chip" style="background: #f3ead6"></div><span class="name">sunken</span><span class="value">#f3ead6</span></div>
+<div class="swatch"><div class="chip" style="background: #e8dfc8"></div><span class="name">line</span><span class="value">#e8dfc8</span></div>
+<div class="swatch"><div class="chip" style="background: #8d7e62"></div><span class="name">line-strong</span><span class="value">#8d7e62</span></div>
+<div class="swatch"><div class="chip" style="background: #1b140c"></div><span class="name">ink</span><span class="value">#1b140c</span></div>
+<div class="swatch"><div class="chip" style="background: #665a4b"></div><span class="name">ink-muted</span><span class="value">#665a4b</span></div>
+<div class="swatch"><div class="chip" style="background: #b03d14"></div><span class="name">accent</span><span class="value">#b03d14</span></div>
+<div class="swatch"><div class="chip" style="background: #8f3010"></div><span class="name">accent-strong</span><span class="value">#8f3010</span></div>
+<div class="swatch"><div class="chip" style="background: #fde3cf"></div><span class="name">accent-soft</span><span class="value">#fde3cf</span></div>
+<div class="swatch"><div class="chip" style="background: #ffffff"></div><span class="name">on-accent</span><span class="value">#ffffff</span></div>
+<div class="swatch"><div class="chip" style="background: #2a6335"></div><span class="name">success</span><span class="value">#2a6335</span></div>
+<div class="swatch"><div class="chip" style="background: #e3f1e2"></div><span class="name">success-soft</span><span class="value">#e3f1e2</span></div>
+<div class="swatch"><div class="chip" style="background: #7d5200"></div><span class="name">warning</span><span class="value">#7d5200</span></div>
+<div class="swatch"><div class="chip" style="background: #fbefc9"></div><span class="name">warning-soft</span><span class="value">#fbefc9</span></div>
+<div class="swatch"><div class="chip" style="background: #a1241c"></div><span class="name">danger</span><span class="value">#a1241c</span></div>
+<div class="swatch"><div class="chip" style="background: #fbe6e2"></div><span class="name">danger-soft</span><span class="value">#fbe6e2</span></div>
+</div>
+</div>
+<div class="theme dark">
+<h3>Dark</h3>
+<div class="swatches">
+<div class="swatch"><div class="chip" style="background: #1b140c"></div><span class="name">paper</span><span class="value">#1b140c</span></div>
+<div class="swatch"><div class="chip" style="background: #2a2016"></div><span class="name">surface</span><span class="value">#2a2016</span></div>
+<div class="swatch"><div class="chip" style="background: #120d07"></div><span class="name">sunken</span><span class="value">#120d07</span></div>
+<div class="swatch"><div class="chip" style="background: #3a2e21"></div><span class="name">line</span><span class="value">#3a2e21</span></div>
+<div class="swatch"><div class="chip" style="background: #857560"></div><span class="name">line-strong</span><span class="value">#857560</span></div>
+<div class="swatch"><div class="chip" style="background: #fbf5e9"></div><span class="name">ink</span><span class="value">#fbf5e9</span></div>
+<div class="swatch"><div class="chip" style="background: #b5a894"></div><span class="name">ink-muted</span><span class="value">#b5a894</span></div>
+<div class="swatch"><div class="chip" style="background: #f58a47"></div><span class="name">accent</span><span class="value">#f58a47</span></div>
+<div class="swatch"><div class="chip" style="background: #f9a86a"></div><span class="name">accent-strong</span><span class="value">#f9a86a</span></div>
+<div class="swatch"><div class="chip" style="background: #4a2713"></div><span class="name">accent-soft</span><span class="value">#4a2713</span></div>
+<div class="swatch"><div class="chip" style="background: #1b140c"></div><span class="name">on-accent</span><span class="value">#1b140c</span></div>
+<div class="swatch"><div class="chip" style="background: #9bd3a2"></div><span class="name">success</span><span class="value">#9bd3a2</span></div>
+<div class="swatch"><div class="chip" style="background: #1f3523"></div><span class="name">success-soft</span><span class="value">#1f3523</span></div>
+<div class="swatch"><div class="chip" style="background: #f0c36a"></div><span class="name">warning</span><span class="value">#f0c36a</span></div>
+<div class="swatch"><div class="chip" style="background: #3d2f0f"></div><span class="name">warning-soft</span><span class="value">#3d2f0f</span></div>
+<div class="swatch"><div class="chip" style="background: #ff9d8f"></div><span class="name">danger</span><span class="value">#ff9d8f</span></div>
+<div class="swatch"><div class="chip" style="background: #45201b"></div><span class="name">danger-soft</span><span class="value">#45201b</span></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Contrast</h2>
+<p class="note">What the design draws over what, held to WCAG AA: 4.5 to 1 for a text, 3 to 1 for the edge of a control. A test fails under it.</p>
+<table>
+<thead><tr><th>Drawn</th><th>Over</th><th>At least</th><th>Light</th><th></th><th>Dark</th><th></th></tr></thead>
+<tbody>
+<tr><td>ink</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #1b140c">Aa #1b140c</span></td><td class="pass">16.79</td><td><span class="sample" style="background: #1b140c; color: #fbf5e9">Aa #fbf5e9</span></td><td class="pass">16.79</td></tr>
+<tr><td>ink-muted</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #665a4b">Aa #665a4b</span></td><td class="pass">6.18</td><td><span class="sample" style="background: #1b140c; color: #b5a894">Aa #b5a894</span></td><td class="pass">7.81</td></tr>
+<tr><td>accent</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #b03d14">Aa #b03d14</span></td><td class="pass">5.49</td><td><span class="sample" style="background: #1b140c; color: #f58a47">Aa #f58a47</span></td><td class="pass">7.47</td></tr>
+<tr><td>accent-strong</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #8f3010">Aa #8f3010</span></td><td class="pass">7.44</td><td><span class="sample" style="background: #1b140c; color: #f9a86a">Aa #f9a86a</span></td><td class="pass">9.41</td></tr>
+<tr><td>success</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #2a6335">Aa #2a6335</span></td><td class="pass">6.59</td><td><span class="sample" style="background: #1b140c; color: #9bd3a2">Aa #9bd3a2</span></td><td class="pass">10.62</td></tr>
+<tr><td>warning</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #7d5200">Aa #7d5200</span></td><td class="pass">6.28</td><td><span class="sample" style="background: #1b140c; color: #f0c36a">Aa #f0c36a</span></td><td class="pass">11.04</td></tr>
+<tr><td>danger</td><td>paper</td><td>4.5</td><td><span class="sample" style="background: #fbf5e9; color: #a1241c">Aa #a1241c</span></td><td class="pass">6.95</td><td><span class="sample" style="background: #1b140c; color: #ff9d8f">Aa #ff9d8f</span></td><td class="pass">9.09</td></tr>
+<tr><td>line-strong</td><td>paper</td><td>3</td><td><span class="sample edge" style="background-color: #fbf5e9; border-color: #8d7e62; color: transparent">Aa</span></td><td class="pass">3.65</td><td><span class="sample edge" style="background-color: #1b140c; border-color: #857560; color: transparent">Aa</span></td><td class="pass">4.09</td></tr>
+<tr><td>ink</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #1b140c">Aa #1b140c</span></td><td class="pass">18.23</td><td><span class="sample" style="background: #2a2016; color: #fbf5e9">Aa #fbf5e9</span></td><td class="pass">14.69</td></tr>
+<tr><td>ink-muted</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #665a4b">Aa #665a4b</span></td><td class="pass">6.71</td><td><span class="sample" style="background: #2a2016; color: #b5a894">Aa #b5a894</span></td><td class="pass">6.83</td></tr>
+<tr><td>accent</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #b03d14">Aa #b03d14</span></td><td class="pass">5.96</td><td><span class="sample" style="background: #2a2016; color: #f58a47">Aa #f58a47</span></td><td class="pass">6.54</td></tr>
+<tr><td>accent-strong</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #8f3010">Aa #8f3010</span></td><td class="pass">8.08</td><td><span class="sample" style="background: #2a2016; color: #f9a86a">Aa #f9a86a</span></td><td class="pass">8.23</td></tr>
+<tr><td>success</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #2a6335">Aa #2a6335</span></td><td class="pass">7.16</td><td><span class="sample" style="background: #2a2016; color: #9bd3a2">Aa #9bd3a2</span></td><td class="pass">9.29</td></tr>
+<tr><td>warning</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #7d5200">Aa #7d5200</span></td><td class="pass">6.82</td><td><span class="sample" style="background: #2a2016; color: #f0c36a">Aa #f0c36a</span></td><td class="pass">9.66</td></tr>
+<tr><td>danger</td><td>surface</td><td>4.5</td><td><span class="sample" style="background: #ffffff; color: #a1241c">Aa #a1241c</span></td><td class="pass">7.54</td><td><span class="sample" style="background: #2a2016; color: #ff9d8f">Aa #ff9d8f</span></td><td class="pass">7.95</td></tr>
+<tr><td>line-strong</td><td>surface</td><td>3</td><td><span class="sample edge" style="background-color: #ffffff; border-color: #8d7e62; color: transparent">Aa</span></td><td class="pass">3.97</td><td><span class="sample edge" style="background-color: #2a2016; border-color: #857560; color: transparent">Aa</span></td><td class="pass">3.58</td></tr>
+<tr><td>ink</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #1b140c">Aa #1b140c</span></td><td class="pass">15.24</td><td><span class="sample" style="background: #120d07; color: #fbf5e9">Aa #fbf5e9</span></td><td class="pass">17.80</td></tr>
+<tr><td>ink-muted</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #665a4b">Aa #665a4b</span></td><td class="pass">5.61</td><td><span class="sample" style="background: #120d07; color: #b5a894">Aa #b5a894</span></td><td class="pass">8.28</td></tr>
+<tr><td>accent</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #b03d14">Aa #b03d14</span></td><td class="pass">4.98</td><td><span class="sample" style="background: #120d07; color: #f58a47">Aa #f58a47</span></td><td class="pass">7.92</td></tr>
+<tr><td>accent-strong</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #8f3010">Aa #8f3010</span></td><td class="pass">6.76</td><td><span class="sample" style="background: #120d07; color: #f9a86a">Aa #f9a86a</span></td><td class="pass">9.98</td></tr>
+<tr><td>success</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #2a6335">Aa #2a6335</span></td><td class="pass">5.98</td><td><span class="sample" style="background: #120d07; color: #9bd3a2">Aa #9bd3a2</span></td><td class="pass">11.26</td></tr>
+<tr><td>warning</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #7d5200">Aa #7d5200</span></td><td class="pass">5.70</td><td><span class="sample" style="background: #120d07; color: #f0c36a">Aa #f0c36a</span></td><td class="pass">11.71</td></tr>
+<tr><td>danger</td><td>sunken</td><td>4.5</td><td><span class="sample" style="background: #f3ead6; color: #a1241c">Aa #a1241c</span></td><td class="pass">6.30</td><td><span class="sample" style="background: #120d07; color: #ff9d8f">Aa #ff9d8f</span></td><td class="pass">9.64</td></tr>
+<tr><td>line-strong</td><td>sunken</td><td>3</td><td><span class="sample edge" style="background-color: #f3ead6; border-color: #8d7e62; color: transparent">Aa</span></td><td class="pass">3.32</td><td><span class="sample edge" style="background-color: #120d07; border-color: #857560; color: transparent">Aa</span></td><td class="pass">4.34</td></tr>
+<tr><td>on-accent</td><td>accent</td><td>4.5</td><td><span class="sample" style="background: #b03d14; color: #ffffff">Aa #ffffff</span></td><td class="pass">5.96</td><td><span class="sample" style="background: #f58a47; color: #1b140c">Aa #1b140c</span></td><td class="pass">7.47</td></tr>
+<tr><td>on-accent</td><td>accent-strong</td><td>4.5</td><td><span class="sample" style="background: #8f3010; color: #ffffff">Aa #ffffff</span></td><td class="pass">8.08</td><td><span class="sample" style="background: #f9a86a; color: #1b140c">Aa #1b140c</span></td><td class="pass">9.41</td></tr>
+<tr><td>ink</td><td>accent-soft</td><td>4.5</td><td><span class="sample" style="background: #fde3cf; color: #1b140c">Aa #1b140c</span></td><td class="pass">14.81</td><td><span class="sample" style="background: #4a2713; color: #fbf5e9">Aa #fbf5e9</span></td><td class="pass">12.16</td></tr>
+<tr><td>accent</td><td>accent-soft</td><td>4.5</td><td><span class="sample" style="background: #fde3cf; color: #b03d14">Aa #b03d14</span></td><td class="pass">4.84</td><td><span class="sample" style="background: #4a2713; color: #f58a47">Aa #f58a47</span></td><td class="pass">5.41</td></tr>
+<tr><td>accent-strong</td><td>accent-soft</td><td>4.5</td><td><span class="sample" style="background: #fde3cf; color: #8f3010">Aa #8f3010</span></td><td class="pass">6.57</td><td><span class="sample" style="background: #4a2713; color: #f9a86a">Aa #f9a86a</span></td><td class="pass">6.81</td></tr>
+<tr><td>success</td><td>success-soft</td><td>4.5</td><td><span class="sample" style="background: #e3f1e2; color: #2a6335">Aa #2a6335</span></td><td class="pass">6.12</td><td><span class="sample" style="background: #1f3523; color: #9bd3a2">Aa #9bd3a2</span></td><td class="pass">7.69</td></tr>
+<tr><td>warning</td><td>warning-soft</td><td>4.5</td><td><span class="sample" style="background: #fbefc9; color: #7d5200">Aa #7d5200</span></td><td class="pass">5.94</td><td><span class="sample" style="background: #3d2f0f; color: #f0c36a">Aa #f0c36a</span></td><td class="pass">7.89</td></tr>
+<tr><td>danger</td><td>danger-soft</td><td>4.5</td><td><span class="sample" style="background: #fbe6e2; color: #a1241c">Aa #a1241c</span></td><td class="pass">6.29</td><td><span class="sample" style="background: #45201b; color: #ff9d8f">Aa #ff9d8f</span></td><td class="pass">7.10</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Typography</h2>
+<h3>Fonts</h3>
+<div class="specimen"><div><strong>serif</strong><br><span class="value">Fraunces · 100–900<br>Fraunces.woff2</span></div><p style="font: 500 36px/40px var(--font-serif)">Tarte aux pommes & crème fraîche</p></div>
+<div class="specimen"><div><strong>sans</strong><br><span class="value">Inter · 100–900<br>Inter.woff2</span></div><p style="font: 500 36px/40px var(--font-sans)">Tarte aux pommes & crème fraîche</p></div>
+<h3>Scale</h3>
+<p class="note">The size of a text and the height of its line, in pixels: a title in the serif, a text in the sans-serif.</p>
+<div class="specimen"><div><strong>5xl</strong><br><span class="value">48 / 52</span></div><div><p class="serif" style="font-size: 48px; line-height: 52px">Tarte aux pommes & crème fraîche</p><p style="font-size: 48px; line-height: 52px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>4xl</strong><br><span class="value">36 / 40</span></div><div><p class="serif" style="font-size: 36px; line-height: 40px">Tarte aux pommes & crème fraîche</p><p style="font-size: 36px; line-height: 40px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>3xl</strong><br><span class="value">30 / 36</span></div><div><p class="serif" style="font-size: 30px; line-height: 36px">Tarte aux pommes & crème fraîche</p><p style="font-size: 30px; line-height: 36px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>2xl</strong><br><span class="value">24 / 32</span></div><div><p class="serif" style="font-size: 24px; line-height: 32px">Tarte aux pommes & crème fraîche</p><p style="font-size: 24px; line-height: 32px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>xl</strong><br><span class="value">20 / 28</span></div><div><p class="serif" style="font-size: 20px; line-height: 28px">Tarte aux pommes & crème fraîche</p><p style="font-size: 20px; line-height: 28px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>lg</strong><br><span class="value">18 / 28</span></div><div><p class="serif" style="font-size: 18px; line-height: 28px">Tarte aux pommes & crème fraîche</p><p style="font-size: 18px; line-height: 28px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>base</strong><br><span class="value">16 / 24</span></div><div><p class="serif" style="font-size: 16px; line-height: 24px">Tarte aux pommes & crème fraîche</p><p style="font-size: 16px; line-height: 24px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>sm</strong><br><span class="value">14 / 20</span></div><div><p class="serif" style="font-size: 14px; line-height: 20px">Tarte aux pommes & crème fraîche</p><p style="font-size: 14px; line-height: 20px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<div class="specimen"><div><strong>xs</strong><br><span class="value">12 / 16</span></div><div><p class="serif" style="font-size: 12px; line-height: 16px">Tarte aux pommes & crème fraîche</p><p style="font-size: 12px; line-height: 16px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div></div>
+<h3>Weight</h3>
+<div class="specimen"><div><strong>normal</strong><br><span class="value">400</span></div><p style="font-weight: 400; font-size: 18px; line-height: 28px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div>
+<div class="specimen"><div><strong>medium</strong><br><span class="value">500</span></div><p style="font-weight: 500; font-size: 18px; line-height: 28px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div>
+<div class="specimen"><div><strong>semibold</strong><br><span class="value">600</span></div><p style="font-weight: 600; font-size: 18px; line-height: 28px">Peel the apples, slice them thin and lay them over the pastry. 180 °C, 35 min.</p></div>
+<h3>Tracking</h3>
+<div class="specimen"><div><strong>tight</strong><br><span class="value">-0.02em</span></div><p style="font: 600 30px/36px var(--font-serif); letter-spacing: -0.02em">Tarte aux pommes & crème fraîche</p></div>
+<div class="specimen"><div><strong>normal</strong><br><span class="value">0</span></div><p style="font: 600 30px/36px var(--font-serif); letter-spacing: 0">Tarte aux pommes & crème fraîche</p></div>
+</section>
+<section>
+<h2>Spacing</h2>
+<p class="note">Every distance is a number of units of 4 pixels.</p>
+<div class="row"><div><strong>1</strong> <span class="value">4px</span></div><div class="bar" style="width: 4px"></div></div>
+<div class="row"><div><strong>2</strong> <span class="value">8px</span></div><div class="bar" style="width: 8px"></div></div>
+<div class="row"><div><strong>3</strong> <span class="value">12px</span></div><div class="bar" style="width: 12px"></div></div>
+<div class="row"><div><strong>4</strong> <span class="value">16px</span></div><div class="bar" style="width: 16px"></div></div>
+<div class="row"><div><strong>5</strong> <span class="value">20px</span></div><div class="bar" style="width: 20px"></div></div>
+<div class="row"><div><strong>6</strong> <span class="value">24px</span></div><div class="bar" style="width: 24px"></div></div>
+<div class="row"><div><strong>8</strong> <span class="value">32px</span></div><div class="bar" style="width: 32px"></div></div>
+<div class="row"><div><strong>10</strong> <span class="value">40px</span></div><div class="bar" style="width: 40px"></div></div>
+<div class="row"><div><strong>12</strong> <span class="value">48px</span></div><div class="bar" style="width: 48px"></div></div>
+<div class="row"><div><strong>16</strong> <span class="value">64px</span></div><div class="bar" style="width: 64px"></div></div>
+</section>
+<section>
+<h2>Radius</h2>
+<div class="shapes">
+<div class="shape"><div class="box" style="border-radius: 8px"></div><span class="name">sm</span><span class="value">8px</span></div>
+<div class="shape"><div class="box" style="border-radius: 14px"></div><span class="name">md</span><span class="value">14px</span></div>
+<div class="shape"><div class="box" style="border-radius: 20px"></div><span class="name">lg</span><span class="value">20px</span></div>
+<div class="shape"><div class="box" style="border-radius: 28px"></div><span class="name">xl</span><span class="value">28px</span></div>
+<div class="shape"><div class="box" style="border-radius: 9999px"></div><span class="name">full</span><span class="value">9999px</span></div>
+</div>
+</section>
+<section>
+<h2>Elevation</h2>
+<div class="themes">
+<div class="theme light">
+<h3>Light</h3>
+<div class="shapes">
+<div class="shape"><div class="lifted" style="box-shadow: 0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04)"></div><span class="name">sm</span></div>
+<div class="shape"><div class="lifted" style="box-shadow: 0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06)"></div><span class="name">md</span></div>
+<div class="shape"><div class="lifted" style="box-shadow: 0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08)"></div><span class="name">lg</span></div>
+</div>
+</div>
+<div class="theme dark">
+<h3>Dark</h3>
+<div class="shapes">
+<div class="shape"><div class="lifted" style="box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3)"></div><span class="name">sm</span></div>
+<div class="shape"><div class="lifted" style="box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4)"></div><span class="name">md</span></div>
+<div class="shape"><div class="lifted" style="box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5)"></div><span class="name">lg</span></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Motion</h2>
+<p class="note">How long a change takes and how it moves: point at a track, or give it the focus.</p>
+<h3>Duration</h3>
+<div class="row"><div><strong>fast</strong><br><span class="value">120ms</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 120ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1)"></div></div></div>
+<div class="row"><div><strong>base</strong><br><span class="value">200ms</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 200ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1)"></div></div></div>
+<div class="row"><div><strong>slow</strong><br><span class="value">320ms</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 320ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1)"></div></div></div>
+<h3>Easing</h3>
+<div class="row"><div><strong>standard</strong><br><span class="value">cubic-bezier(0.2, 0, 0, 1)</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 640ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1)"></div></div></div>
+<div class="row"><div><strong>enter</strong><br><span class="value">cubic-bezier(0, 0, 0, 1)</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 640ms; transition-timing-function: cubic-bezier(0, 0, 0, 1)"></div></div></div>
+<div class="row"><div><strong>exit</strong><br><span class="value">cubic-bezier(0.3, 0, 1, 1)</span></div><div class="track" tabindex="0" style="width: 280px"><div class="runner" style="transition-duration: 640ms; transition-timing-function: cubic-bezier(0.3, 0, 1, 1)"></div></div></div>
+</section>
+</main>
+</body>
+</html>

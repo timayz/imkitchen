@@ -68,6 +68,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             <head>
                 topcoat::metadata::tags()
                 <meta name="robots" content="noindex, nofollow">
+                imkitchen_design::web::fonts()
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
             </head>

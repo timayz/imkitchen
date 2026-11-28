@@ -4,6 +4,8 @@ import { pluginQRCode } from '@lynx-js/qrcode-rsbuild-plugin'
 import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin'
 import type { AppConfig } from 'sparkling-app-cli'
 
+import { color } from './src/lib/tokens.ts'
+
 /**
  * Where the imkitchen api answers. Every build talks to the one a developer
  * runs on their machine (`make dev`, port 3000) unless told otherwise, so a
@@ -81,12 +83,12 @@ const config: AppConfig = {
     [
       'splash-screen',
       {
-        // `--color-paper` in src/styles/tokens.css, light and dark.
-        backgroundColor: '#fbf5e9',
+        // The paper of the design tokens, light and dark.
+        backgroundColor: color.light.paper,
         image: './resource/splash_icon.png',
         dark: {
           image: './resource/splash_icon.png',
-          backgroundColor: '#1b140c',
+          backgroundColor: color.dark.paper,
         },
         imageWidth: 160,
       },

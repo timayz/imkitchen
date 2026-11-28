@@ -1,0 +1,132 @@
+# The design tokens of imkitchen: the one place a colour, a font, a size or a
+# shape of the personal cookbook design (#781) is decided. The stylesheets of
+# www, admin and app, the ones of the mobile app and the reference page are
+# all written from this file:
+#
+#   make tokens
+#
+# and a test (`make test.design`) fails while one of them is behind it, or
+# while a text or a control is not legible enough on what it is drawn over.
+# design/README.md says what is written where.
+
+# Colours, light then dark: the same names in both.
+[color.light]
+# Surfaces: the page, what is laid on it (a card, a field), what is set
+# into it (a well, a pressed control).
+paper = "#fbf5e9"
+surface = "#ffffff"
+sunken = "#f3ead6"
+# Lines: what separates, and the edge of a control, which has to be seen.
+line = "#e8dfc8"
+line-strong = "#8d7e62"
+# Text.
+ink = "#1b140c"
+ink-muted = "#665a4b"
+# The one warm accent: what acts, its pressed state, its tint and what is
+# written on it.
+accent = "#b03d14"
+accent-strong = "#8f3010"
+accent-soft = "#fde3cf"
+on-accent = "#ffffff"
+# What went through, what deserves attention, what was refused: each with
+# the tint it is written on.
+success = "#2a6335"
+success-soft = "#e3f1e2"
+warning = "#7d5200"
+warning-soft = "#fbefc9"
+danger = "#a1241c"
+danger-soft = "#fbe6e2"
+
+[color.dark]
+paper = "#1b140c"
+surface = "#2a2016"
+sunken = "#120d07"
+line = "#3a2e21"
+line-strong = "#857560"
+ink = "#fbf5e9"
+ink-muted = "#b5a894"
+accent = "#f58a47"
+accent-strong = "#f9a86a"
+accent-soft = "#4a2713"
+on-accent = "#1b140c"
+success = "#9bd3a2"
+success-soft = "#1f3523"
+warning = "#f0c36a"
+warning-soft = "#3d2f0f"
+danger = "#ff9d8f"
+danger-soft = "#45201b"
+
+# Fonts: a serif for the titles, a sans-serif for the text. Both are under
+# the SIL Open Font License 1.1 (design/fonts), which allows embedding them
+# in an application and serving them on the web. `web` is the file of
+# design/fonts a browser is served, `weight` the range of weights it holds.
+[font.serif]
+family = "Fraunces"
+fallback = ["Georgia", "Times New Roman", "serif"]
+web = "Fraunces.woff2"
+weight = [100, 900]
+
+[font.sans]
+family = "Inter"
+fallback = ["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"]
+web = "Inter.woff2"
+weight = [100, 900]
+
+# The type scale: the size of a text and the height of its line, in pixels
+# at the default text size (a browser is given them in rem).
+[text]
+xs = [12, 16]
+sm = [14, 20]
+base = [16, 24]
+lg = [18, 28]
+xl = [20, 28]
+2xl = [24, 32]
+3xl = [30, 36]
+4xl = [36, 40]
+5xl = [48, 52]
+
+[weight]
+normal = 400
+medium = 500
+semibold = 600
+
+# The spacing of the letters, in em: titles are set tight.
+[tracking]
+tight = -0.02
+normal = 0
+
+# Spacing: every distance is a number of units, in pixels; the steps are the
+# ones the mobile app is given by name (`--space-4`).
+[space]
+unit = 4
+steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]
+
+# Corners, in pixels: a control, a notice, a card, a sheet or a photo.
+[radius]
+sm = 8
+md = 14
+lg = 20
+xl = 28
+full = 9999
+
+# Elevation: the shadow of what is lifted off the page, warm in light.
+[elevation.light]
+sm = "0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04)"
+md = "0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06)"
+lg = "0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08)"
+
+[elevation.dark]
+sm = "0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3)"
+md = "0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4)"
+lg = "0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5)"
+
+# Motion: how long a change takes, in milliseconds, and how it moves.
+[motion.duration]
+fast = 120
+base = 200
+slow = 320
+
+[motion.easing]
+standard = "cubic-bezier(0.2, 0, 0, 1)"
+enter = "cubic-bezier(0, 0, 0, 1)"
+exit = "cubic-bezier(0.3, 0, 1, 1)"
