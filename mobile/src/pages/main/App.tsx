@@ -16,6 +16,7 @@ import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
 import { Dishes } from './Dishes.js';
+import { List } from './List.js';
 import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
 import './App.css';
@@ -108,6 +109,8 @@ function Shell({ session }: { session: Session }) {
               <Recipes />
             ) : tab === 'dishes' ? (
               <Dishes />
+            ) : tab === 'list' ? (
+              <List />
             ) : (
               <Empty message={`${tab}.empty`} />
             )}

@@ -9,9 +9,9 @@ imkitchen api as backend over its JSON API.
 This is the project the features are built in (#812): navigation, theme and
 translations are in place, a user registers, signs in and out at the api
 and keeps their recipes, written by hand or imported from a page of the web,
-and the dishes they compose of them, and sets how their list is generated,
-the language they read and their account; the other tabs are empty until
-their features land.
+and the dishes they compose of them, fills their list by generating it or
+by picking its meals, and sets how the list is generated, the language they
+read and their account; the groceries tab is empty until its feature lands.
 
 ## Layout
 
@@ -28,6 +28,7 @@ their features land.
 | `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
+| `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
@@ -176,11 +177,14 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List, Groceries, Settings (how the list is generated, language, name, password, the other devices, sign out) |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries, Settings (how the list is generated, language, name, password, the other devices, sign out) |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
 | `recipe-import` | `url?` | The address of a page that holds a recipe; the api fetches and reads it. A page the api cannot fetch is opened here for the person, and sent as they are shown it (below). With `url` (a page shared to the app), it is imported at once |
+| `dish` | `id` | A dish: its name and the recipes it is composed of, each opened on its own screen; edit, delete (confirmed) |
+| `dish-edit` | `id?` | The form a dish is composed with: its name, and recipes of the user picked with a tap, in the order they are served |
+| `meal-pick` | `entry?`, `servings?`, `title?` | Where a meal of the list is picked by hand among the dishes and the recipes of the user, for so many people: one more on the list without `entry`, in the place of the entry `entry` with it |
 
 ### Importing from a site that refuses the api
 

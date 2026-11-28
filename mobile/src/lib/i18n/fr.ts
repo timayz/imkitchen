@@ -106,7 +106,31 @@ export const fr: Record<MessageKey, string> = {
   'dish.save': 'Enregistrer le plat',
   'dish.saving': 'Enregistrement…',
 
-  'list.empty': 'Les repas que vous prévoyez de cuisiner seront ici.',
+  'list.generate': 'Générer ma liste',
+  'list.generating': 'Génération…',
+  'list.generate.hint':
+    'Générer tire vos repas de vos plats et de vos recettes, selon vos réglages, à la place de ce que la liste contient.',
+  'list.add': 'Ajouter un repas',
+  'list.empty': 'Votre liste est vide. Générez-la, ou ajoutez les repas que vous choisissez.',
+  'list.meals': '%{count} repas',
+  'list.meals.one': '1 repas',
+  'list.generated': 'Votre liste est générée.',
+  'list.removed': 'Le repas n’est plus sur votre liste.',
+  'list.replace': 'Remplacer',
+  'list.replace_of': 'Remplacer %{title}',
+  'list.remove': 'Retirer',
+  'list.remove_of': 'Retirer %{title}',
+
+  'pick.add.title': 'Ajouter un repas',
+  'pick.replace.title': 'Remplacer un repas',
+  'pick.replaces': 'À la place de %{title}.',
+  'pick.hint': 'Touchez un plat ou une recette pour le choisir.',
+  'pick.search': 'Nom, titre ou ingrédient',
+  'pick.choose_of': 'Choisir %{title}',
+  'pick.none_found': 'Rien n’est trouvé.',
+  'pick.nothing':
+    'Vous n’avez pas encore de recette, et un repas est l’une de vos recettes ou l’un de vos plats.',
+
   'groceries.empty': 'Ce qu’il faut acheter pour votre liste sera ici.',
   'settings.saved': 'Enregistré.',
   'settings.save': 'Enregistrer',

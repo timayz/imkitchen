@@ -6,7 +6,14 @@ import { palette, theme } from './theme.js';
 
 /** One per entry in app.config.ts. */
 export type Bundle =
-  'main' | 'about' | 'recipe' | 'recipe-edit' | 'recipe-import' | 'dish' | 'dish-edit';
+  | 'main'
+  | 'about'
+  | 'recipe'
+  | 'recipe-edit'
+  | 'recipe-import'
+  | 'dish'
+  | 'dish-edit'
+  | 'meal-pick';
 
 export { pageParams };
 

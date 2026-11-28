@@ -1,0 +1,40 @@
+/* A dish or a recipe to pick, and what the api refused of it under it. */
+.pick__row {
+  display: flex;
+  flex-direction: column;
+}
+
+.pick__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* What a dish is made of. */
+.pick__made-of {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-ink-muted);
+}
+
+.pick__add {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+/* While the one that was picked is on its way. */
+.pick__meal--off {
+  opacity: 0.5;
+}
+
+.pick__refusal {
+  padding: 0 16px 12px;
+}
+
+.pick__failure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
