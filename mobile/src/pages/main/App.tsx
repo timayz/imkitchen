@@ -15,6 +15,7 @@ import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
+import { Dishes } from './Dishes.js';
 import { Recipes } from './Recipes.js';
 import './App.css';
 
@@ -96,6 +97,8 @@ function Shell({ session }: { session: Session }) {
               <Settings session={session} />
             ) : tab === 'recipes' ? (
               <Recipes />
+            ) : tab === 'dishes' ? (
+              <Dishes />
             ) : (
               <Empty message={`${tab}.empty`} />
             )}

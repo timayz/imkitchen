@@ -8,8 +8,9 @@ imkitchen api as backend over its JSON API.
 
 This is the project the features are built in (#812): navigation, theme and
 translations are in place, a user registers, signs in and out at the api
-and keeps their recipes, written by hand or imported from a page of the web;
-the other tabs are empty until their features land.
+and keeps their recipes, written by hand or imported from a page of the web,
+and the dishes they compose of them; the other tabs are empty until their
+features land.
 
 ## Layout
 
@@ -24,6 +25,7 @@ the other tabs are empty until their features land.
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
 | `src/lib/api/auth.ts` | Registering, signing in and out, and who the session signs in |
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
+| `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |

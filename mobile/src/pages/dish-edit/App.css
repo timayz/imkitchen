@@ -1,0 +1,40 @@
+/* A recipe of the dish, and what the api refused of it under it. */
+.compose__row {
+  display: flex;
+  flex-direction: column;
+}
+
+.compose__title {
+  flex: 1;
+}
+
+/* Earlier, later, out: one after the other at the end of the row. */
+.compose__control {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+  line-height: 36px;
+  text-align: center;
+  color: var(--color-ink-muted);
+}
+
+/* The first recipe is not served earlier, nor the last one later. */
+.compose__control--off {
+  opacity: 0.25;
+}
+
+.compose__refusal {
+  padding: 0 16px 12px;
+}
+
+.compose__add {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.compose__failure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

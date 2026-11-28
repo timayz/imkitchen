@@ -27,6 +27,8 @@ const lynxConfig = defineConfig({
       recipe: './src/pages/recipe/index.tsx',
       'recipe-edit': './src/pages/recipe-edit/index.tsx',
       'recipe-import': './src/pages/recipe-import/index.tsx',
+      dish: './src/pages/dish/index.tsx',
+      'dish-edit': './src/pages/dish-edit/index.tsx',
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),
