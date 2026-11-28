@@ -155,6 +155,8 @@ PODS:
     - SparklingMethod/Core
   - Sparkling-TimerAlarm (0.1.0):
     - SparklingMethod/Core
+  - Sparkling-WebPage (0.1.0):
+    - SparklingMethod/Core
   - Sparkling/Application (2.0.1):
     - SnapKit
     - Sparkling/Service
@@ -203,6 +205,7 @@ DEPENDENCIES:
   - Sparkling-SecureStore (from `../node_modules/sparkling-secure-store/ios`)
   - Sparkling-Storage (from `../node_modules/sparkling-storage/ios`)
   - Sparkling-TimerAlarm (from `../node_modules/sparkling-timer-alarm/ios`)
+  - Sparkling-WebPage (from `../node_modules/sparkling-web-page/ios`)
   - SparklingMethod/Debug (= 2.0.1)
   - SparklingMethod/DIProvider (= 2.0.1)
   - SparklingMethod/Lynx (= 2.0.1)
@@ -239,6 +242,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/sparkling-storage/ios"
   Sparkling-TimerAlarm:
     :path: "../node_modules/sparkling-timer-alarm/ios"
+  Sparkling-WebPage:
+    :path: "../node_modules/sparkling-web-page/ios"
 
 SPEC CHECKSUMS:
   BaseDevtool: 39ad8896da6d55bfe4a2231feb85b8e0ef23e6e3
@@ -262,8 +267,9 @@ SPEC CHECKSUMS:
   Sparkling-SecureStore: df05ca91108fd4c88ab24226e37be58c4680c8c5
   Sparkling-Storage: b64cc09db3585af5873bd75350a4ebdf13d720e7
   Sparkling-TimerAlarm: fe1d72fb24a075297916f7918cb40fb0eb94c269
+  Sparkling-WebPage: 1a4bda6aa572f175800169cb31b6dc7e145878bd
   SparklingMethod: 49b276aabfac4578e3dcffab252f6119d6781e1f
 
-PODFILE CHECKSUM: 53c2874ee2baff205bdaaa23e744aa7e65f1fa65
+PODFILE CHECKSUM: 736c80ac1227eaae00750f234d7d226c99586392
 
 COCOAPODS: 1.17.0
