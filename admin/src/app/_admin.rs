@@ -205,34 +205,21 @@ pub(crate) fn when(at: i64) -> String {
     format_time(at.max(0) as u64)
 }
 
-/// The classes of the tables of the lists, and of their cells.
-pub(crate) const TABLE: &str = "mt-6 w-full border-collapse text-left text-sm";
-pub(crate) const TH: &str = "border-b border-stone-300 px-3 py-2 font-medium text-stone-500";
-pub(crate) const TD: &str = "border-b border-stone-200 px-3 py-2 align-top";
-pub(crate) const LINK: &str = "font-medium underline hover:text-stone-600";
-pub(crate) const MAIN: &str = "mx-auto max-w-5xl px-4 py-10";
-pub(crate) const H1: &str = "text-3xl font-bold tracking-tight";
-pub(crate) const H2: &str = "mt-10 text-xl font-semibold tracking-tight";
-pub(crate) const BUTTON: &str =
-    "rounded-lg border border-stone-300 bg-white px-4 py-2 font-semibold hover:bg-stone-100";
-/// What holds the buttons of a page.
-pub(crate) const ACTIONS: &str = "mt-4 flex flex-wrap items-start gap-3 text-sm";
-
 /// The page of a command the api did not do: why, and the way `back`.
 #[component]
 pub(crate) async fn not_done(cx: &Cx, failure: NotDone, back: String) -> Result<impl View> {
     Ok(view! {
         (failure.status)
-        <main class=(MAIN)>
-            <h1 class=(H1)>"This was not done"</h1>
+        <main class="page">
+            <h1 class="h1">"This was not done"</h1>
             <p
-                class="mt-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                class="notice notice-error mt-6"
                 role="alert"
                 data-not-done=""
             >
                 (failure.message)
             </p>
-            <p class="mt-6 text-sm"><a class=(LINK) href=(back)>"Back"</a></p>
+            <p class="mt-6 text-sm"><a class="link" href=(back)>"Back"</a></p>
         </main>
     })
 }
@@ -247,7 +234,7 @@ pub(crate) async fn notice(
 ) -> Result<impl View> {
     Ok(view! {
         <p
-            class="mt-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+            class="notice notice-done mt-6"
             role="status"
             data-done=(what)
         >
@@ -266,7 +253,7 @@ pub(crate) async fn act(
 ) -> Result<impl View> {
     Ok(view! {
         <form method="post" action=(action) data-action=(what)>
-            <button class=(BUTTON) type="submit">(label)</button>
+            <button class="btn btn-quiet" type="submit">(label)</button>
         </form>
     })
 }
@@ -282,12 +269,12 @@ pub(crate) async fn act_for_good(
     warning: &'static str,
 ) -> Result<impl View> {
     Ok(view! {
-        <details class="rounded-lg border border-stone-300 bg-white px-4 py-2">
-            <summary class="cursor-pointer font-medium text-red-800">(label) "…"</summary>
-            <p class="mt-3 text-stone-700">(warning)</p>
-            <form class="mb-2 mt-3" method="post" action=(action) data-action=(what)>
+        <details class="disclosure">
+            <summary>(label) "…"</summary>
+            <p class="mt-3 text-ink-muted">(warning)</p>
+            <form class="mt-3" method="post" action=(action) data-action=(what)>
                 <button
-                    class="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
+                    class="btn btn-danger"
                     type="submit"
                 >
                     (label)
@@ -308,17 +295,17 @@ pub(crate) async fn pager(
 ) -> Result<impl View> {
     Ok(view! {
         <nav
-            class="mt-6 flex items-center justify-between text-sm text-stone-600"
+            class="mt-6 flex items-center justify-between text-sm text-ink-muted"
             aria-label="Pages"
             data-total=(pages.total)
         >
             <p>(pages.total) " in all · page " (pages.page) " of " (pages.pages)</p>
             <p class="flex gap-4">
                 if let Some(previous) = previous {
-                    <a class=(LINK) href=(previous) rel="prev">"Previous"</a>
+                    <a class="link" href=(previous) rel="prev">"Previous"</a>
                 }
                 if let Some(next) = next {
-                    <a class=(LINK) href=(next) rel="next">"Next"</a>
+                    <a class="link" href=(next) rel="next">"Next"</a>
                 }
             </p>
         </nav>
@@ -336,7 +323,7 @@ pub(crate) async fn search(
     Ok(view! {
         <form class="mt-6 flex gap-2" method="get" action=(action) role="search">
             <input
-                class="block w-full max-w-sm rounded-lg border border-stone-300 bg-white px-3 py-2"
+                class="input max-w-sm"
                 type="search"
                 name="q"
                 value=(q)
@@ -344,7 +331,7 @@ pub(crate) async fn search(
                 aria-label=(label)
             >
             <button
-                class="rounded-lg bg-stone-900 px-4 py-2 font-semibold text-stone-50 hover:bg-stone-700"
+                class="btn"
                 type="submit"
             >
                 "Search"
@@ -376,24 +363,24 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     .map(|(address, name)| (current(&address), address, name));
 
     Ok(view! {
-        <header class="border-b border-stone-200 bg-white">
-            <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4">
-                <a class="text-xl font-semibold tracking-tight" href=(href!(dashboard))>
+        <header class="border-b border-line bg-surface">
+            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 md:px-8">
+                <a class="brand" href=(href!(dashboard))>
                     "imkitchen admin"
                 </a>
                 <div class="flex items-center gap-4 text-sm">
-                    <span class="text-stone-600" data-account=(account.email.as_str())>
+                    <span class="text-ink-muted" data-account=(account.email.as_str())>
                         (account.email.as_str())
                     </span>
                     <form method="post" action=(href!(sign_out))>
-                        <button class=(LINK) type="submit">"Sign out"</button>
+                        <button class="link" type="submit">"Sign out"</button>
                     </form>
                 </div>
             </div>
-            <nav class="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-1 px-4 pb-3 text-sm" aria-label="Sections">
+            <nav class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-4 pb-3 text-sm md:px-8" aria-label="Sections">
                 for (current, address, name) in sections {
                     <a
-                        class=(class!("hover:underline", "font-semibold" if current, "text-stone-600" if !current))
+                        class=(class!("hover:underline", "font-semibold text-accent" if current, "text-ink-muted" if !current))
                         aria-current=(current.then_some("page"))
                         href=(address)
                     >
@@ -411,9 +398,9 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 Ok(
                     view! {
                         (topcoat::router::StatusCode::NOT_FOUND)
-                        <main class="mx-auto max-w-5xl px-4 py-16">
-                            <h1 class="text-3xl font-bold">"This page does not exist"</h1>
-                            <p class="mt-4 text-stone-600">
+                        <main class="page">
+                            <h1 class="h1">"This page does not exist"</h1>
+                            <p class="mt-4 text-ink-muted">
                                 "The address may have changed, or never was one."
                             </p>
                         </main>
@@ -493,15 +480,15 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
     ];
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>"Dashboard"</h1>
-            <dl class="mt-8 grid gap-4 sm:grid-cols-3">
+        <main class="page">
+            <h1 class="h1">"Dashboard"</h1>
+            <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 for (key, name, number, address) in numbers {
-                    <div class="rounded-lg border border-stone-200 bg-white p-6">
-                        <dt class="text-sm text-stone-500">
+                    <div class="card p-4">
+                        <dt class="text-sm text-ink-muted">
                             <a class="hover:underline" href=(address)>(name)</a>
                         </dt>
-                        <dd class="mt-2 text-3xl font-semibold" data-number=(key) data-value=(number)>
+                        <dd class="mt-2 font-serif text-3xl font-semibold" data-number=(key) data-value=(number)>
                             (number)
                         </dd>
                     </div>

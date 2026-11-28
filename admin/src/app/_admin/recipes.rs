@@ -11,10 +11,7 @@ use topcoat::{
 
 use super::images::{self, image_id};
 use super::users::{self, user_id};
-use super::{
-    ACTIONS, DONE, H1, H2, LINK, MAIN, TABLE, TD, TH, act_for_good, done, fresh, not_done, notice,
-    pager, read, search, token, when,
-};
+use super::{DONE, act_for_good, done, fresh, not_done, notice, pager, read, search, token, when};
 use crate::app::{api, db, events};
 use crate::listing::{PAGE_SIZE, Pages, searched};
 use crate::recipes::Ingredient;
@@ -56,8 +53,8 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let (previous, next) = (pages.previous().map(at), pages.next().map(at));
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>"Recipes"</h1>
+        <main class="page">
+            <h1 class="h1">"Recipes"</h1>
             if deleted {
                 notice(what: "deleted", message: "The recipe is deleted.")
             }
@@ -66,36 +63,38 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 q: q.unwrap_or_default().to_owned(),
                 label: "Title or ingredient",
             )
-            <table class=(TABLE)>
-                <thead>
-                    <tr>
-                        <th class=(TH)>"Title"</th>
-                        <th class=(TH)>"Of"</th>
-                        <th class=(TH)>"Picture"</th>
-                        <th class=(TH)>"Written"</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    for recipe in &recipes {
-                        <tr data-recipe=(recipe.id.as_str())>
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(show, recipe_id: recipe.id.as_str()))>
-                                    (recipe.title.as_str())
-                                </a>
-                            </td>
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
-                                    (owners.get(&recipe.owner_id).map_or(recipe.owner_id.as_str(), String::as_str))
-                                </a>
-                            </td>
-                            <td class=(TD)>(if recipe.file_id.is_some() { "Yes" } else { "" })</td>
-                            <td class=(TD)>(when(recipe.created_at))</td>
+            <div class="table-scroll mt-6">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>"Title"</th>
+                            <th>"Of"</th>
+                            <th>"Picture"</th>
+                            <th>"Written"</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        for recipe in &recipes {
+                            <tr data-recipe=(recipe.id.as_str())>
+                                <td>
+                                    <a class="link" href=(href!(show, recipe_id: recipe.id.as_str()))>
+                                        (recipe.title.as_str())
+                                    </a>
+                                </td>
+                                <td>
+                                    <a class="link" href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
+                                        (owners.get(&recipe.owner_id).map_or(recipe.owner_id.as_str(), String::as_str))
+                                    </a>
+                                </td>
+                                <td>(if recipe.file_id.is_some() { "Yes" } else { "" })</td>
+                                <td>(when(recipe.created_at))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             if recipes.is_empty() {
-                <p class="mt-6 text-stone-600" data-empty="">"No recipe is found."</p>
+                <p class="empty mt-6" data-empty="">"No recipe is found."</p>
             }
             pager(pages: pages, previous: previous, next: next)
         </main>
@@ -136,31 +135,31 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
         .and_then(|file_id| api(cx).picture(file_id));
 
     Ok(view! {
-        <main class=(MAIN) data-recipe=(recipe.id.as_str())>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>"Recipes"</a></p>
-            <h1 class=(H1)>(recipe.title.as_str())</h1>
-            <dl class="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+        <main class="page" data-recipe=(recipe.id.as_str())>
+            <p class="text-sm"><a class="link" href=(href!(list))>"Recipes"</a></p>
+            <h1 class="h1">(recipe.title.as_str())</h1>
+            <dl class="facts mt-6">
                 <div>
-                    <dt class="text-stone-500">"Of"</dt>
+                    <dt>"Of"</dt>
                     <dd>
-                        <a class=(LINK) href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
+                        <a class="link" href=(href!(users::show, user_id: recipe.owner_id.as_str()))>
                             (owner)
                         </a>
                     </dd>
                 </div>
-                <div><dt class="text-stone-500">"Serves"</dt><dd>(recipe.servings)</dd></div>
+                <div><dt>"Serves"</dt><dd>(recipe.servings)</dd></div>
                 <div>
-                    <dt class="text-stone-500">"Preparation"</dt>
+                    <dt>"Preparation"</dt>
                     <dd>(recipe.prep_minutes) " min"</dd>
                 </div>
-                <div><dt class="text-stone-500">"Cooking"</dt><dd>(recipe.cook_minutes) " min"</dd></div>
-                <div><dt class="text-stone-500">"Written"</dt><dd>(when(recipe.created_at))</dd></div>
-                <div><dt class="text-stone-500">"Changed"</dt><dd>(when(recipe.updated_at))</dd></div>
+                <div><dt>"Cooking"</dt><dd>(recipe.cook_minutes) " min"</dd></div>
+                <div><dt>"Written"</dt><dd>(when(recipe.created_at))</dd></div>
+                <div><dt>"Changed"</dt><dd>(when(recipe.updated_at))</dd></div>
                 if let Some(import) = &import {
                     <div class="sm:col-span-2">
-                        <dt class="text-stone-500">"Imported from"</dt>
+                        <dt>"Imported from"</dt>
                         <dd class="break-all" data-imported-from=(import.host.as_str())>
-                            <a class=(LINK) href=(import.url.as_str()) rel="noreferrer noopener">
+                            <a class="link" href=(import.url.as_str()) rel="noreferrer noopener">
                                 (import.url.as_str())
                             </a>
                         </dd>
@@ -168,9 +167,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 }
                 if let Some(image_id) = &recipe.image_id {
                     <div class="sm:col-span-2">
-                        <dt class="text-stone-500">"Picture"</dt>
+                        <dt>"Picture"</dt>
                         <dd>
-                            <a class=(LINK) href=(href!(images::show, image_id: image_id.as_str()))>
+                            <a class="link" href=(href!(images::show, image_id: image_id.as_str()))>
                                 if let Some(picture) = &picture {
                                     <img class="mt-1 max-h-48 rounded-lg" src=(picture.as_str()) alt="" loading="lazy">
                                 } else {
@@ -182,10 +181,10 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 }
             </dl>
             if !recipe.description.is_empty() {
-                <p class="mt-6 whitespace-pre-line text-stone-700">(recipe.description.as_str())</p>
+                <p class="mt-6 whitespace-pre-line text-ink-muted">(recipe.description.as_str())</p>
             }
 
-            <div class=(ACTIONS)>
+            <div class="mt-4 flex flex-wrap items-start gap-3 text-sm">
                 act_for_good(
                     action: href!(delete, recipe_id: recipe.id.as_str()).resolve(cx),
                     what: "delete",
@@ -194,20 +193,20 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 )
             </div>
 
-            <h2 class=(H2)>"Ingredients"</h2>
+            <h2 class="h2 mt-10">"Ingredients"</h2>
             <ul class="mt-4 list-disc pl-6 text-sm" data-ingredients=(recipe.ingredients.0.len())>
                 for ingredient in &recipe.ingredients.0 {
                     <li>(line(ingredient))</li>
                 }
             </ul>
 
-            <h2 class=(H2)>"Steps"</h2>
+            <h2 class="h2 mt-10">"Steps"</h2>
             <ol class="mt-4 list-decimal pl-6 text-sm" data-instructions=(recipe.instructions.0.len())>
                 for step in &recipe.instructions.0 {
                     <li class="mt-1 whitespace-pre-line">
                         (step.text.as_str())
                         if let Some(minutes) = step.timer_minutes {
-                            <span class="ml-2 text-stone-500" data-timer=(minutes)>(format!("{minutes} min"))</span>
+                            <span class="ml-2 text-ink-muted" data-timer=(minutes)>(format!("{minutes} min"))</span>
                         }
                     </li>
                 }

@@ -22,14 +22,11 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{content::Form, error::see_other, href, page, query_params},
-    view::{View, class, component, view},
+    view::{View, component, view},
 };
 
 use super::recipes::_form::Number;
-use super::{
-    BUTTON, BUTTON_QUIET, FIELD_REFUSED, Failure, H1, H2, INPUT, LABEL, LINK, MAIN, account,
-    asking, failed, fresh, home, spoken, tutorial,
-};
+use super::{Failure, account, asking, failed, fresh, home, spoken, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::settings::{SOURCES, Settings};
@@ -419,28 +416,26 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let email = account(cx).email.clone();
 
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
-    let section = "mt-10 border-t border-stone-200 pt-2";
-    let set = "rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900";
-    let hint = "mt-1 text-sm text-stone-500";
+    let section = "mt-10 border-t border-line pt-2";
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>(t!(settings_title))</h1>
+        <main class="page">
+            <h1 class="h1">(t!(settings_title))</h1>
 
             <section class=(section) data-part="list">
-                <h2 class=(H2)>(t!(settings_list))</h2>
-                <p class=(hint)>(t!(settings_list_hint))</p>
+                <h2 class="h2 mt-10">(t!(settings_list))</h2>
+                <p class="small mt-1">(t!(settings_list_hint))</p>
                 <form class="mt-6 grid gap-5" method="post" action=(href!(set_list))>
                     if list_done {
-                        <p class=(set) role="status" data-done="list">(t!(settings_saved))</p>
+                        <p class="notice notice-done" role="status" data-done="list">(t!(settings_saved))</p>
                     }
                     failed(failure: list_failure)
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class=(LABEL) for="settings-servings">(t!(settings_servings))</label>
+                            <label class="label" for="settings-servings">(t!(settings_servings))</label>
                             <input
                                 id="settings-servings"
-                                class=(INPUT)
+                                class="input"
                                 type="number"
                                 name="servings"
                                 value=(list.servings)
@@ -450,14 +445,14 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                                 required=""
                             >
                             if let Some(message) = servings_refused {
-                                <p class=(FIELD_REFUSED) data-field="servings">(message)</p>
+                                <p class="field-error" data-field="servings">(message)</p>
                             }
                         </div>
                         <div>
-                            <label class=(LABEL) for="settings-meals">(t!(settings_meals))</label>
+                            <label class="label" for="settings-meals">(t!(settings_meals))</label>
                             <input
                                 id="settings-meals"
-                                class=(INPUT)
+                                class="input"
                                 type="number"
                                 name="meals"
                                 value=(list.meals)
@@ -467,12 +462,12 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                                 required=""
                             >
                             if let Some(message) = meals_refused {
-                                <p class=(FIELD_REFUSED) data-field="meals">(message)</p>
+                                <p class="field-error" data-field="meals">(message)</p>
                             }
                         </div>
                     </div>
                     <fieldset>
-                        <legend class=(LABEL)>(t!(settings_sources))</legend>
+                        <legend class="label">(t!(settings_sources))</legend>
                         <div class="mt-2 grid gap-2">
                             for (word, name, checked) in sources {
                                 <label class="flex items-center gap-2">
@@ -487,28 +482,28 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             }
                         </div>
                         if let Some(message) = sources_refused {
-                            <p class=(FIELD_REFUSED) data-field="sources">(message)</p>
+                            <p class="field-error" data-field="sources">(message)</p>
                         }
                     </fieldset>
                     <div>
-                        <button class=(BUTTON) type="submit">(t!(settings_save))</button>
+                        <button class="btn" type="submit">(t!(settings_save))</button>
                     </div>
                 </form>
             </section>
 
             <section class=(section) data-part="language">
-                <h2 class=(H2)>(t!(settings_language))</h2>
-                <p class=(hint)>(t!(settings_language_hint))</p>
+                <h2 class="h2 mt-10">(t!(settings_language))</h2>
+                <p class="small mt-1">(t!(settings_language_hint))</p>
                 <form class="mt-6 grid gap-5" method="post" action=(href!(set_language))>
                     if language_done {
-                        <p class=(set) role="status" data-done="language">(t!(settings_saved))</p>
+                        <p class="notice notice-done" role="status" data-done="language">(t!(settings_saved))</p>
                     }
                     failed(failure: language_failure)
                     <div>
-                        <label class=(LABEL) for="settings-language">(t!(settings_language))</label>
+                        <label class="label" for="settings-language">(t!(settings_language))</label>
                         <select
                             id="settings-language"
-                            class=(INPUT)
+                            class="input"
                             name="language"
                             aria-invalid=(invalid(&language_refused))
                         >
@@ -526,27 +521,27 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             }
                         </select>
                         if let Some(message) = language_refused {
-                            <p class=(FIELD_REFUSED) data-field="language">(message)</p>
+                            <p class="field-error" data-field="language">(message)</p>
                         }
                     </div>
                     <div>
-                        <button class=(BUTTON) type="submit">(t!(settings_save))</button>
+                        <button class="btn" type="submit">(t!(settings_save))</button>
                     </div>
                 </form>
             </section>
 
             <section class=(section) data-part="tutorial" data-state=(state)>
-                <h2 class=(H2)>(t!(settings_tutorial))</h2>
-                <p class=(hint)>
+                <h2 class="h2 mt-10">(t!(settings_tutorial))</h2>
+                <p class="small mt-1">
                     (progress_said)
                     if under_way {
                         " "
-                        <a class=(LINK) href=(href!(home))>(t!(settings_tutorial_continue))</a>
+                        <a class="link" href=(href!(home))>(t!(settings_tutorial_continue))</a>
                     }
                 </p>
                 <div class="mt-6 grid gap-5">
                     if tutorial_done {
-                        <p class=(set) role="status" data-done="tutorial">
+                        <p class="notice notice-done" role="status" data-done="tutorial">
                             (t!(settings_tutorial_skipped_now))
                         </p>
                     }
@@ -554,14 +549,14 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     <div class="flex flex-wrap gap-3">
                         if under_way {
                             <form method="post" action=(href!(skip_tutorial))>
-                                <button class=(class!(BUTTON_QUIET, "text-sm")) type="submit">
+                                <button class="btn btn-quiet" type="submit">
                                     (t!(tutorial_skip))
                                 </button>
                             </form>
                         }
                         if restartable {
                             <form method="post" action=(href!(restart_tutorial))>
-                                <button class=(class!(BUTTON_QUIET, "text-sm")) type="submit">
+                                <button class="btn btn-quiet" type="submit">
                                     (t!(settings_tutorial_restart))
                                 </button>
                             </form>
@@ -571,20 +566,20 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             </section>
 
             <section class=(section) data-part="account">
-                <h2 class=(H2)>(t!(settings_account))</h2>
-                <p class=(hint) data-account=(email.as_str())>
+                <h2 class="h2 mt-10">(t!(settings_account))</h2>
+                <p class="small mt-1" data-account=(email.as_str())>
                     (t!(settings_account_email, email: email.as_str()))
                 </p>
                 <form class="mt-6 grid gap-5" method="post" action=(href!(set_name))>
                     if name_done {
-                        <p class=(set) role="status" data-done="name">(t!(settings_saved))</p>
+                        <p class="notice notice-done" role="status" data-done="name">(t!(settings_saved))</p>
                     }
                     failed(failure: name_failure)
                     <div>
-                        <label class=(LABEL) for="settings-name">(t!(settings_name))</label>
+                        <label class="label" for="settings-name">(t!(settings_name))</label>
                         <input
                             id="settings-name"
-                            class=(INPUT)
+                            class="input"
                             type="text"
                             name="name"
                             value=(name)
@@ -593,30 +588,30 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             required=""
                         >
                         if let Some(message) = name_refused {
-                            <p class=(FIELD_REFUSED) data-field="name">(message)</p>
+                            <p class="field-error" data-field="name">(message)</p>
                         }
                     </div>
                     <div>
-                        <button class=(BUTTON) type="submit">(t!(settings_name_save))</button>
+                        <button class="btn" type="submit">(t!(settings_name_save))</button>
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-semibold">(t!(settings_password))</h3>
-                <p class=(hint)>(t!(settings_password_hint))</p>
+                <h3 class="mt-10 font-serif text-lg font-semibold">(t!(settings_password))</h3>
+                <p class="small mt-1">(t!(settings_password_hint))</p>
                 <form class="mt-4 grid gap-5" method="post" action=(href!(set_password))>
                     if password_done {
-                        <p class=(set) role="status" data-done="password">
+                        <p class="notice notice-done" role="status" data-done="password">
                             (t!(settings_password_changed))
                         </p>
                     }
                     failed(failure: password_failure)
                     <div>
-                        <label class=(LABEL) for="settings-current-password">
+                        <label class="label" for="settings-current-password">
                             (t!(settings_current_password))
                         </label>
                         <input
                             id="settings-current-password"
-                            class=(INPUT)
+                            class="input"
                             type="password"
                             name="current_password"
                             autocomplete="current-password"
@@ -624,16 +619,16 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             required=""
                         >
                         if let Some(message) = current_refused {
-                            <p class=(FIELD_REFUSED) data-field="current_password">(message)</p>
+                            <p class="field-error" data-field="current_password">(message)</p>
                         }
                     </div>
                     <div>
-                        <label class=(LABEL) for="settings-new-password">
+                        <label class="label" for="settings-new-password">
                             (t!(settings_new_password))
                         </label>
                         <input
                             id="settings-new-password"
-                            class=(INPUT)
+                            class="input"
                             type="password"
                             name="password"
                             autocomplete="new-password"
@@ -641,25 +636,25 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             required=""
                         >
                         if let Some(message) = password_refused {
-                            <p class=(FIELD_REFUSED) data-field="password">(message)</p>
+                            <p class="field-error" data-field="password">(message)</p>
                         }
                     </div>
                     <div>
-                        <button class=(BUTTON) type="submit">(t!(settings_password_save))</button>
+                        <button class="btn" type="submit">(t!(settings_password_save))</button>
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-semibold">(t!(settings_sessions))</h3>
-                <p class=(hint)>(t!(settings_sessions_hint))</p>
+                <h3 class="mt-10 font-serif text-lg font-semibold">(t!(settings_sessions))</h3>
+                <p class="small mt-1">(t!(settings_sessions_hint))</p>
                 <form class="mt-4 grid gap-5" method="post" action=(href!(sign_out_everywhere))>
                     if sessions_done {
-                        <p class=(set) role="status" data-done="sessions">
+                        <p class="notice notice-done" role="status" data-done="sessions">
                             (t!(settings_sessions_ended))
                         </p>
                     }
                     failed(failure: sessions_failure)
                     <div>
-                        <button class=(class!(BUTTON_QUIET, "text-sm")) type="submit">
+                        <button class="btn btn-quiet" type="submit">
                             (t!(settings_sessions_end))
                         </button>
                     </div>

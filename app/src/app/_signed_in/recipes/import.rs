@@ -22,9 +22,7 @@ use topcoat::{
 };
 
 use super::{Written, list, recipe_id, show};
-use crate::app::_signed_in::{
-    BUTTON, FIELD_REFUSED, Failure, H1, H2, INPUT, LABEL, LINK, MAIN, asking, failed, tutorial,
-};
+use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 
 /// The most the api takes of a page, in bytes (its `PAGE_MAX`).
@@ -169,10 +167,10 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let too_large = page_too_large.then_some(StatusCode::PAYLOAD_TOO_LARGE);
 
     Ok(view! {
-        <main class=(MAIN)>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>(t!(recipes_title))</a></p>
-            <h1 class=(H1)>(t!(import_title))</h1>
-            <p class="mt-4 text-lg leading-relaxed text-stone-600">(t!(import_text))</p>
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(href!(list))>(t!(recipes_title))</a></p>
+            <h1 class="h1">(t!(import_title))</h1>
+            <p class="lead mt-4">(t!(import_text))</p>
             <form
                 class="mt-8 grid gap-5"
                 method="post"
@@ -181,10 +179,10 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             >
                 failed(failure: failure)
                 <div>
-                    <label class=(LABEL) for="import-url">(t!(import_url))</label>
+                    <label class="label" for="import-url">(t!(import_url))</label>
                     <input
                         id="import-url"
-                        class=(INPUT)
+                        class="input"
                         type="url"
                         name="url"
                         value=(url)
@@ -193,24 +191,24 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         required=""
                     >
                     if let Some(message) = url_refused {
-                        <p class=(FIELD_REFUSED) data-field="url">(message)</p>
+                        <p class="field-error" data-field="url">(message)</p>
                     }
                 </div>
                 if page_asked {
                     <fieldset data-page="asked">
-                        <legend class=(H2)>(t!(import_page))</legend>
-                        <p class="mt-1 text-sm text-stone-500">(t!(import_page_text))</p>
+                        <legend class="h2 mt-10">(t!(import_page))</legend>
+                        <p class="small mt-1">(t!(import_page_text))</p>
                         if let Some(status) = too_large {
                             (status)
-                            <p class=(FIELD_REFUSED) role="alert" data-field="html">
+                            <p class="field-error" role="alert" data-field="html">
                                 (t!(import_page_too_large))
                             </p>
                         }
                         <div class="mt-4">
-                            <label class=(LABEL) for="import-html">(t!(import_page_source))</label>
+                            <label class="label" for="import-html">(t!(import_page_source))</label>
                             <textarea
                                 id="import-html"
-                                class=(INPUT)
+                                class="input"
                                 name="html"
                                 rows="6"
                                 spellcheck="false"
@@ -219,10 +217,10 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             ></textarea>
                         </div>
                         <div class="mt-4">
-                            <label class=(LABEL) for="import-page">(t!(import_page_file))</label>
+                            <label class="label" for="import-page">(t!(import_page_file))</label>
                             <input
                                 id="import-page"
-                                class="mt-1 block w-full text-sm"
+                                class="block w-full text-sm"
                                 type="file"
                                 name="page"
                                 accept=".html,.htm,text/html"
@@ -231,7 +229,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     </fieldset>
                 }
                 <div>
-                    <button class=(BUTTON) type="submit">(t!(import_submit))</button>
+                    <button class="btn" type="submit">(t!(import_submit))</button>
                 </div>
             </form>
         </main>

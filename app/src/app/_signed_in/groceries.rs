@@ -29,7 +29,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{BUTTON, Failure, H1, account, asking, failed, fresh, list, tutorial};
+use super::{Failure, account, asking, failed, fresh, list, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::groceries::Grocery;
@@ -186,12 +186,12 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             .is_some_and(|query| query.done.as_deref() == Some(CHANGED));
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-8 md:px-8 md:py-12" data-groceries="">
-            <h1 class=(H1)>(t!(groceries_title))</h1>
-            <p class="mt-3 text-sm text-stone-500">(t!(groceries_text))</p>
+        <main class="page" data-groceries="">
+            <h1 class="h1">(t!(groceries_title))</h1>
+            <p class="small mt-3">(t!(groceries_text))</p>
             if changed {
                 <p
-                    class="mt-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"
+                    class="notice notice-warning mt-6"
                     role="status"
                     data-done=(CHANGED)
                 >
@@ -201,7 +201,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             <div class="mt-6">failed(failure: failure)</div>
             // Said by the script, when a command it sent was not done.
             <p
-                class="mt-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                class="notice notice-error mt-6"
                 role="alert"
                 data-groceries-failed=""
                 hidden=""
@@ -209,12 +209,12 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                 (t!(command_failed))
             </p>
             if total == 0 {
-                <p class="mt-8 text-stone-600" data-empty="">(t!(groceries_none))</p>
+                <p class="empty mt-8" data-empty="">(t!(groceries_none))</p>
                 <p class="mt-6">
-                    <a class=(BUTTON) href=(href!(list::show))>(t!(groceries_fill))</a>
+                    <a class="btn" href=(href!(list::show))>(t!(groceries_fill))</a>
                 </p>
             } else {
-                <p class="mt-8 text-sm text-stone-500 tabular-nums" aria-live="polite">
+                <p class="small mt-8 tabular-nums" aria-live="polite">
                     <span data-groceries-checked="">(checked)</span>
                     " / "
                     (total)
@@ -223,7 +223,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                 </p>
             }
             <ul
-                class="mt-4 divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white empty:hidden"
+                class="card mt-4 divide-y divide-line overflow-hidden empty:hidden"
                 data-items=(total)
             >
                 for row in rows {
@@ -237,21 +237,21 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             // The whole row: easy to reach, a basket in
                             // the other hand.
                             <button
-                                class="group flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-stone-50"
+                                class="group flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-sunken"
                                 type="submit"
                                 role="checkbox"
                                 aria-checked=(row.checked.to_string())
                             >
                                 <span
-                                    class="flex size-6 shrink-0 items-center justify-center rounded-md border border-stone-400 text-sm font-bold text-stone-50 group-aria-checked:border-stone-900 group-aria-checked:bg-stone-900"
+                                    class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-line-strong text-sm font-semibold text-on-accent group-aria-checked:border-accent group-aria-checked:bg-accent"
                                     aria-hidden="true"
                                 >
                                     <span class="invisible group-aria-checked:visible">"✓"</span>
                                 </span>
-                                <span class="min-w-0 flex-1 text-lg wrap-break-word group-aria-checked:text-stone-400 group-aria-checked:line-through">
+                                <span class="min-w-0 flex-1 text-lg wrap-break-word group-aria-checked:text-ink-muted group-aria-checked:line-through">
                                     (row.name)
                                 </span>
-                                <span class="shrink-0 text-right group-aria-checked:text-stone-400">
+                                <span class="shrink-0 text-right group-aria-checked:text-ink-muted">
                                     if let Some(amount) = row.amount {
                                         <span class="font-semibold tabular-nums" data-amount=(amount.as_str())>
                                             (amount.as_str())
@@ -259,7 +259,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                     }
                                     if let Some(called_for) = row.called_for {
                                         <span
-                                            class="block text-xs text-stone-500"
+                                            class="block text-xs text-ink-muted"
                                             data-called-for=(called_for.as_str())
                                         >
                                             (t!(groceries_called_for, amount: called_for.as_str()))

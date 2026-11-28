@@ -766,9 +766,7 @@ async fn every_page_is_there_in_every_language() {
         assert!(!read[1].contains(&default), "{}", read[1]);
 
         assert!(
-            read[1].contains(&format!(
-                "<h1 class=\"text-4xl font-bold tracking-tight\">{title}</h1>"
-            )),
+            read[1].contains(&format!("<h1 class=\"h1\">{title}</h1>")),
             "{}",
             read[1]
         );
@@ -1055,7 +1053,7 @@ async fn what_the_api_refuses_is_shown_on_the_form() {
     assert!(page.contains("<html lang=\"fr\""), "{page}");
     assert!(
         page.contains(
-            "<p id=\"contact-name-error\" class=\"mt-1 text-sm text-red-700\">\
+            "<p id=\"contact-name-error\" class=\"field-error\">\
              Ce champ doit contenir entre 1 et 100 caractères.</p>"
         ),
         "{page}"

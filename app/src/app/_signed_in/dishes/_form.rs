@@ -36,10 +36,7 @@ use topcoat::{
 };
 
 use super::{Composed, dish_id, list, named, own, show};
-use crate::app::_signed_in::{
-    BUTTON, BUTTON_QUIET, FIELD_REFUSED, Failure, H1, H2, INPUT, LABEL, LINK, MAIN, account,
-    asking, failed, read, recipes, tutorial,
-};
+use crate::app::_signed_in::{Failure, account, asking, failed, read, recipes, tutorial};
 use crate::app::{api, db, language, t};
 use crate::dishes::Dish;
 
@@ -289,14 +286,14 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
     let no_recipe = chosen.is_empty() && others.is_empty() && q.is_none();
     let none_chosen = chosen.is_empty();
     let none_found = others.is_empty();
-    let move_button = "rounded-lg border border-stone-300 bg-white px-3 py-1 font-semibold hover:border-stone-500 disabled:opacity-30";
-    let row = "flex items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2";
-    let thumbnail = "size-10 shrink-0 rounded object-cover";
+    let move_button = "btn btn-quiet btn-sm";
+    let row = "card flex items-center gap-3 px-3 py-2";
+    let thumbnail = "size-10 shrink-0 rounded-sm object-cover";
 
     Ok(view! {
-        <main class=(MAIN)>
-            <p class="text-sm"><a class=(LINK) href=(back.as_str())>(t!(recipe_back))</a></p>
-            <h1 class=(H1)>(title)</h1>
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(back.as_str())>(t!(recipe_back))</a></p>
+            <h1 class="h1">(title)</h1>
             <form class="mt-8 grid gap-5" method="post" action=(action) data-dish=(recomposes)>
                 // What the Enter key does in a field: a search, which writes
                 // nothing. A browser takes the first button of a form.
@@ -311,10 +308,10 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                 ></button>
                 failed(failure: failure)
                 <div>
-                    <label class=(LABEL) for="dish-name">(t!(dish_name))</label>
+                    <label class="label" for="dish-name">(t!(dish_name))</label>
                     <input
                         id="dish-name"
-                        class=(INPUT)
+                        class="input"
                         type="text"
                         name="name"
                         value=(typed.name)
@@ -322,18 +319,18 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                         required=""
                     >
                     if let Some(message) = name_refused {
-                        <p class=(FIELD_REFUSED) data-field="name">(message)</p>
+                        <p class="field-error" data-field="name">(message)</p>
                     }
                 </div>
 
                 <fieldset>
-                    <legend class=(H2)>(t!(dish_chosen))</legend>
-                    <p class="mt-1 text-sm text-stone-500">(t!(dish_chosen_hint))</p>
+                    <legend class="h2 mt-10">(t!(dish_chosen))</legend>
+                    <p class="small mt-1">(t!(dish_chosen_hint))</p>
                     for message in recipes_refused {
-                        <p class=(FIELD_REFUSED) data-field="recipe_ids">(message)</p>
+                        <p class="field-error" data-field="recipe_ids">(message)</p>
                     }
                     if none_chosen {
-                        <p class="mt-4 text-stone-600" data-chosen="none">(t!(dish_chosen_none))</p>
+                        <p class="empty mt-4" data-chosen="none">(t!(dish_chosen_none))</p>
                     }
                     <ol class="mt-4 grid gap-2" data-rows="chosen">
                         for (at, recipe) in chosen.into_iter().enumerate() {
@@ -375,7 +372,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                                     </button>
                                 </div>
                                 if let Some(message) = recipe.refused {
-                                    <p class=(FIELD_REFUSED) data-field=(format!("recipe_ids[{at}]"))>
+                                    <p class="field-error" data-field=(format!("recipe_ids[{at}]"))>
                                         (message)
                                     </p>
                                 }
@@ -385,20 +382,20 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                 </fieldset>
 
                 <fieldset>
-                    <legend class=(H2)>(t!(dish_others))</legend>
+                    <legend class="h2 mt-10">(t!(dish_others))</legend>
                     if no_recipe {
-                        <p class="mt-4 text-stone-600" data-others="no-recipe">
+                        <p class="empty mt-4" data-others="no-recipe">
                             (t!(dish_no_recipe_yet))
                             " "
-                            <a class=(LINK) href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
+                            <a class="link" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
                         </p>
                     } else {
-                        <p class="mt-1 text-sm text-stone-500">(t!(dish_others_hint))</p>
+                        <p class="small mt-1">(t!(dish_others_hint))</p>
                         <div class="mt-4 flex gap-3">
                             <label class="sr-only" for="dish-q">(t!(recipes_search_label))</label>
                             <input
                                 id="dish-q"
-                                class="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+                                class="input"
                                 type="search"
                                 name="q"
                                 value=(typed.q)
@@ -406,7 +403,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                             >
                             // Nothing has to be filled to search.
                             <button
-                                class=(BUTTON_QUIET)
+                                class="btn btn-quiet"
                                 type="submit"
                                 name="search"
                                 value="1"
@@ -416,7 +413,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                             </button>
                         </div>
                         if none_found {
-                            <p class="mt-4 text-stone-600" data-others="none">(t!(dish_others_none))</p>
+                            <p class="empty mt-4" data-others="none">(t!(dish_others_none))</p>
                         }
                         <ul class="mt-4 grid gap-2 sm:grid-cols-2" data-rows="others">
                             for recipe in others {
@@ -432,16 +429,16 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                             }
                         </ul>
                         if more {
-                            <p class="mt-3 text-sm text-stone-500" data-others="more">
+                            <p class="small mt-3" data-others="more">
                                 (t!(dish_others_more))
                             </p>
                         }
                     }
                 </fieldset>
 
-                <div class="flex flex-wrap items-center gap-4 border-t border-stone-200 pt-6">
-                    <button class=(BUTTON) type="submit">(t!(dish_save))</button>
-                    <a class=(LINK) href=(back.as_str())>(t!(recipe_cancel))</a>
+                <div class="flex flex-wrap items-center gap-4 border-t border-line pt-6">
+                    <button class="btn" type="submit">(t!(dish_save))</button>
+                    <a class="link" href=(back.as_str())>(t!(recipe_cancel))</a>
                 </div>
             </form>
         </main>

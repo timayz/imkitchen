@@ -25,10 +25,7 @@ use topcoat::{
 
 use super::{ADDED, Meal, REPLACED, changed, entries, entry_id, meal_of, meals, show};
 use crate::app::_signed_in::recipes::_form::Number;
-use crate::app::_signed_in::{
-    BUTTON_QUIET, FIELD_REFUSED, Failure, H1, H2, INPUT, LABEL, LINK, MAIN, account, asking,
-    failed, read, recipes, settings,
-};
+use crate::app::_signed_in::{Failure, account, asking, failed, read, recipes, settings};
 use crate::app::{api, db, language, t};
 
 /// How many dishes, and how many recipes, the page shows: the others are
@@ -237,16 +234,16 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
     let servings_refused = refused("servings");
     // What the api says of the meal itself: it was deleted meanwhile.
     let meal_refused = refused("recipe_id").or_else(|| refused("plat_id"));
-    let row = "flex items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2";
-    let thumbnail = "size-10 shrink-0 rounded object-cover";
-    let choose = "shrink-0 rounded-lg border border-stone-300 bg-white px-3 py-1 text-sm font-semibold hover:border-stone-500";
+    let row = "card flex items-center gap-3 px-3 py-2";
+    let thumbnail = "size-10 shrink-0 rounded-sm object-cover";
+    let choose = "btn btn-quiet btn-sm shrink-0";
 
     Ok(view! {
-        <main class=(MAIN)>
-            <p class="text-sm"><a class=(LINK) href=(href!(show))>(t!(list_title))</a></p>
-            <h1 class=(H1)>(title)</h1>
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(href!(show))>(t!(list_title))</a></p>
+            <h1 class="h1">(title)</h1>
             if let Some(replaced) = replaced {
-                <p class="mt-4 text-lg text-stone-600" data-replaces="">
+                <p class="lead mt-4" data-replaces="">
                     (t!(pick_replaces, title: replaced.as_str()))
                 </p>
             }
@@ -264,13 +261,13 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                 ></button>
                 failed(failure: failure)
                 if let Some(message) = meal_refused {
-                    <p class=(FIELD_REFUSED) data-field="meal">(message)</p>
+                    <p class="field-error" data-field="meal">(message)</p>
                 }
                 <div class="max-w-48">
-                    <label class=(LABEL) for="pick-servings">(t!(settings_servings))</label>
+                    <label class="label" for="pick-servings">(t!(settings_servings))</label>
                     <input
                         id="pick-servings"
-                        class=(INPUT)
+                        class="input"
                         type="number"
                         name="servings"
                         value=(typed.servings)
@@ -279,36 +276,36 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                         aria-invalid=(servings_refused.is_some().then_some("true"))
                     >
                     if let Some(message) = servings_refused {
-                        <p class=(FIELD_REFUSED) data-field="servings">(message)</p>
+                        <p class="field-error" data-field="servings">(message)</p>
                     }
                 </div>
                 if nothing {
-                    <p class="text-stone-600" data-pick="nothing">
+                    <p class="empty" data-pick="nothing">
                         (t!(pick_nothing))
                         " "
-                        <a class=(LINK) href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
+                        <a class="link" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
                     </p>
                 } else {
                     <div class="flex gap-3">
                         <label class="sr-only" for="pick-q">(t!(pick_search_label))</label>
                         <input
                             id="pick-q"
-                            class="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+                            class="input"
                             type="search"
                             name="q"
                             value=(typed.q)
                             placeholder=(t!(pick_search_label))
                         >
-                        <button class=(BUTTON_QUIET) type="submit" name="search" value="1">
+                        <button class="btn btn-quiet" type="submit" name="search" value="1">
                             (t!(recipes_search))
                         </button>
                     </div>
                     if none_found {
-                        <p class="text-stone-600" data-pick="none">(t!(pick_none_found))</p>
+                        <p class="empty" data-pick="none">(t!(pick_none_found))</p>
                     }
                     if any_dish {
                         <fieldset>
-                            <legend class=(H2)>(t!(dishes_title))</legend>
+                            <legend class="h2 mt-10">(t!(dishes_title))</legend>
                             <ul class="mt-4 grid gap-2" data-rows="dishes">
                                 for dish in dishes {
                                     <li class=(row) data-dish=(dish.id.as_str())>
@@ -318,7 +315,7 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                                         <div class="min-w-0 flex-1">
                                             <p class="wrap-break-word">(dish.meal.title.as_str())</p>
                                             if let Some(made_of) = dish.meal.made_of {
-                                                <p class="line-clamp-1 text-sm text-stone-500">(made_of)</p>
+                                                <p class="small line-clamp-1">(made_of)</p>
                                             }
                                         </div>
                                         <button
@@ -337,7 +334,7 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                     }
                     if any_recipe {
                         <fieldset>
-                            <legend class=(H2)>(t!(recipes_title))</legend>
+                            <legend class="h2 mt-10">(t!(recipes_title))</legend>
                             <ul class="mt-4 grid gap-2" data-rows="recipes">
                                 for recipe in recipes {
                                     <li class=(row) data-recipe=(recipe.id.as_str())>
@@ -362,7 +359,7 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                         </fieldset>
                     }
                     if more {
-                        <p class="text-sm text-stone-500" data-pick="more">(t!(pick_more))</p>
+                        <p class="small" data-pick="more">(t!(pick_more))</p>
                     }
                 }
             </form>

@@ -37,14 +37,11 @@ use topcoat::{
         error::{not_found, see_other},
         href, page,
     },
-    view::{View, class, component, view},
+    view::{View, component, view},
 };
 
 use super::{Written, list, own, recipe_id, show};
-use crate::app::_signed_in::{
-    BUTTON, BUTTON_QUIET, FIELD_REFUSED, Failure, H1, H2, INPUT, LABEL, LINK, MAIN, asking, failed,
-    tutorial,
-};
+use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 use crate::recipes::Recipe;
 
@@ -532,12 +529,10 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
         refused: Vec::new(),
     });
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
-    let row_input = "block w-full rounded-lg border border-stone-300 bg-white px-3 py-2";
-
     Ok(view! {
-        <main class=(MAIN)>
-            <p class="text-sm"><a class=(LINK) href=(back.as_str())>(t!(recipe_back))</a></p>
-            <h1 class=(H1)>(title)</h1>
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(back.as_str())>(t!(recipe_back))</a></p>
+            <h1 class="h1">(title)</h1>
             <form
                 class="mt-8 grid gap-5"
                 method="post"
@@ -547,7 +542,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
             >
                 if saved_without_picture {
                     <p
-                        class="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                        class="notice notice-done"
                         role="status"
                         data-saved="without-picture"
                     >
@@ -556,10 +551,10 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                 }
                 failed(failure: failure)
                 <div>
-                    <label class=(LABEL) for="recipe-title">(t!(recipe_title))</label>
+                    <label class="label" for="recipe-title">(t!(recipe_title))</label>
                     <input
                         id="recipe-title"
-                        class=(INPUT)
+                        class="input"
                         type="text"
                         name="title"
                         value=(typed.title)
@@ -567,14 +562,14 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                         required=""
                     >
                     if let Some(message) = title_refused {
-                        <p class=(FIELD_REFUSED) data-field="title">(message)</p>
+                        <p class="field-error" data-field="title">(message)</p>
                     }
                 </div>
                 <div>
-                    <label class=(LABEL) for="recipe-description">(t!(recipe_description))</label>
+                    <label class="label" for="recipe-description">(t!(recipe_description))</label>
                     <textarea
                         id="recipe-description"
-                        class=(INPUT)
+                        class="input"
                         name="description"
                         rows="3"
                         aria-invalid=(invalid(&description_refused))
@@ -582,15 +577,15 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                         (typed.description)
                     </textarea>
                     if let Some(message) = description_refused {
-                        <p class=(FIELD_REFUSED) data-field="description">(message)</p>
+                        <p class="field-error" data-field="description">(message)</p>
                     }
                 </div>
                 <div class="grid grid-cols-3 gap-3">
                     <div>
-                        <label class=(LABEL) for="recipe-prep">(t!(recipe_prep_minutes))</label>
+                        <label class="label" for="recipe-prep">(t!(recipe_prep_minutes))</label>
                         <input
                             id="recipe-prep"
-                            class=(INPUT)
+                            class="input"
                             type="number"
                             name="prep_minutes"
                             value=(typed.prep_minutes)
@@ -599,14 +594,14 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                             aria-invalid=(invalid(&prep_refused))
                         >
                         if let Some(message) = prep_refused {
-                            <p class=(FIELD_REFUSED) data-field="prep_minutes">(message)</p>
+                            <p class="field-error" data-field="prep_minutes">(message)</p>
                         }
                     </div>
                     <div>
-                        <label class=(LABEL) for="recipe-cook">(t!(recipe_cook_minutes))</label>
+                        <label class="label" for="recipe-cook">(t!(recipe_cook_minutes))</label>
                         <input
                             id="recipe-cook"
-                            class=(INPUT)
+                            class="input"
                             type="number"
                             name="cook_minutes"
                             value=(typed.cook_minutes)
@@ -615,14 +610,14 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                             aria-invalid=(invalid(&cook_refused))
                         >
                         if let Some(message) = cook_refused {
-                            <p class=(FIELD_REFUSED) data-field="cook_minutes">(message)</p>
+                            <p class="field-error" data-field="cook_minutes">(message)</p>
                         }
                     </div>
                     <div>
-                        <label class=(LABEL) for="recipe-servings">(t!(recipe_servings))</label>
+                        <label class="label" for="recipe-servings">(t!(recipe_servings))</label>
                         <input
                             id="recipe-servings"
-                            class=(INPUT)
+                            class="input"
                             type="number"
                             name="servings"
                             value=(typed.servings)
@@ -632,23 +627,23 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                             required=""
                         >
                         if let Some(message) = servings_refused {
-                            <p class=(FIELD_REFUSED) data-field="servings">(message)</p>
+                            <p class="field-error" data-field="servings">(message)</p>
                         }
                     </div>
                 </div>
 
                 <fieldset>
-                    <legend class=(H2)>(t!(recipe_ingredients))</legend>
-                    <p class="mt-1 text-sm text-stone-500">(t!(recipe_ingredients_hint))</p>
+                    <legend class="h2 mt-10">(t!(recipe_ingredients))</legend>
+                    <p class="small mt-1">(t!(recipe_ingredients_hint))</p>
                     if let Some(message) = ingredients_refused {
-                        <p class=(FIELD_REFUSED) data-field="ingredients">(message)</p>
+                        <p class="field-error" data-field="ingredients">(message)</p>
                     }
                     <ol class="mt-4 grid gap-2" data-rows="ingredients">
                         for (at, row) in ingredients.into_iter().enumerate() {
                             <li>
                                 <div class="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] gap-2">
                                     <input
-                                        class=(row_input)
+                                        class="input"
                                         type="text"
                                         name="ingredient_quantity"
                                         value=(row.typed.quantity)
@@ -657,7 +652,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                         aria-label=(t!(recipe_ingredient_quantity))
                                     >
                                     <input
-                                        class=(row_input)
+                                        class="input"
                                         type="text"
                                         name="ingredient_unit"
                                         value=(row.typed.unit)
@@ -665,7 +660,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                         aria-label=(t!(recipe_ingredient_unit))
                                     >
                                     <input
-                                        class=(row_input)
+                                        class="input"
                                         type="text"
                                         name="ingredient_name"
                                         value=(row.typed.name)
@@ -674,7 +669,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                     >
                                 </div>
                                 for message in row.refused {
-                                    <p class=(FIELD_REFUSED) data-field=(format!("ingredients[{at}]"))>
+                                    <p class="field-error" data-field=(format!("ingredients[{at}]"))>
                                         (message)
                                     </p>
                                 }
@@ -684,17 +679,17 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                 </fieldset>
 
                 <fieldset>
-                    <legend class=(H2)>(t!(recipe_instructions))</legend>
-                    <p class="mt-1 text-sm text-stone-500">(t!(recipe_instructions_hint))</p>
+                    <legend class="h2 mt-10">(t!(recipe_instructions))</legend>
+                    <p class="small mt-1">(t!(recipe_instructions_hint))</p>
                     if let Some(message) = instructions_refused {
-                        <p class=(FIELD_REFUSED) data-field="instructions">(message)</p>
+                        <p class="field-error" data-field="instructions">(message)</p>
                     }
                     <ol class="mt-4 grid gap-3" data-rows="instructions">
                         for (at, row) in steps.into_iter().enumerate() {
                             <li>
-                                <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+                                <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
                                     <textarea
-                                        class=(row_input)
+                                        class="input"
                                         name="instruction_text"
                                         rows="2"
                                         placeholder=(t!(recipe_instruction_text, number: at + 1))
@@ -703,7 +698,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                         (row.typed.text)
                                     </textarea>
                                     <input
-                                        class=(class!(row_input, "self-start"))
+                                        class="input self-start"
                                         type="number"
                                         name="instruction_timer_minutes"
                                         value=(row.typed.timer_minutes)
@@ -714,7 +709,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                     >
                                 </div>
                                 for message in row.refused {
-                                    <p class=(FIELD_REFUSED) data-field=(format!("instructions[{at}]"))>
+                                    <p class="field-error" data-field=(format!("instructions[{at}]"))>
                                         (message)
                                     </p>
                                 }
@@ -725,7 +720,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                 <div>
                     // Nothing has to be filled to ask for rows.
                     <button
-                        class=(class!(BUTTON_QUIET, "text-sm"))
+                        class="btn btn-quiet"
                         type="submit"
                         name="more"
                         value="rows"
@@ -736,7 +731,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                 </div>
 
                 <fieldset>
-                    <legend class=(H2)>(t!(recipe_picture))</legend>
+                    <legend class="h2 mt-10">(t!(recipe_picture))</legend>
                     if let Some(shown) = shown {
                         <img
                             class="mt-4 max-h-48 rounded-lg"
@@ -750,22 +745,22 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                             (t!(recipe_picture_remove))
                         </label>
                     }
-                    <label class=(class!(LABEL, "mt-4 block")) for="recipe-picture">
+                    <label class="label mt-4" for="recipe-picture">
                         (t!(recipe_picture_choose))
                     </label>
                     <input
                         id="recipe-picture"
-                        class="mt-1 block w-full text-sm"
+                        class="block w-full text-sm"
                         type="file"
                         name="picture"
                         accept=(PICTURES)
                     >
-                    <p class="mt-1 text-sm text-stone-500">(t!(recipe_picture_hint))</p>
+                    <p class="small mt-1">(t!(recipe_picture_hint))</p>
                 </fieldset>
 
-                <div class="flex flex-wrap items-center gap-4 border-t border-stone-200 pt-6">
-                    <button class=(BUTTON) type="submit">(t!(recipe_save))</button>
-                    <a class=(LINK) href=(back.as_str())>(t!(recipe_cancel))</a>
+                <div class="flex flex-wrap items-center gap-4 border-t border-line pt-6">
+                    <button class="btn" type="submit">(t!(recipe_save))</button>
+                    <a class="link" href=(back.as_str())>(t!(recipe_cancel))</a>
                 </div>
             </form>
         </main>

@@ -6,6 +6,19 @@ use std::fmt::Write;
 
 use crate::{GENERATED, Tokens, rem};
 
+/// The namespaces of Tailwind's own theme the tokens stand in for.
+const STOCK: [&str; 9] = [
+    "color",
+    "font",
+    "text",
+    "font-weight",
+    "tracking",
+    "leading",
+    "radius",
+    "shadow",
+    "ease",
+];
+
 /// `design/web/tokens.css`.
 pub fn theme(tokens: &Tokens) -> String {
     let mut css = format!(
@@ -13,6 +26,13 @@ pub fn theme(tokens: &Tokens) -> String {
          The design tokens as a Tailwind theme: light, then what dark changes,\n   \
          which follows the setting of the system. */\n\n@theme {{\n"
     );
+
+    // What Tailwind comes with is dropped: a page is left with the tokens,
+    // and a class of the stock palette (`bg-stone-50`) draws nothing.
+    for namespace in STOCK {
+        let _ = writeln!(css, "  --{namespace}-*: initial;");
+    }
+    css.push('\n');
 
     for (name, color) in tokens.color.light.iter() {
         let _ = writeln!(css, "  --color-{name}: {color};");

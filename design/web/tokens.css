@@ -4,6 +4,16 @@
    which follows the setting of the system. */
 
 @theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --leading-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+
   --color-paper: #fbf5e9;
   --color-surface: #ffffff;
   --color-sunken: #f3ead6;

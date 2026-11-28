@@ -25,7 +25,7 @@ make test.design   # they are up to date, and the colours are legible
 
 | File | For | Holds |
 | --- | --- | --- |
-| `design/web/tokens.css` | www, admin, app | a Tailwind theme, imported by the `styles.css` of each: `bg-paper`, `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`… Dark follows the system. |
+| `design/web/tokens.css` | www, admin, app | a Tailwind theme, imported by the `styles.css` of each: `bg-paper`, `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`… It drops what Tailwind comes with (its palette, its fonts, its sizes of text, its corners, its shadows): a class of none of the tokens draws nothing. Dark follows the system. |
 | `mobile/src/styles/tokens.css` | mobile | the custom properties of the Lynx pages (`--color-*`, `--font-*`, `--text-*`, `--leading-*`, `--space-*`, `--radius-*`, `--shadow-*`), dark under `.theme--dark` |
 | `mobile/src/styles/fonts.css` | mobile | the `@font-face` of each file the tokens name for Lynx |
 | `mobile/src/lib/tokens.ts` | mobile | the colours for what takes a literal: the splash screen, `tint-color`, the container of a pushed page |
@@ -39,6 +39,36 @@ The shells of the mobile app show the paper before a page has rendered and
 cannot read a generated file (`HostPages.kt`, `SparklingSwiftVC.swift`, the
 background of the launcher icon): they write the colour themselves, and the
 same test fails when it is no longer the token.
+
+## The pages of www, admin and app
+
+The three are styled by the same two files, which the `styles.css` of each
+imports: the theme above, and [`web/components.css`](web/components.css),
+written by hand, which holds the parts a page is built from. They are the
+ones of the mobile app (`mobile/src/styles/base.css`, `mobile/src/ui`), so
+the four read as one product:
+
+| Part | Classes |
+| --- | --- |
+| text | `brand`, `h1`, `h2`, `lead`, `small`, `link` |
+| what acts | `btn`, with `btn-quiet`, `btn-danger`, `btn-sm` |
+| a field | `label`, `input`, `field-error` |
+| what a page says of what was asked | `notice`, with `notice-done`, `notice-warning`, `notice-error` |
+| surfaces | `page`, `card`, `empty`, `disclosure` |
+| lists | `facts`, `tab` and `tab-current`, `table` inside a `table-scroll` |
+
+`dense` on the `<body>` makes the same parts lower and smaller: admin, whose
+tables and forms are read at a desk.
+
+Both themes are drawn by every page: the colours follow the setting of the
+system, and nothing names a colour but through a token.
+
+`make test.design` reads every class of the pages and of the parts
+([`tests/web.rs`](tests/web.rs)) and refuses a colour, a font, a weight, a
+size of text, a distance, a corner or a shadow that is not of the tokens
+(`bg-stone-50`, `font-bold`, `p-7`, `rounded-2xl`, `text-[13px]`). The size
+of a thing (`w-56`, `max-w-3xl`, `min-h-12`) stays a number, as in the
+mobile app.
 
 ## Contrast
 

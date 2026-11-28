@@ -157,13 +157,13 @@ pub(crate) async fn sign_out(cx: &Cx) -> Result<()> {
 #[layout]
 async fn visitor(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
-        <main class="mx-auto max-w-sm px-4 py-12 md:py-20">
-            <p class="text-xl font-semibold tracking-tight">
+        <main class="mx-auto max-w-sm px-4 py-12 md:py-16">
+            <p class="brand">
                 <a href=(public(cx, "")) aria-label=(t!(public_about))>"imkitchen"</a>
             </p>
             (slot)
             <nav
-                class="mt-12 flex gap-4 border-t border-stone-200 pt-6 text-sm text-stone-500"
+                class="small mt-12 flex gap-4 border-t border-line pt-6"
                 aria-label=(t!(public_pages))
             >
                 <a class="hover:underline" href=(public(cx, "/terms"))>(t!(public_terms))</a>
@@ -215,17 +215,13 @@ pub(crate) async fn form(
         Doing::SigningIn => "current-password",
         Doing::Registering => "new-password",
     };
-    let input = "mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2";
-    let label = "text-sm font-medium";
-    let field_refused = "mt-1 text-sm text-red-800";
-
     Ok(view! {
         (status)
-        <h1 class="mt-8 text-3xl font-bold tracking-tight">(title)</h1>
+        <h1 class="h1 mt-8">(title)</h1>
         <form class="mt-8 grid gap-5" method="post" action=(action)>
             if let Some((code, message)) = refused {
                 <p
-                    class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                    class="notice notice-error"
                     role="alert"
                     data-auth="refused"
                     data-code=(code)
@@ -235,7 +231,7 @@ pub(crate) async fn form(
             }
             if failed {
                 <p
-                    class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                    class="notice notice-error"
                     role="alert"
                     data-auth="failed"
                 >
@@ -244,7 +240,7 @@ pub(crate) async fn form(
             }
             if code_sent {
                 <p
-                    class="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-green-900"
+                    class="notice notice-done"
                     role="status"
                     data-auth="code-sent"
                 >
@@ -252,10 +248,10 @@ pub(crate) async fn form(
                 </p>
             }
             <div>
-                <label class=(label) for="auth-email">(t!(auth_email))</label>
+                <label class="label" for="auth-email">(t!(auth_email))</label>
                 <input
                     id="auth-email"
-                    class=(input)
+                    class="input"
                     type="email"
                     name="email"
                     value=(email)
@@ -264,14 +260,14 @@ pub(crate) async fn form(
                     required=""
                 >
                 if let Some(message) = email_refused {
-                    <p class=(field_refused) data-field="email">(message)</p>
+                    <p class="field-error" data-field="email">(message)</p>
                 }
             </div>
             <div>
-                <label class=(label) for="auth-password">(t!(auth_password))</label>
+                <label class="label" for="auth-password">(t!(auth_password))</label>
                 <input
                     id="auth-password"
-                    class=(input)
+                    class="input"
                     type="password"
                     name="password"
                     autocomplete=(password_autocomplete)
@@ -279,15 +275,15 @@ pub(crate) async fn form(
                     required=""
                 >
                 if let Some(message) = password_refused {
-                    <p class=(field_refused) data-field="password">(message)</p>
+                    <p class="field-error" data-field="password">(message)</p>
                 }
             </div>
             if asks_code {
                 <div>
-                    <label class=(label) for="auth-code">(t!(auth_code))</label>
+                    <label class="label" for="auth-code">(t!(auth_code))</label>
                     <input
                         id="auth-code"
-                        class=(input)
+                        class="input"
                         type="text"
                         name="code"
                         inputmode="numeric"
@@ -296,21 +292,21 @@ pub(crate) async fn form(
                         required=""
                     >
                     if let Some(message) = code_refused {
-                        <p class=(field_refused) data-field="code">(message)</p>
+                        <p class="field-error" data-field="code">(message)</p>
                     }
                 </div>
             }
             <div>
                 <button
-                    class="w-full rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700"
+                    class="btn w-full"
                     type="submit"
                 >
                     (submit)
                 </button>
             </div>
         </form>
-        <p class="mt-8 text-sm text-stone-600">
-            <a class="font-medium underline hover:text-stone-900" href=(other)>(other_label)</a>
+        <p class="small mt-8">
+            <a class="link" href=(other)>(other_label)</a>
         </p>
     })
 }

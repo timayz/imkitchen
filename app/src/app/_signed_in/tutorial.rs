@@ -25,8 +25,8 @@ use topcoat::{
 };
 
 use super::{
-    BUTTON, BUTTON_QUIET, Failure, LINK, account, asking, dishes, failed, followed, fresh,
-    groceries, home, list, recipes, settings, welcome,
+    Failure, account, asking, dishes, failed, followed, fresh, groceries, home, list, recipes,
+    settings, welcome,
 };
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
@@ -216,12 +216,12 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
     Ok(view! {
         if shown {
             <section
-                class="mt-10 rounded-xl border border-stone-200 bg-white p-5 md:p-6"
+                class="card mt-10 p-5 md:p-6"
                 aria-labelledby="tutorial-title"
                 data-tutorial=(current.map_or("none", word))
             >
-                <h2 id="tutorial-title" class="text-xl font-semibold tracking-tight">(title)</h2>
-                <p class="mt-1 text-sm text-stone-500">(text)</p>
+                <h2 id="tutorial-title" class="h2">(title)</h2>
+                <p class="small mt-1">(text)</p>
                 <div class="mt-4">failed(failure: failure)</div>
                 <ol class="mt-6 grid gap-6">
                     for row in rows {
@@ -234,9 +234,9 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                             <span
                                 class=(class!(
                                     "flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums",
-                                    "border-stone-900 bg-stone-900 text-stone-50" if row.done,
-                                    "border-stone-900" if row.current,
-                                    "border-stone-300 text-stone-500" if !row.done && !row.current,
+                                    "border-accent bg-accent text-on-accent" if row.done,
+                                    "border-accent" if row.current,
+                                    "border-line-strong text-ink-muted" if !row.done && !row.current,
                                 ))
                                 aria-hidden="true"
                             >
@@ -248,14 +248,14 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                             </span>
                             // Its title on the line of the number.
                             <div class="min-w-0 flex-1 pt-1">
-                                <h3 class=(class!("font-semibold", "text-stone-500" if row.done))>
+                                <h3 class=(class!("font-semibold", "text-ink-muted" if row.done))>
                                     (row.guide.title)
                                     if row.done {
                                         <span class="sr-only">" — " (t!(tutorial_step_done))</span>
                                     }
                                 </h3>
                                 if !row.done {
-                                    <p class="mt-1 text-sm text-stone-600">(row.guide.text)</p>
+                                    <p class="small mt-1">(row.guide.text)</p>
                                     // Buttons for the step the user is at, links
                                     // for those after it.
                                     <p
@@ -268,9 +268,9 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                                         for (at, (address, label)) in row.guide.ways.into_iter().enumerate() {
                                             <a
                                                 class=(match (row.current, at) {
-                                                    (true, 0) => BUTTON,
-                                                    (true, _) => BUTTON_QUIET,
-                                                    (false, _) => LINK,
+                                                    (true, 0) => "btn",
+                                                    (true, _) => "btn btn-quiet",
+                                                    (false, _) => "link",
                                                 })
                                                 href=(address)
                                             >
@@ -284,7 +284,7 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                     }
                 </ol>
                 <form class="mt-8" method="post" action=(href!(skip))>
-                    <button class="text-sm font-medium underline hover:text-stone-600" type="submit">
+                    <button class="link text-sm" type="submit">
                         (leave)
                     </button>
                 </form>
@@ -308,7 +308,7 @@ pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         if let Some((at, position, asked)) = current {
             <aside
-                class="border-b border-stone-200 bg-white"
+                class="border-b border-line bg-surface"
                 aria-label=(t!(tutorial_title))
                 data-tutorial-banner=(at)
             >
@@ -322,9 +322,9 @@ pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
                     </p>
                     <p class="flex flex-wrap gap-x-4 gap-y-1">
                         for (address, label) in asked.ways {
-                            <a class="font-semibold underline hover:text-stone-600" href=(address)>(label)</a>
+                            <a class="link" href=(address)>(label)</a>
                         }
-                        <a class="text-stone-500 hover:text-stone-900 hover:underline" href=(all)>
+                        <a class="text-ink-muted hover:text-ink hover:underline" href=(all)>
                             (t!(tutorial_all_steps))
                         </a>
                     </p>

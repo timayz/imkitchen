@@ -182,25 +182,10 @@ pub(crate) fn read<T>(read: anyhow::Result<T>) -> Result<T> {
     read.map_err(Error::from_anyhow)
 }
 
-/// The classes the pages share.
-pub(crate) const MAIN: &str = "mx-auto max-w-3xl px-4 py-8 md:px-8 md:py-12";
-pub(crate) const H1: &str = "text-3xl font-bold tracking-tight md:text-4xl";
-pub(crate) const H2: &str = "mt-10 text-xl font-semibold tracking-tight";
-pub(crate) const LINK: &str = "font-medium underline hover:text-stone-600";
-pub(crate) const LABEL: &str = "text-sm font-medium";
-pub(crate) const INPUT: &str =
-    "mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2";
-pub(crate) const BUTTON: &str =
-    "rounded-lg bg-stone-900 px-5 py-3 font-semibold text-stone-50 hover:bg-stone-700";
-pub(crate) const BUTTON_QUIET: &str =
-    "rounded-lg border border-stone-300 bg-white px-5 py-3 font-semibold hover:border-stone-500";
-pub(crate) const FIELD_REFUSED: &str = "mt-1 text-sm text-red-800";
-
 /// What a command that failed leaves to say above its form: the refusal as
 /// the api worded it, or that it could not be asked.
 #[component]
 pub(crate) async fn failed(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
-    let alert = "rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-900";
     let status = failure.as_ref().map(Failure::status);
     let (refused, unreachable) = match failure {
         Some(Failure::Refused(refusal)) => (Some((refusal.code, refusal.message)), false),
@@ -213,10 +198,10 @@ pub(crate) async fn failed(cx: &Cx, failure: Option<Failure>) -> Result<impl Vie
             (status)
         }
         if let Some((code, message)) = refused {
-            <p class=(alert) role="alert" data-command="refused" data-code=(code)>(message)</p>
+            <p class="notice notice-error" role="alert" data-command="refused" data-code=(code)>(message)</p>
         }
         if unreachable {
-            <p class=(alert) role="alert" data-command="failed">(t!(command_failed))</p>
+            <p class="notice notice-error" role="alert" data-command="failed">(t!(command_failed))</p>
         }
     })
 }
@@ -343,25 +328,25 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         // a column that stays beside the page.
         <div class="min-h-dvh md:flex">
             <header
-                class="flex items-center justify-between border-b border-stone-200 bg-white md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0"
+                class="flex items-center justify-between border-b border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0"
             >
                 <a
-                    class="block px-4 py-3 text-xl font-semibold tracking-tight md:px-5 md:py-6"
+                    class="brand block px-4 py-3 md:px-5 md:py-6"
                     href=(brand)
                     aria-label=(t!(nav_home))
                 >
                     "imkitchen"
                 </a>
                 <nav
-                    class="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white md:static md:flex-col md:gap-1 md:border-t-0 md:px-3"
+                    class="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface md:static md:flex-col md:gap-1 md:border-t-0 md:px-3"
                     aria-label=(t!(nav_screens))
                 >
                     for screen in screens {
                         <a
                             class=(class!(
-                                "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-lg md:px-3 md:py-2 md:text-left md:text-sm",
-                                "font-semibold text-stone-900 md:bg-stone-100" if screen.current,
-                                "text-stone-500 hover:text-stone-900" if !screen.current,
+                                "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-sm md:px-3 md:py-2 md:text-left md:text-sm",
+                                "font-semibold text-accent md:bg-accent-soft md:text-accent-strong" if screen.current,
+                                "text-ink-muted hover:text-ink" if !screen.current,
                             ))
                             href=(screen.address)
                             aria-current=(screen.current.then_some("page"))
@@ -377,16 +362,16 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     method="post"
                     action=(href!(auth::sign_out))
                 >
-                    <p class="hidden truncate text-stone-500 md:block" data-account=(email.as_str())>
+                    <p class="hidden truncate text-ink-muted md:block" data-account=(email.as_str())>
                         (email.as_str())
                     </p>
-                    <button class="font-medium underline hover:text-stone-600 md:mt-1" type="submit">
+                    <button class="link md:mt-1" type="submit">
                         (t!(nav_sign_out))
                     </button>
                     // The public pages: www's, where it answers a signed-in
                     // user too.
                     <a
-                        class="hidden text-stone-500 hover:text-stone-900 hover:underline md:mt-4 md:block"
+                        class="hidden text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
                         href=(public(cx, ""))
                     >
                         (t!(public_about))
@@ -408,13 +393,13 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         Ok(
                             view! {
                                 (StatusCode::NOT_FOUND)
-                                <main class="mx-auto max-w-3xl px-4 py-8 md:px-8 md:py-12">
-                                    <h1 class="text-3xl font-bold tracking-tight">
+                                <main class="page">
+                                    <h1 class="h1">
                                         (t!(not_found_title))
                                     </h1>
-                                    <p class="mt-4 text-stone-600">(t!(not_found_text))</p>
+                                    <p class="lead mt-4">(t!(not_found_text))</p>
                                     <p class="mt-6">
-                                        <a class="underline" href=(back)>
+                                        <a class="link" href=(back)>
                                             (t!(not_found_home))
                                         </a>
                                     </p>
@@ -446,11 +431,11 @@ pub(crate) async fn welcome(cx: &Cx, failure: Option<Failure>) -> Result<impl Vi
         .map_err(Error::from_anyhow)?;
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-8 md:px-8 md:py-12">
-            <h1 class="text-3xl font-bold tracking-tight md:text-4xl">(t!(home_title))</h1>
-            <p class="mt-4 text-lg leading-relaxed text-stone-600">(t!(home_text))</p>
+        <main class="page">
+            <h1 class="h1">(t!(home_title))</h1>
+            <p class="lead mt-4">(t!(home_text))</p>
             tutorial::steps(failure: failure)
-            <p class="mt-8 text-sm text-stone-500" data-recipes=(recipes)>
+            <p class="small mt-8" data-recipes=(recipes)>
                 (t!(home_recipes, count: recipes))
             </p>
         </main>

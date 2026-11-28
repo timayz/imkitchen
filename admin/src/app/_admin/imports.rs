@@ -11,7 +11,7 @@ use topcoat::{
 
 use super::recipes::{self, recipe_id};
 use super::users::{self, user_id};
-use super::{H1, LINK, MAIN, TABLE, TD, TH, pager, read, when};
+use super::{pager, read, when};
 use crate::app::db;
 use crate::imports::Filter;
 use crate::listing::{PAGE_SIZE, Pages, searched};
@@ -72,75 +72,76 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let (previous, next) = (pages.previous().map(at), pages.next().map(at));
     let every = href!(list).query(listed(false)).resolve(cx);
     let failed = href!(list).query(listed(true)).resolve(cx);
-    let tab = "rounded-lg border px-3 py-1";
 
     Ok(view! {
-        <main class=(MAIN)>
-            <h1 class=(H1)>"Imports"</h1>
+        <main class="page">
+            <h1 class="h1">"Imports"</h1>
             if let Some(host) = filter.host {
-                <p class="mt-2 text-stone-600" data-host=(host)>
+                <p class="mt-2 text-ink-muted" data-host=(host)>
                     "From " (host) " · "
-                    <a class=(LINK) href=(href!(list))>"every site"</a>
+                    <a class="link" href=(href!(list))>"every site"</a>
                 </p>
             }
             <nav class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Which imports">
                 <a
-                    class=(class!(tab, "border-stone-900 font-semibold" if !filter.failed, "border-stone-300" if filter.failed))
+                    class=(class!("tab", "tab-current" if !filter.failed))
                     href=(every)
                 >
                     "All"
                 </a>
                 <a
-                    class=(class!(tab, "border-stone-900 font-semibold" if filter.failed, "border-stone-300" if !filter.failed))
+                    class=(class!("tab", "tab-current" if filter.failed))
                     href=(failed)
                 >
                     "Failed"
                 </a>
-                <a class=(class!(tab, "border-stone-300")) href=(href!(sources))>"Sources"</a>
+                <a class="tab" href=(href!(sources))>"Sources"</a>
             </nav>
-            <table class=(TABLE)>
-                <thead>
-                    <tr>
-                        <th class=(TH)>"When"</th>
-                        <th class=(TH)>"Page"</th>
-                        <th class=(TH)>"By"</th>
-                        <th class=(TH)>"Outcome"</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    for import in &tries {
-                        <tr data-import=(if import.failed() { "failed" } else { "imported" })>
-                            <td class=(TD)>(when(import.at))</td>
-                            <td class=(class!(TD, "break-all"))>
-                                <a class=(LINK) href=(import.url.as_str()) rel="noreferrer noopener">
-                                    (import.url.as_str())
-                                </a>
-                                if import.page_sent {
-                                    <span class="block text-stone-500">"Sent by the app: the site refuses the api"</span>
-                                }
-                            </td>
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(users::show, user_id: import.user_id.as_str()))>
-                                    (people.get(&import.user_id).map_or(import.user_id.as_str(), String::as_str))
-                                </a>
-                            </td>
-                            <td class=(TD)>
-                                if let Some(recipe_id) = &import.recipe_id {
-                                    <a class=(LINK) href=(href!(recipes::show, recipe_id: recipe_id.as_str()))>
-                                        "The recipe"
-                                    </a>
-                                } else {
-                                    <span class="text-red-800" data-reason=(import.reason.as_deref().unwrap_or_default())>
-                                        (reason(import.reason.as_deref().unwrap_or_default()))
-                                    </span>
-                                }
-                            </td>
+            <div class="table-scroll mt-6">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>"When"</th>
+                            <th>"Page"</th>
+                            <th>"By"</th>
+                            <th>"Outcome"</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        for import in &tries {
+                            <tr data-import=(if import.failed() { "failed" } else { "imported" })>
+                                <td>(when(import.at))</td>
+                                <td class="break-all">
+                                    <a class="link" href=(import.url.as_str()) rel="noreferrer noopener">
+                                        (import.url.as_str())
+                                    </a>
+                                    if import.page_sent {
+                                        <span class="block text-ink-muted">"Sent by the app: the site refuses the api"</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a class="link" href=(href!(users::show, user_id: import.user_id.as_str()))>
+                                        (people.get(&import.user_id).map_or(import.user_id.as_str(), String::as_str))
+                                    </a>
+                                </td>
+                                <td>
+                                    if let Some(recipe_id) = &import.recipe_id {
+                                        <a class="link" href=(href!(recipes::show, recipe_id: recipe_id.as_str()))>
+                                            "The recipe"
+                                        </a>
+                                    } else {
+                                        <span class="text-danger" data-reason=(import.reason.as_deref().unwrap_or_default())>
+                                            (reason(import.reason.as_deref().unwrap_or_default()))
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             if tries.is_empty() {
-                <p class="mt-6 text-stone-600" data-empty="">"No import is found."</p>
+                <p class="empty mt-6" data-empty="">"No import is found."</p>
             }
             pager(pages: pages, previous: previous, next: next)
         </main>
@@ -152,55 +153,57 @@ pub async fn sources(cx: &Cx) -> Result<impl View> {
     let sites = read(crate::imports::sources(db(cx), SOURCES_SHOWN).await)?;
 
     Ok(view! {
-        <main class=(MAIN)>
-            <p class="text-sm"><a class=(LINK) href=(href!(list))>"Imports"</a></p>
-            <h1 class=(H1)>"Sources"</h1>
-            <p class="mt-2 text-stone-600">
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(href!(list))>"Imports"</a></p>
+            <h1 class="h1">"Sources"</h1>
+            <p class="mt-2 text-ink-muted">
                 "The sites recipes are imported from, the most tried first."
             </p>
-            <table class=(TABLE)>
-                <thead>
-                    <tr>
-                        <th class=(TH)>"Site"</th>
-                        <th class=(TH)>"Imported"</th>
-                        <th class=(TH)>"Failed"</th>
-                        <th class=(TH)>"Sent by the app"</th>
-                        <th class=(TH)>"Last try"</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    for source in &sites {
-                        <tr
-                            data-source=(source.host.as_str())
-                            data-imported=(source.imported)
-                            data-failed=(source.failed)
-                        >
-                            <td class=(TD)>
-                                <a class=(LINK) href=(href!(list).query([("host", source.host.as_str())]))>
-                                    (source.host.as_str())
-                                </a>
-                            </td>
-                            <td class=(TD)>(source.imported)</td>
-                            <td class=(TD)>
-                                if source.failed > 0 {
-                                    <a
-                                        class=(LINK)
-                                        href=(href!(list).query([("failed", "1"), ("host", source.host.as_str())]))
-                                    >
-                                        (source.failed)
-                                    </a>
-                                } else {
-                                    "0"
-                                }
-                            </td>
-                            <td class=(TD)>(source.page_sent)</td>
-                            <td class=(TD)>(when(source.last_at))</td>
+            <div class="table-scroll mt-6">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>"Site"</th>
+                            <th>"Imported"</th>
+                            <th>"Failed"</th>
+                            <th>"Sent by the app"</th>
+                            <th>"Last try"</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        for source in &sites {
+                            <tr
+                                data-source=(source.host.as_str())
+                                data-imported=(source.imported)
+                                data-failed=(source.failed)
+                            >
+                                <td>
+                                    <a class="link" href=(href!(list).query([("host", source.host.as_str())]))>
+                                        (source.host.as_str())
+                                    </a>
+                                </td>
+                                <td>(source.imported)</td>
+                                <td>
+                                    if source.failed > 0 {
+                                        <a
+                                            class="link"
+                                            href=(href!(list).query([("failed", "1"), ("host", source.host.as_str())]))
+                                        >
+                                            (source.failed)
+                                        </a>
+                                    } else {
+                                        "0"
+                                    }
+                                </td>
+                                <td>(source.page_sent)</td>
+                                <td>(when(source.last_at))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             if sites.is_empty() {
-                <p class="mt-6 text-stone-600" data-empty="">"Nothing was imported yet."</p>
+                <p class="empty mt-6" data-empty="">"Nothing was imported yet."</p>
             }
         </main>
     })

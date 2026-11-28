@@ -118,7 +118,12 @@ reports a visit: the tests read every page for it, and for the words of what
 imkitchen no longer is (ads, premium, payment, sharing, chefs). Sentences
 are written around them.
 
-Classes are Tailwind's, found in the `.rs` files when the crate is built.
+Classes are Tailwind's, found in the `.rs` files when the crate is built,
+and the theme is the design tokens: a colour, a font, a size of text, a
+distance or a corner is one of `design/tokens.toml`, and the parts a page is
+built from (`btn`, `input`, `notice`, `card`…) are those www shares with
+admin and app, in `design/web/components.css`. `make test.design` refuses a
+class that is of neither (see [`design/README.md`](../design/README.md)).
 
 ## Two addresses
 
