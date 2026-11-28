@@ -4,6 +4,18 @@ import { pluginQRCode } from '@lynx-js/qrcode-rsbuild-plugin'
 import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin'
 import type { AppConfig } from 'sparkling-app-cli'
 
+/**
+ * Where the imkitchen api answers. Every build talks to the one a developer
+ * runs on their machine (`make dev`, port 3000) unless told otherwise, so a
+ * stray build never reaches production:
+ *   - Android emulator: http://10.0.2.2:3000 (the default)
+ *   - USB device:       `adb reverse tcp:3000 tcp:3000` + http://localhost:3000
+ *   - iOS simulator:    http://localhost:3000 (it shares the Mac's network)
+ * Set `IMKITCHEN_API_URL` for anything else. A release build only talks
+ * https: neither shell lets plain http through outside debug.
+ */
+const apiUrl = (process.env.IMKITCHEN_API_URL ?? 'http://10.0.2.2:3000').replace(/\/+$/, '')
+
 const lynxConfig = defineConfig({
   source: {
     entry: {
@@ -14,6 +26,7 @@ const lynxConfig = defineConfig({
       about: './src/pages/about/index.tsx',
     },
     define: {
+      __API_BASE_URL__: JSON.stringify(apiUrl),
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
     },
   },

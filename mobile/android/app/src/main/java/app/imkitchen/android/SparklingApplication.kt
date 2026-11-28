@@ -12,6 +12,7 @@ import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.ImagePipelineConfig
 import com.facebook.imagepipeline.memory.PoolConfig
 import com.facebook.imagepipeline.memory.PoolFactory
+import com.lynx.tasm.LynxEnv
 import com.lynx.tasm.behavior.Behavior
 import com.lynx.tasm.behavior.LynxContext
 import com.lynx.tasm.behavior.ui.LynxUI
@@ -29,6 +30,9 @@ import com.tiktok.sparkling.method.storage.getItem.StorageGetItemMethod
 import com.tiktok.sparkling.method.storage.removeItem.StorageRemoveItemMethod
 import com.tiktok.sparkling.method.storage.setItem.StorageSetItemMethod
 import app.imkitchen.keepawake.KeepAwakeSetEnabledMethod
+import app.imkitchen.securestore.SecureStoreGetMethod
+import app.imkitchen.securestore.SecureStoreRemoveMethod
+import app.imkitchen.securestore.SecureStoreSetMethod
 import app.imkitchen.timeralarm.TimerAlarmCancelMethod
 import app.imkitchen.timeralarm.TimerAlarmScheduleMethod
 
@@ -104,6 +108,11 @@ class SparklingApplication : Application() {
         }
         HybridKit.setHybridConfig(hybridConfig, this)
         HybridKit.initLynxKit()
+        // `LynxInputComponent` has no generated props setter (the Lynx
+        // annotation processor is not part of this build): its props are set
+        // by reflection, which a release build does on its own and a debug
+        // build refuses unless told, leaving every `<input>` out of the page.
+        LynxEnv.inst().setCheckPropsSetter(false)
     }
 
     // Every Sparkling Method package linked by `sparkling autolink` (see
@@ -119,6 +128,10 @@ class SparklingApplication : Application() {
         SparklingBridgeManager.registerIDLMethod(StorageRemoveItemMethod::class.java)
         // methods/keep-awake (the screen stays on while cooking)
         SparklingBridgeManager.registerIDLMethod(KeepAwakeSetEnabledMethod::class.java)
+        // methods/secure-store (the session, sealed by the Android Keystore)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreGetMethod::class.java)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreSetMethod::class.java)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreRemoveMethod::class.java)
         // methods/timer-alarm (a cooking timer rings through AlarmManager)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmScheduleMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmCancelMethod::class.java)

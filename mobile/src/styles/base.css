@@ -69,3 +69,21 @@
   font-weight: 600;
   color: var(--color-accent);
 }
+
+/* What a screen says of what was just asked: refused, or done. */
+.notice {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.notice--error {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.notice--done {
+  background-color: var(--color-positive-soft);
+  color: var(--color-positive);
+}

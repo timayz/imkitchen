@@ -5,3 +5,32 @@
 .shell__scroll {
   height: 100%;
 }
+
+/* The sign-in form: the name of the app, then what the form does. */
+.auth {
+  padding-top: 32px;
+}
+
+.auth__brand {
+  font-size: 20px;
+  font-family: 'Fraunces';
+  letter-spacing: -0.5px;
+  color: var(--color-accent);
+}
+
+.auth__link {
+  align-self: center;
+  padding: 8px 0;
+}
+
+.settings__account {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.settings__sign-out {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-danger);
+}

@@ -7,8 +7,8 @@ features as `app`, which serves the browser and the desktop, with the
 imkitchen api as backend over its JSON API.
 
 This is the project the features are built in (#812): navigation, theme and
-translations are in place, the tabs are empty and nothing talks to the api
-yet.
+translations are in place, a user registers, signs in and out at the api,
+and the tabs are empty until their features land.
 
 ## Layout
 
@@ -20,8 +20,12 @@ yet.
 | `src/lib/nav.ts` | Navigation between containers: `push`, `replace`, `back`, `pageParams` |
 | `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the device's |
 | `src/lib/theme.ts`, `src/styles/tokens.css` | Light and dark themes following the system; a screen only uses the tokens |
+| `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
+| `src/lib/api/auth.ts` | Registering, signing in and out, and who the session signs in |
+| `src/lib/session.ts`, `src/lib/secure-store.ts` | The session of the device, kept in the Android Keystore / iOS Keychain |
 | `src/lib/device.ts` | What the host says about the device (`lynx.__globalProps`), null-safe |
 | `src/styles/fonts.css`, `src/assets/fonts/` | Fraunces SemiBold (Latin subset, SIL OFL) for headings, inlined as base64 into every bundle |
+| `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
 | `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for cooking mode (#824) |
 | `scripts/icons.mjs` | Renders launcher, splash and store icons from `resource/icon.svg` (`npm run icons`) |
 | `scripts/nav-icons.mjs` | Renders the tab bar icons into `src/assets/icons/*.png` (`npm run icons`) |
@@ -41,6 +45,36 @@ runtime: nothing in memory survives a push.
 
 Wrap every page in `Screen`, take every colour from `src/styles/tokens.css`
 and every text from `t()`.
+
+### Talking to the api
+
+The app writes nothing itself and keeps no read model: everything goes
+through `src/lib/api/client.ts`, by the conventions of `api/README.md`.
+
+```ts
+const recipe = await read<Recipe>(['recipes', id]);             // GET  /v1/recipes/{id}
+const page = await read<Recipes>(['recipes'], { q, after });    // GET  /v1/recipes?q=…
+const made = await create<{ id: string }>(['recipes'], body);   // POST /v1/recipes -> 201
+await command('PUT', ['recipes', id], body);                    // 204
+```
+
+- Every request carries the token of the session, the language of the
+  device (`Accept-Language`) and a `User-Agent` naming the app and the OS.
+- A refusal rejects with an `ApiError`: `message` is the api's own sentence,
+  already in the user's language, and `field(name)` what it says of one
+  field. Show them with `errorMessage(err)` and `fieldMessage(err, name)`;
+  the app translates nothing of what the api refuses.
+- An api that cannot be reached rejects with a `NetworkError` and raises the
+  offline flag (`src/lib/api/reachability.ts`), which the shell shows as a
+  banner; any answer lowers it.
+- A 401 on a request that carried a token forgets the session: the `main`
+  bundle hears of it (`onSessionChange`) and shows the sign-in form. A
+  pushed bundle reads the session from the secure store on its first
+  request; `main` reads it again each time it comes back in front.
+
+The api the bundles talk to is fixed at build time: `IMKITCHEN_API_URL`,
+`http://10.0.2.2:3000` by default (the api of `make dev`, seen from the
+Android emulator). Plain http only goes through in an Android debug build.
 
 Template: `sparkling-app-template` 2.0.1 via `create-sparkling-app` 2.0.1
 (`sparkling-app-cli` 2.0.1, Android SDK `com.tiktok.sparkling:sparkling:2.0.1`).
@@ -112,7 +146,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | Tab shell: Recipes, Dishes, List, Groceries, Settings |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List, Groceries, Settings (account, sign out) |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
 
 ### Known quirks
@@ -131,9 +165,21 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
   `FormData`/`Blob`: the app can only talk to the api with a token and JSON
   bodies.
 - The bundled Lynx has no `<input>`: both hosts provide it
-  (`LynxInputComponent.kt`, `LynxInput.m`). It defaults to `maxlength=140`;
-  always set it explicitly, and keep it uncontrolled (initial value only):
-  echoing every keystroke back through `value` races the native cursor.
+  (`LynxInputComponent.kt`, `LynxInput.m`), with the same props: `type`
+  (`password` masks, `email` and `number` pick the keyboard), `maxlength`,
+  `confirm-type` and the `input` / `confirm` events. It defaults to
+  `maxlength=140`; always set it explicitly, and keep it uncontrolled
+  (initial value only): echoing every keystroke back through `value` races
+  the native cursor.
+- `LynxInputComponent` has no generated props setter (the Lynx annotation
+  processor is not part of the build), so Lynx sets its props by reflection.
+  A debug build refuses that unless told otherwise and leaves every
+  `<input>` out of the page: `SparklingApplication` calls
+  `LynxEnv.setCheckPropsSetter(false)`.
+- `sparkling-storage` writes SharedPreferences / UserDefaults in the clear:
+  nothing that signs a user in goes there, see `methods/secure-store`.
+- The iOS shell has no App Transport Security exception: a simulator build
+  only reaches an api served over https.
 - Sparkling 2.0.1 (iOS) builds the global props but never hands them to the
   Lynx view, so a page finds `lynx.__globalProps` null and one that reads a
   field of it throws before its first render. The host injects what the pages
