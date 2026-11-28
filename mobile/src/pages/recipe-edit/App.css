@@ -2,7 +2,7 @@
 .edit__numbers {
   display: flex;
   flex-direction: row;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .edit__number {
@@ -13,14 +13,14 @@
 .edit__row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .edit__cells {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .edit__quantity {
@@ -35,13 +35,15 @@
   flex: 1;
 }
 
+/* As high as the field it removes. */
 .edit__remove {
   width: 32px;
-  height: 48px;
-  font-size: 24px;
-  line-height: 48px;
-  text-align: center;
+  padding: var(--space-2) 0;
+  font-family: var(--font-text);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
   color: var(--color-ink-muted);
+  text-align: center;
 }
 
 .edit__step-head {
@@ -59,13 +61,13 @@
   width: 160px;
   height: 120px;
   border-radius: var(--radius-md);
-  background-color: var(--color-line);
+  background-color: var(--color-sunken);
 }
 
 .edit__picture-actions {
   display: flex;
   flex-direction: row;
-  gap: 24px;
+  gap: var(--space-6);
 }
 
 .edit__picture-remove {

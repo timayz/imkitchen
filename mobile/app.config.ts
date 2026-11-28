@@ -18,6 +18,13 @@ import { color } from './src/lib/tokens.ts'
  */
 const apiUrl = (process.env.IMKITCHEN_API_URL ?? 'http://10.0.2.2:3000').replace(/\/+$/, '')
 
+/**
+ * What only who builds the app uses: the component gallery, its bundle and
+ * the way to it from the about screen. In while developing (`npm run dev`),
+ * out of a build unless it asks (`IMKITCHEN_DEV_TOOLS=1 npm run build`).
+ */
+const devTools = process.env.NODE_ENV === 'development' || process.env.IMKITCHEN_DEV_TOOLS === '1'
+
 const lynxConfig = defineConfig({
   source: {
     entry: {
@@ -33,16 +40,18 @@ const lynxConfig = defineConfig({
       'dish-edit': './src/pages/dish-edit/index.tsx',
       'meal-pick': './src/pages/meal-pick/index.tsx',
       cook: './src/pages/cook/index.tsx',
+      ...(devTools ? { gallery: './src/pages/gallery/index.tsx' } : {}),
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
+      __DEV_TOOLS__: JSON.stringify(devTools),
     },
   },
   output: {
     assetPrefix: 'asset:///',
-    // Lynx loads custom fonts from url()/data: only, so the Fraunces subset
-    // referenced by src/styles/fonts.css is inlined as base64 whatever its size.
+    // Lynx loads custom fonts from url()/data: only, so the fonts
+    // src/styles/fonts.css declares are inlined as base64 whatever their size.
     dataUriLimit: { font: Number.MAX_SAFE_INTEGER },
     filename: {
       bundle: '[name].lynx.bundle',

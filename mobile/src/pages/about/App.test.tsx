@@ -1,8 +1,8 @@
 import { fireEvent, render } from '@lynx-js/react/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { close } = vi.hoisted(() => ({ close: vi.fn() }));
-vi.mock('sparkling-navigation', () => ({ open: vi.fn(), close }));
+const { close, open } = vi.hoisted(() => ({ close: vi.fn(), open: vi.fn() }));
+vi.mock('sparkling-navigation', () => ({ open, close }));
 
 import { App } from './App.js';
 
@@ -12,8 +12,17 @@ describe('about', () => {
   it('says what the app runs on', () => {
     lynx.__globalProps = { os: 'ios', osVersion: '26.1', language: 'fr-FR', theme: 'dark' };
     const { container } = render(<App />);
-    const values = [...container.querySelectorAll('.muted')].map((el) => el.textContent);
+    const values = [...container.querySelectorAll('#about-facts .muted')].map(
+      (el) => el.textContent
+    );
     expect(values).toEqual(['test', 'iOS 26.1', 'fr-FR', 'Sombre']);
+  });
+
+  it('leads who builds the app to the components', () => {
+    lynx.__globalProps = {};
+    render(<App />);
+    fireEvent.tap(elementTree.root!.querySelector('#about-gallery')!);
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=gallery.lynx.bundle');
   });
 
   it('renders when the host hands nothing over', () => {

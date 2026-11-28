@@ -9,6 +9,7 @@ import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { madeOf, serves } from '../../lib/recipe-text.js';
 import { Button } from '../../ui/Button.js';
+import { EmptyState } from '../../ui/EmptyState.js';
 import '../../ui/RecipeCard.css';
 import './List.css';
 
@@ -195,7 +196,7 @@ export function List() {
         </text>
       )}
       {unread !== null && (
-        <view className="list__failure">
+        <view className="failure">
           <text id="list-unread" className="notice notice--error">
             {errorMessage(unread)}
           </text>
@@ -203,9 +204,7 @@ export function List() {
         </view>
       )}
       {entries !== null && count === 0 && unread === null && (
-        <text id="list-none" className="muted">
-          {t('list.empty')}
-        </text>
+        <EmptyState id="list-none" text={t('list.empty')} />
       )}
       {count > 0 && (
         <text id="list-count" className="muted">

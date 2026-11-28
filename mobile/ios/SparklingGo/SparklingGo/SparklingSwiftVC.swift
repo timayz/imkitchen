@@ -37,7 +37,21 @@ enum HostPage {
     static var mainURL: String {
         let dark = UITraitCollection.current.userInterfaceStyle == .dark
         let paper = dark ? "%231b140c" : "%23fbf5e9"
-        return "hybrid://lynxview_page?bundle=main.lynx.bundle&hide_nav_bar=1&hide_loading=1"
+        var bundle = "main"
+        var params = ""
+        #if DEBUG
+        // A debug build opens the page it is asked for instead: the component
+        // gallery, without a tap (`SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=buttons"
+        // xcrun simctl launch …`).
+        if let page = ProcessInfo.processInfo.environment["IMKITCHEN_PAGE"], !page.isEmpty {
+            let parts = page.split(separator: "?", maxSplits: 1)
+            bundle = String(parts[0])
+            if parts.count > 1 {
+                params = "&" + parts[1]
+            }
+        }
+        #endif
+        return "hybrid://lynxview_page?bundle=\(bundle).lynx.bundle&hide_nav_bar=1&hide_loading=1\(params)"
             + "&container_bg_color=\(paper)&loading_bg_color=\(paper)"
             + "&status_font_mode=\(dark ? "light" : "dark")"
     }

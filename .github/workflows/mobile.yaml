@@ -9,8 +9,9 @@ name: Mobile
 # the iOS shell is compiled and started: it runs `pod install` against
 # mobile/ios/Podfile, builds the simulator app with code signing off and
 # uploads the Podfile.lock it resolved plus the full build log. It then boots
-# a simulator, launches the app in light and in dark mode, fails if it dies or
-# if a page reports an error, and uploads the screenshots plus the app logs.
+# a simulator, launches the app in light and in dark mode, on its first page
+# then on each section of the component gallery, fails if it dies or if a
+# page reports an error, and uploads the screenshots plus the app logs.
 
 on:
   pull_request:
@@ -65,8 +66,9 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      # With the component gallery, which only a build that asks has.
       - name: Bundle the Lynx pages
-        run: npm run build
+        run: IMKITCHEN_DEV_TOOLS=1 npm run build
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -102,8 +104,9 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      # With the component gallery, which only a build that asks has.
       - name: Bundle the Lynx pages
-        run: npm run build
+        run: IMKITCHEN_DEV_TOOLS=1 npm run build
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4.12"
@@ -198,6 +201,17 @@ jobs:
             sleep 30
             pgrep -xq SparklingGo || { echo "::error::SparklingGo exited within 30 s of launch in $appearance mode (see the ios-smoke artifact)"; exit 1; }
             xcrun simctl io "$udid" screenshot "smoke/main-$appearance.png"
+            # The component gallery, a section a screen: a debug build opens
+            # the page `IMKITCHEN_PAGE` names instead of main.
+            for section in colors type shapes buttons fields cards photo empty bars; do
+              xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
+              SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=$section" \
+                xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \
+                > "smoke/app-$appearance-$section.log" 2>&1 &
+              sleep 10
+              pgrep -xq SparklingGo || { echo "::error::SparklingGo exited on the $section section of the gallery in $appearance mode (see the ios-smoke artifact)"; exit 1; }
+              xcrun simctl io "$udid" screenshot "smoke/gallery-$section-$appearance.png"
+            done
           done
           perl -ne 'while (/(main-thread\.js exception: [^"\\]+|LynxCreateUIException:[^"\\]+)/g) { print "$1\n" }' \
             smoke/app-*.log | tr -d '\r' | sed 's/ *backtrace:.*//; s/ *$//' | grep -v '^$' | sort -u \

@@ -88,6 +88,22 @@ fn every_font_served_to_a_browser_is_in_the_repository_with_its_licence() {
     }
 }
 
+#[test]
+fn every_font_of_the_mobile_app_is_in_the_repository_with_its_licence() {
+    let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mobile/src/assets/fonts");
+    for (role, font) in Tokens::load().font.iter() {
+        assert!(!font.lynx.is_empty(), "font.{role} has no file for Lynx");
+        for (purpose, file) in font.lynx.iter() {
+            assert!(
+                fonts.join(file).is_file(),
+                "font.{role}.lynx.{purpose}: {file}"
+            );
+        }
+        let licence = fonts.join(format!("{}-OFL.txt", font.family));
+        assert!(licence.is_file(), "font.{role}: {}", licence.display());
+    }
+}
+
 /// The shells of the mobile app show the paper before a page has rendered,
 /// and cannot read it from the tokens: each writes it, and is held to it
 /// here.

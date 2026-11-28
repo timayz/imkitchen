@@ -14,7 +14,9 @@ export type Bundle =
   | 'dish'
   | 'dish-edit'
   | 'meal-pick'
-  | 'cook';
+  | 'cook'
+  /** Only in a build with the development tools (`DEV_TOOLS`). */
+  | 'gallery';
 
 export { pageParams };
 

@@ -8,6 +8,7 @@ import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { Button } from '../../ui/Button.js';
+import { EmptyState } from '../../ui/EmptyState.js';
 import { RecipeCard } from '../../ui/RecipeCard.js';
 import { TextField } from '../../ui/TextField.js';
 import './Recipes.css';
@@ -144,7 +145,7 @@ export function Recipes() {
         onConfirm={load}
       />
       {failure !== null && (
-        <view className="recipes__failure">
+        <view className="failure">
           <text id="recipes-error" className="notice notice--error">
             {errorMessage(failure)}
           </text>
@@ -152,9 +153,10 @@ export function Recipes() {
         </view>
       )}
       {recipes !== null && recipes.length === 0 && failure === null && (
-        <text id="recipes-none" className="muted">
-          {t(searched === '' ? 'recipes.empty' : 'recipes.none_found')}
-        </text>
+        <EmptyState
+          id="recipes-none"
+          text={t(searched === '' ? 'recipes.empty' : 'recipes.none_found')}
+        />
       )}
       {recipes === null && failure !== null && kept.length > 0 && (
         <>

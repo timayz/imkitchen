@@ -1,0 +1,172 @@
+.gallery__swatches {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.gallery__swatch {
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.gallery__chip {
+  height: 56px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.gallery__shapes {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.gallery__shape {
+  width: 72px;
+  height: 72px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+}
+
+.gallery__shape--sm {
+  border-radius: var(--radius-sm);
+}
+
+.gallery__shape--md {
+  border-radius: var(--radius-md);
+}
+
+.gallery__shape--lg {
+  border-radius: var(--radius-lg);
+}
+
+.gallery__shape--xl {
+  border-radius: var(--radius-xl);
+}
+
+.gallery__shape--full {
+  border-radius: var(--radius-full);
+}
+
+.gallery__lifted {
+  border-color: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.gallery__lifted--sm {
+  box-shadow: var(--shadow-sm);
+}
+
+.gallery__lifted--md {
+  box-shadow: var(--shadow-md);
+}
+
+.gallery__lifted--lg {
+  box-shadow: var(--shadow-lg);
+}
+
+/* The steps of the spacing, each as wide as it is. */
+.gallery__bar {
+  height: 16px;
+  background-color: var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+
+.gallery__bar--1 {
+  width: var(--space-1);
+}
+
+.gallery__bar--2 {
+  width: var(--space-2);
+}
+
+.gallery__bar--3 {
+  width: var(--space-3);
+}
+
+.gallery__bar--4 {
+  width: var(--space-4);
+}
+
+.gallery__bar--5 {
+  width: var(--space-5);
+}
+
+.gallery__bar--6 {
+  width: var(--space-6);
+}
+
+.gallery__bar--8 {
+  width: var(--space-8);
+}
+
+.gallery__bar--10 {
+  width: var(--space-10);
+}
+
+.gallery__bar--12 {
+  width: var(--space-12);
+}
+
+.gallery__bar--16 {
+  width: var(--space-16);
+}
+
+/* A size of the type scale, one a line. */
+.gallery__text {
+  font-family: var(--font-text);
+  color: var(--color-ink);
+}
+
+.gallery__text--title {
+  font-family: var(--font-title);
+}
+
+.gallery__text--xs {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.gallery__text--sm {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.gallery__text--base {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+.gallery__text--lg {
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+}
+
+.gallery__text--xl {
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+}
+
+.gallery__text--2xl {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+}
+
+.gallery__text--3xl {
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
+}
+
+.gallery__text--4xl {
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+}
+
+.gallery__text--5xl {
+  font-size: var(--text-5xl);
+  line-height: var(--leading-5xl);
+}

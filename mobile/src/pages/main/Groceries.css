@@ -1,26 +1,19 @@
-.groceries__failure {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 /* Said, not refused: the groceries are the ones the device keeps. */
 .groceries__offline {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
+  background-color: var(--color-sunken);
   color: var(--color-ink-muted);
 }
 
 /* Whether the item is in the basket. */
 .grocery__box {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-ink-muted);
-  border-radius: 6px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
 }
 
 .grocery__box--checked {
@@ -29,9 +22,9 @@
 }
 
 .grocery__tick {
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 20px;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-surface);
 }
 
@@ -53,9 +46,9 @@
 }
 
 .grocery__amount {
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 
@@ -64,7 +57,8 @@
 }
 
 .grocery__called-for {
-  font-size: 12px;
-  line-height: 16px;
+  font-family: var(--font-text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
   color: var(--color-ink-muted);
 }

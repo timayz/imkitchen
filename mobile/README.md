@@ -24,7 +24,8 @@ new user through all of it, in five steps done with what they really do.
 | `src/ui/` | Shared components: `Screen` (page root: theme, status bar inset), `BottomTabs` |
 | `src/lib/nav.ts` | Navigation between containers: `push`, `replace`, `back`, `pageParams` |
 | `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the one the user chose in their settings, else the device's (below) |
-| `src/lib/theme.ts`, `src/styles/tokens.css` | Light and dark themes following the system; a screen only uses the tokens |
+| `src/lib/theme.ts`, `src/styles/tokens.css`, `src/lib/tokens.ts` | Light and dark themes following the system, in the design tokens of imkitchen (`design/tokens.toml`, written here by `make tokens`); a screen only uses the tokens (below) |
+| `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, photo header, empty state, tab bar, offline banner) |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
 | `src/lib/api/auth.ts` | Registering, signing in and out, who the session signs in, and their account: name, password, the other devices |
 | `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
@@ -40,7 +41,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
 | `src/lib/session.ts`, `src/lib/secure-store.ts` | The session of the device, kept in the Android Keystore / iOS Keychain |
 | `src/lib/device.ts` | What the host says about the device (`lynx.__globalProps`), null-safe |
-| `src/styles/fonts.css`, `src/assets/fonts/` | Fraunces SemiBold (Latin subset, SIL OFL) for headings, inlined as base64 into every bundle |
+| `src/styles/fonts.css`, `src/assets/fonts/` | The fonts of the design tokens, one static file a weight (Latin subsets, SIL OFL): Fraunces SemiBold for titles, Inter Regular and SemiBold for text, inlined as base64 into every bundle |
 | `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
 | `methods/picture/` | `sparkling-picture`: one picture chosen with the photo picker of the system, handed over as a JPEG small enough to upload; no permission asked |
 | `src/lib/web-page.ts`, `methods/web-page/` | `sparkling-web-page`: a page of the web shown to the person in a web view of the platform, and handed over as it is shown once they say so: how a recipe is imported from a site that refuses the api |
@@ -51,6 +52,36 @@ new user through all of it, in five steps done with what they really do.
 | `android/` | Android shell (`app.imkitchen.android`), Kotlin, Gradle 9 / AGP 9, compileSdk 37 |
 | `android/methods/` | Build scripts for the published Sparkling method packages (sources stay in `node_modules`) |
 | `ios/` | iOS shell (`app.imkitchen.ios`). No Mac in the dev environment: it is only ever built and started by the `Mobile` GitHub workflow (see below) |
+
+### The theme
+
+A stylesheet takes its colours, fonts, sizes of text, distances and corners
+from the design tokens, through `var()`, and nothing else:
+`src/styles/theme.test.ts` fails on a literal colour, a `font-size` in pixels,
+a padding that is not a `--space-*`, a `font-weight` (a heavier text names
+`--font-strong`: Lynx takes one font file a weight) or a text that sizes
+itself without naming its font (Lynx hands none down from a parent). The
+size of a thing (an icon, the height of a button) is its own. The text typed
+in an `<input>` is drawn by the host, in the font of the system.
+
+The component gallery (`src/pages/gallery`) shows every component and every
+token, in the theme of the system. It is only in a build that asks for it:
+
+```sh
+npm run dev                          # has it
+IMKITCHEN_DEV_TOOLS=1 npm run build  # has it; a plain build does not
+```
+
+Settings → About → Components opens it. A debug build of a shell also opens
+any page it is asked for instead of `main`, without a tap:
+
+```sh
+adb shell am start -n app.imkitchen.android/.SplashActivity --es page "gallery?section=buttons"
+SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=buttons" xcrun simctl launch booted app.imkitchen.ios
+```
+
+The `ios` job of the Mobile workflow screenshots every section that way, in
+light and in dark (`ios-smoke` artifact).
 
 ### Adding a screen
 
@@ -220,7 +251,8 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 | Bundle | Params | What |
 |---|---|---|
 | `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
-| `about` | — | Version of the app and what the host reports (platform, language, theme) |
+| `about` | — | Version of the app and what the host reports (platform, language, theme); in a build with the development tools, the way to the gallery |
+| `gallery` | `section?` | Development only (below): every component and every token, a section a screen |
 | `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
 | `recipe-import` | `url?` | The address of a page that holds a recipe; the api fetches and reads it. A page the api cannot fetch is opened here for the person, and sent as they are shown it (below). With `url` (a page shared to the app), it is imported at once |

@@ -304,7 +304,7 @@ export function App() {
                         onConfirm={find}
                       />
                       {recipesFailure !== null && (
-                        <view className="compose__failure">
+                        <view className="failure">
                           <text id="compose-recipes-error" className="notice notice--error">
                             {errorMessage(recipesFailure)}
                           </text>

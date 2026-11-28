@@ -1,4 +1,4 @@
 .dish__delete {
-  padding: 16px;
-  gap: 12px;
+  padding: var(--space-4);
+  gap: var(--space-3);
 }

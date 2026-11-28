@@ -285,7 +285,7 @@ export function App() {
         </scroll-view>
       </view>
       {shown && current !== undefined && (
-        <view className="cook__footer" style={{ paddingBottom: `${16 + insets().bottom}px` }}>
+        <view className="cook__footer">
           <view className="cook__side">
             <Button
               id="cook-previous"
@@ -304,6 +304,8 @@ export function App() {
           </view>
         </view>
       )}
+      {/* What sits behind the home indicator. */}
+      <view style={{ height: `${insets().bottom}px` }} />
     </Screen>
   );
 }

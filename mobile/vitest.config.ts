@@ -10,6 +10,7 @@ const config = defineConfig({
   define: {
     __API_BASE_URL__: JSON.stringify('http://api.test'),
     __APP_VERSION__: JSON.stringify('test'),
+    __DEV_TOOLS__: JSON.stringify(true),
   },
   test: {
     coverage: {

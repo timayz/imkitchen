@@ -25,6 +25,10 @@
   --color-danger: #a1241c;
   --color-danger-soft: #fbe6e2;
 
+  --font-title: 'Fraunces-SemiBold';
+  --font-text: 'Inter-Regular';
+  --font-strong: 'Inter-SemiBold';
+
   --text-xs: 12px;
   --leading-xs: 16px;
   --text-sm: 14px;
@@ -44,9 +48,8 @@
   --text-5xl: 48px;
   --leading-5xl: 52px;
 
-  --weight-normal: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
 
   --space-1: 4px;
   --space-2: 8px;

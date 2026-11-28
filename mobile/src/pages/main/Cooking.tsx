@@ -24,7 +24,7 @@ export function Cooking() {
 
   return (
     <view id="cooking" className="card">
-      <text className="cooking__label">{t('cook.being_cooked')}</text>
+      <text className="label cooking__label">{t('cook.being_cooked')}</text>
       {cooked.map(({ id, cooking }) => (
         <view
           key={id}
@@ -39,7 +39,7 @@ export function Cooking() {
             <text className="body" text-maxline="1">
               {cooking.title}
             </text>
-            <text className="cooking__step">
+            <text className="small">
               {t('cook.step_of', { number: cooking.step + 1, count: cooking.steps })}
             </text>
           </view>

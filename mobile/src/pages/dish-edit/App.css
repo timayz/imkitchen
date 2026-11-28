@@ -10,12 +10,13 @@
 
 /* Earlier, later, out: one after the other at the end of the row. */
 .compose__control {
-  width: 36px;
-  height: 36px;
-  font-size: 22px;
-  line-height: 36px;
-  text-align: center;
+  width: 40px;
+  padding: var(--space-1) 0;
+  font-family: var(--font-text);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
   color: var(--color-ink-muted);
+  text-align: center;
 }
 
 /* The first recipe is not served earlier, nor the last one later. */
@@ -24,17 +25,12 @@
 }
 
 .compose__refusal {
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 .compose__add {
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-strong);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
   color: var(--color-accent);
-}
-
-.compose__failure {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }

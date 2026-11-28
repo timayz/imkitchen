@@ -8,17 +8,18 @@
 
 /* The sign-in form: the name of the app, then what the form does. */
 .auth {
-  padding-top: 32px;
+  padding-top: var(--space-8);
 }
 
 .auth__brand {
-  font-size: 20px;
-  font-family: 'Fraunces';
-  letter-spacing: -0.5px;
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
   color: var(--color-accent);
+  letter-spacing: var(--tracking-tight);
 }
 
 .auth__link {
   align-self: center;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
 }
