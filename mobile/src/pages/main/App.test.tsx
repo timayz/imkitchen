@@ -1,8 +1,20 @@
 import { fireEvent, render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, store } = vi.hoisted(() => ({ open: vi.fn(), store: new Map<string, string>() }));
+const { open, store, local } = vi.hoisted(() => ({
+  open: vi.fn(),
+  store: new Map<string, string>(),
+  local: new Map<string, string>(),
+}));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('sparkling-storage', () => ({
+  getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
+    answer({ code: 1, data: { data: local.get(asked.key) } }),
+  setItem: (asked: { key: string; data: string }, answer: (res: unknown) => void) => {
+    local.set(asked.key, asked.data);
+    answer({ code: 1 });
+  },
+}));
 // The recipes tab is tested on its own (Recipes.test.tsx): here it lists none.
 vi.mock('./Recipes.js', () => ({ Recipes: () => null }));
 vi.mock('../../lib/secure-store.js', () => ({
@@ -40,6 +52,10 @@ function urls(): string[] {
   return fetchMock.mock.calls.map(([url]) => String(url));
 }
 
+function container() {
+  return elementTree.root!;
+}
+
 function find(id: string) {
   return elementTree.root!.querySelector(`#${id}`);
 }
@@ -75,6 +91,7 @@ async function signedInApp() {
 beforeEach(() => {
   open.mockReset();
   store.clear();
+  local.clear();
   forgetSessionInMemory();
   setOffline(false);
   vi.stubGlobal('fetch', fetchMock);
@@ -149,6 +166,26 @@ describe('main, signed in', () => {
     fetchMock.mockResolvedValue(answer(200, me));
     tap('offline-retry');
     await waitFor(() => expect(find('offline')).toBeNull());
+  });
+
+  it('sends the groceries checked without a connection once the api answers again, whatever the tab', async () => {
+    local.set('groceries.waiting', JSON.stringify({ salt: { checked: true } }));
+    fetchMock.mockResolvedValue(answer(499));
+    await signedInApp();
+    await waitFor(() => expect(find('offline')).not.toBeNull());
+
+    const salt = { id: 'salt', name: 'salt', checked: false };
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/v1/groceries')
+        ? answer(200, JSON.stringify({ items: [salt] }))
+        : String(url).endsWith('/check')
+          ? answer(204)
+          : answer(200, me)
+    );
+    tap('offline-retry');
+    await waitFor(() => expect(urls()).toContain('http://api.test/v1/groceries/items/salt/check'));
+    await waitFor(() => expect(local.get('groceries.waiting')).toBe('{}'));
+    expect(container().querySelector('.h1')!.textContent).toBe('Recipes');
   });
 
   it('signs out from the settings', async () => {

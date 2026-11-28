@@ -100,14 +100,19 @@ describe('cooking', () => {
     await keepRecipe(recipe('a'));
     await keepRecipe(recipe('b'));
     await saveCooking('a', onStepTwo);
+    store.set('groceries.items', '[]');
+    store.set('groceries.waiting', '{}');
 
     await claimKitchen('u1');
     expect(await keptRecipes()).toHaveLength(2);
     expect(await beingCooked()).toHaveLength(1);
+    expect(store.get('groceries.items')).toBe('[]');
 
     await claimKitchen('u2');
     expect(await keptRecipes()).toEqual([]);
     expect(await beingCooked()).toEqual([]);
+    expect(store.get('groceries.items')).toBe('');
+    expect(store.get('groceries.waiting')).toBe('');
     expect(cancel).toHaveBeenCalledOnce();
   });
 });

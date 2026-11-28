@@ -1,5 +1,5 @@
 import type { Recipe } from './api/recipes.js';
-import { keep, kept } from './store.js';
+import { GROCERIES_ITEMS, GROCERIES_WAITING, keep, kept } from './store.js';
 import { cancelTimerAlarm } from './timer-alarm.js';
 
 /**
@@ -169,6 +169,9 @@ export function claimKitchen(userId: string): Promise<void> {
       (done, id) => done.then(() => forget(id)),
       Promise.resolve()
     );
+    // Their groceries too, and what they checked that the api was not told.
+    await keep(GROCERIES_ITEMS, null);
+    await keep(GROCERIES_WAITING, null);
     await keep(OWNER, userId);
   });
 }

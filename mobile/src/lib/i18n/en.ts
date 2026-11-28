@@ -147,7 +147,16 @@ export const en = {
   'pick.none_found': 'Nothing is found.',
   'pick.nothing': 'You have no recipe yet, and a meal is one of your recipes or of your dishes.',
 
+  'groceries.hint': 'What your list takes. Tap an item once it is in the basket.',
   'groceries.empty': 'What to buy for your list will be here.',
+  'groceries.in_basket': '%{checked} / %{count} in the basket',
+  'groceries.called_for': 'the list calls for %{amount}',
+  'groceries.checked': 'in the basket',
+  'groceries.unchecked': 'to buy',
+  'groceries.offline': 'Shown as last read. What you check is sent once the connection is back.',
+  'groceries.waiting': '%{count} items will be sent once the connection is back.',
+  'groceries.waiting.one': '1 item will be sent once the connection is back.',
+
   'settings.saved': 'Saved.',
   'settings.save': 'Save',
   'settings.saving': 'Saving…',

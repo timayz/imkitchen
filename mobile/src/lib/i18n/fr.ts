@@ -151,7 +151,17 @@ export const fr: Record<MessageKey, string> = {
   'pick.nothing':
     'Vous n’avez pas encore de recette, et un repas est l’une de vos recettes ou l’un de vos plats.',
 
+  'groceries.hint': 'Ce qu’il faut pour votre liste. Touchez un article une fois dans le panier.',
   'groceries.empty': 'Ce qu’il faut acheter pour votre liste sera ici.',
+  'groceries.in_basket': '%{checked} / %{count} dans le panier',
+  'groceries.called_for': 'la liste en demande %{amount}',
+  'groceries.checked': 'dans le panier',
+  'groceries.unchecked': 'à acheter',
+  'groceries.offline':
+    'Affichées comme à la dernière lecture. Ce que vous cochez sera envoyé au retour de la connexion.',
+  'groceries.waiting': '%{count} articles seront envoyés au retour de la connexion.',
+  'groceries.waiting.one': '1 article sera envoyé au retour de la connexion.',
+
   'settings.saved': 'Enregistré.',
   'settings.save': 'Enregistrer',
   'settings.saving': 'Enregistrement…',
