@@ -7,8 +7,9 @@ features as `app`, which serves the browser and the desktop, with the
 imkitchen api as backend over its JSON API.
 
 This is the project the features are built in (#812): navigation, theme and
-translations are in place, a user registers, signs in and out at the api,
-and the tabs are empty until their features land.
+translations are in place, a user registers, signs in and out at the api
+and keeps their recipes, written by hand or imported from a page of the web;
+the other tabs are empty until their features land.
 
 ## Layout
 
@@ -22,10 +23,15 @@ and the tabs are empty until their features land.
 | `src/lib/theme.ts`, `src/styles/tokens.css` | Light and dark themes following the system; a screen only uses the tokens |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
 | `src/lib/api/auth.ts` | Registering, signing in and out, and who the session signs in |
+| `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
+| `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
+| `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
+| `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
 | `src/lib/session.ts`, `src/lib/secure-store.ts` | The session of the device, kept in the Android Keystore / iOS Keychain |
 | `src/lib/device.ts` | What the host says about the device (`lynx.__globalProps`), null-safe |
 | `src/styles/fonts.css`, `src/assets/fonts/` | Fraunces SemiBold (Latin subset, SIL OFL) for headings, inlined as base64 into every bundle |
 | `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
+| `methods/picture/` | `sparkling-picture`: one picture chosen with the photo picker of the system, handed over as a JPEG small enough to upload; no permission asked |
 | `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for cooking mode (#824) |
 | `scripts/icons.mjs` | Renders launcher, splash and store icons from `resource/icon.svg` (`npm run icons`) |
 | `scripts/nav-icons.mjs` | Renders the tab bar icons into `src/assets/icons/*.png` (`npm run icons`) |
@@ -41,7 +47,10 @@ top of the tabs is its own bundle, so it keeps the native back gesture: add
 `src/pages/<name>/index.tsx`, declare it in `source.entry` of `app.config.ts`
 and in `Bundle` of `src/lib/nav.ts`, then open it with `push('<name>', params)`
 and read the parameters with `pageParams()`. Each bundle is its own JS
-runtime: nothing in memory survives a push.
+runtime: nothing in memory survives a push. A screen that writes something a
+tab lists leaves a mark (`noteChange`, `src/lib/changes.ts`); the tab reads it
+when it is back in front (`useShown`) and reads its list again, twice: the
+lists of the api follow its commands a moment later.
 
 Wrap every page in `Screen`, take every colour from `src/styles/tokens.css`
 and every text from `t()`.
@@ -56,6 +65,7 @@ const recipe = await read<Recipe>(['recipes', id]);             // GET  /v1/reci
 const page = await read<Recipes>(['recipes'], { q, after });    // GET  /v1/recipes?q=…
 const made = await create<{ id: string }>(['recipes'], body);   // POST /v1/recipes -> 201
 await command('PUT', ['recipes', id], body);                    // 204
+await upload(['recipes', id, 'image'], bytes, 'image/jpeg');    // 204
 ```
 
 - Every request carries the token of the session, the language of the
@@ -148,6 +158,9 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 |---|---|---|
 | `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List, Groceries, Settings (account, sign out) |
 | `about` | — | Version of the app and what the host reports (platform, language, theme) |
+| `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
+| `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
+| `recipe-import` | — | The address of a page that holds a recipe; the api fetches and reads it |
 
 ### Known quirks
 
@@ -162,11 +175,18 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
   Gradle `namespace`/`applicationId`, manifest, `app.config.ts`); the iOS
   shell uses `app.imkitchen.ios` (`app.config.ts`, Xcode project, autolink).
 - Lynx `fetch` has no cookie jar, does not follow redirects and has no
-  `FormData`/`Blob`: the app can only talk to the api with a token and JSON
-  bodies.
+  `FormData`/`Blob`: the app talks to the api with a token and JSON bodies.
+  It does take an `ArrayBuffer` as a body, which is how a picture is sent;
+  the runtime has no `atob`, hence `src/lib/base64.ts`.
+- Sparkling (Android) tells a page it is back in front with its own
+  `viewAppeared` global event; Lynx's `onShow` never comes. `useShown`
+  listens to both.
+- A keyboard's confirm may fire twice in a row (a hardware Enter does), before
+  the page has rendered again: what must not be sent twice is guarded by a
+  ref, not by state.
 - The bundled Lynx has no `<input>`: both hosts provide it
   (`LynxInputComponent.kt`, `LynxInput.m`), with the same props: `type`
-  (`password` masks, `email` and `number` pick the keyboard), `maxlength`,
+  (`password` masks, `email`, `url`, `number` and `digit` pick the keyboard), `maxlength`,
   `confirm-type` and the `input` / `confirm` events. It defaults to
   `maxlength=140`; always set it explicitly, and keep it uncontrolled
   (initial value only): echoing every keystroke back through `value` races
@@ -176,6 +196,9 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
   A debug build refuses that unless told otherwise and leaves every
   `<input>` out of the page: `SparklingApplication` calls
   `LynxEnv.setCheckPropsSetter(false)`.
+- `multiline` (a wrapping text area) only exists in the Android input; on
+  iOS a long text is typed on one scrolling line (`TextField` only passes
+  the prop on Android).
 - `sparkling-storage` writes SharedPreferences / UserDefaults in the clear:
   nothing that signs a user in goes there, see `methods/secure-store`.
 - The iOS shell has no App Transport Security exception: a simulator build

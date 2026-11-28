@@ -1,0 +1,47 @@
+/* The picture of the recipe, as wide as the page, cut to four by three. */
+.recipe__image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-line);
+}
+
+.recipe__ingredient {
+  flex: 1;
+}
+
+.recipe__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.recipe__step {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.recipe__step-number {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+}
+
+.recipe__step-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recipe__delete {
+  padding: 16px;
+  gap: 12px;
+}

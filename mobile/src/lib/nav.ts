@@ -4,7 +4,7 @@ import { hostProps } from './device.js';
 import { palette, theme } from './theme.js';
 
 /** One per entry in app.config.ts. */
-export type Bundle = 'main' | 'about';
+export type Bundle = 'main' | 'about' | 'recipe' | 'recipe-edit' | 'recipe-import';
 
 /**
  * Query parameters the current container was opened with. Sparkling 2.0.1

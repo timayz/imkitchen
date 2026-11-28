@@ -82,15 +82,19 @@ LYNX_PROP_SETTER("text-color", setTextColor, NSString *) {
   }
 }
 
-/// `text` (default) | `password` | `email` | `number` | `digit` | `tel`, as
-/// on Android. What is typed into an address or a password is left as it is.
+/// `text` (default) | `password` | `email` | `url` | `number` | `digit` |
+/// `tel`, as on Android. What is typed into an address or a password is left
+/// as it is.
 LYNX_PROP_SETTER("type", setType, NSString *) {
   UITextField *field = self.view;
   BOOL password = [value isEqualToString:@"password"];
   BOOL email = [value isEqualToString:@"email"];
+  BOOL url = [value isEqualToString:@"url"];
   field.secureTextEntry = password;
   if (email) {
     field.keyboardType = UIKeyboardTypeEmailAddress;
+  } else if (url) {
+    field.keyboardType = UIKeyboardTypeURL;
   } else if ([value isEqualToString:@"number"]) {
     field.keyboardType = UIKeyboardTypeNumberPad;
   } else if ([value isEqualToString:@"digit"]) {
@@ -100,7 +104,7 @@ LYNX_PROP_SETTER("type", setType, NSString *) {
   } else {
     field.keyboardType = UIKeyboardTypeDefault;
   }
-  BOOL verbatim = password || email;
+  BOOL verbatim = password || email || url;
   field.autocapitalizationType =
       verbatim ? UITextAutocapitalizationTypeNone : UITextAutocapitalizationTypeSentences;
   field.autocorrectionType = verbatim ? UITextAutocorrectionTypeNo : UITextAutocorrectionTypeDefault;
@@ -109,6 +113,8 @@ LYNX_PROP_SETTER("type", setType, NSString *) {
     field.textContentType = UITextContentTypePassword;
   } else if (email) {
     field.textContentType = UITextContentTypeUsername;
+  } else if (url) {
+    field.textContentType = UITextContentTypeURL;
   } else {
     field.textContentType = nil;
   }

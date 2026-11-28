@@ -1,0 +1,24 @@
+{
+  "name": "sparkling-picture",
+  "platforms": ["android", "ios"],
+  "version": "1.0.0",
+  "description": "Choose a picture with the photo picker of the system",
+  "methods": {
+    "choose": {
+      "description": "Let the user choose one picture; answers it as a JPEG no larger than maxSize on its longest side",
+      "parameters": { "maxSize": "number", "quality": "number" },
+      "returns": { "chosen": "boolean", "base64": "string", "mimeType": "string", "width": "number", "height": "number" }
+    }
+  },
+  "android": {
+    "packageName": "app.imkitchen.picture",
+    "className": "PictureChooseMethod",
+    "buildGradle": "android/build.gradle.kts"
+  },
+  "ios": {
+    "moduleName": "Picture",
+    "className": "PictureChooseMethod",
+    "podspecPath": "ios/Sparkling-Picture.podspec",
+    "swiftVersion": "5.0"
+  }
+}

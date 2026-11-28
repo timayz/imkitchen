@@ -18,6 +18,7 @@ import {
   fieldMessage,
   read,
   request,
+  upload,
 } from './client.js';
 import { isOffline, setOffline } from './reachability.js';
 
@@ -90,6 +91,18 @@ describe('request', () => {
     fetchMock.mockResolvedValue(answer(201, '{"id":"r1"}'));
     expect(await create<{ id: string }>(['recipes'], { name: 'Tarte' })).toEqual({ id: 'r1' });
     expect(sent().init.method).toBe('POST');
+  });
+
+  it('sends a picture as it is, with its own type', async () => {
+    fetchMock.mockResolvedValue(answer(204));
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff]).buffer;
+    await upload(['recipes', 'r1', 'image'], bytes, 'image/jpeg');
+    const { url, init, headers } = sent();
+    expect(url).toBe('http://api.test/v1/recipes/r1/image');
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe(bytes);
+    expect(headers['Content-Type']).toBe('image/jpeg');
+    expect(headers.Authorization).toBe('Bearer tok');
   });
 
   it('leaves the token out of what is asked by nobody', async () => {

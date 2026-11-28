@@ -30,6 +30,7 @@ import com.tiktok.sparkling.method.storage.getItem.StorageGetItemMethod
 import com.tiktok.sparkling.method.storage.removeItem.StorageRemoveItemMethod
 import com.tiktok.sparkling.method.storage.setItem.StorageSetItemMethod
 import app.imkitchen.keepawake.KeepAwakeSetEnabledMethod
+import app.imkitchen.picture.PictureChooseMethod
 import app.imkitchen.securestore.SecureStoreGetMethod
 import app.imkitchen.securestore.SecureStoreRemoveMethod
 import app.imkitchen.securestore.SecureStoreSetMethod
@@ -128,6 +129,8 @@ class SparklingApplication : Application() {
         SparklingBridgeManager.registerIDLMethod(StorageRemoveItemMethod::class.java)
         // methods/keep-awake (the screen stays on while cooking)
         SparklingBridgeManager.registerIDLMethod(KeepAwakeSetEnabledMethod::class.java)
+        // methods/picture (the photo picker of the system, for a recipe's picture)
+        SparklingBridgeManager.registerIDLMethod(PictureChooseMethod::class.java)
         // methods/secure-store (the session, sealed by the Android Keystore)
         SparklingBridgeManager.registerIDLMethod(SecureStoreGetMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(SecureStoreSetMethod::class.java)

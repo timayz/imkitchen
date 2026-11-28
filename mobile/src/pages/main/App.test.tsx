@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { open, store } = vi.hoisted(() => ({ open: vi.fn(), store: new Map<string, string>() }));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+// The recipes tab is tested on its own (Recipes.test.tsx): here it lists none.
+vi.mock('./Recipes.js', () => ({ Recipes: () => null }));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
   secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),

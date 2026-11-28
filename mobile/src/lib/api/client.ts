@@ -11,7 +11,9 @@ import { setOffline } from './reachability.js';
  * what they see is read from it (`read`).
  *
  * The Lynx `fetch` has no cookie jar, follows no redirect and has no abort
- * signal: the api asks for none of them.
+ * signal: the api asks for none of them. It has no `FormData` and no `Blob`
+ * either, but takes an `ArrayBuffer` as a body, which is how a picture is
+ * sent (`upload`).
  */
 
 /** A field of a body the api refused, as it worded it for the person. */
@@ -85,6 +87,8 @@ export interface RequestOptions {
   method?: Method;
   /** Sent as JSON. */
   body?: unknown;
+  /** Sent as it is, in place of a JSON body: a picture. */
+  bytes?: { data: ArrayBuffer; contentType: string };
   /** Sent without the token of the session: registering, signing in. */
   anonymous?: boolean;
   /** How long the api is waited for before it is given up. */
@@ -150,8 +154,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (session) headers.Authorization = `Bearer ${session.token}`;
 
   const method = options.method ?? 'GET';
-  let body: string | undefined;
-  if (options.body !== undefined) {
+  let body: string | ArrayBuffer | undefined;
+  if (options.bytes) {
+    headers['Content-Type'] = options.bytes.contentType;
+    body = options.bytes.data;
+  } else if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(options.body);
   }
@@ -232,4 +239,23 @@ export async function command(
 export async function create<T>(thing: Segment[], body: unknown, timeoutMs?: number): Promise<T> {
   const answer = await request<T>(at(...thing), { method: 'POST', body, timeoutMs });
   return answer.body;
+}
+
+/** How long the api is given to take a picture: it is heavy, and worked on. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Sets `thing` to the file `data` is, sent as it is with its own type: the
+ * one body of the api that is not JSON (`PUT /v1/recipes/{id}/image`).
+ */
+export async function upload(
+  thing: Segment[],
+  data: ArrayBuffer,
+  contentType: string
+): Promise<void> {
+  await request<unknown>(at(...thing), {
+    method: 'PUT',
+    bytes: { data, contentType },
+    timeoutMs: UPLOAD_TIMEOUT_MS,
+  });
 }
