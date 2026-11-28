@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into the app manifest. The page is fetched by the web view of the
+  system: the app already holds the one permission that takes (INTERNET).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Kept through a rotation or a change of theme: the page the
+             person passed a check on is not fetched again. -->
+        <activity
+            android:name="app.imkitchen.webpage.WebPageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>

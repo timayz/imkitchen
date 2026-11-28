@@ -36,6 +36,7 @@ import app.imkitchen.securestore.SecureStoreRemoveMethod
 import app.imkitchen.securestore.SecureStoreSetMethod
 import app.imkitchen.timeralarm.TimerAlarmCancelMethod
 import app.imkitchen.timeralarm.TimerAlarmScheduleMethod
+import app.imkitchen.webpage.WebPageOpenMethod
 
 
 class SparklingApplication : Application() {
@@ -138,5 +139,7 @@ class SparklingApplication : Application() {
         // methods/timer-alarm (a cooking timer rings through AlarmManager)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmScheduleMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmCancelMethod::class.java)
+        // methods/web-page (a page shown to the person, for a site that refuses the api)
+        SparklingBridgeManager.registerIDLMethod(WebPageOpenMethod::class.java)
     }
 }

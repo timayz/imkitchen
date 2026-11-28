@@ -28,6 +28,7 @@ def sparkling_methods_dep
   pod 'Sparkling-SecureStore', :path => '../node_modules/sparkling-secure-store/ios'
   pod 'Sparkling-Storage', :path => '../node_modules/sparkling-storage/ios'
   pod 'Sparkling-TimerAlarm', :path => '../node_modules/sparkling-timer-alarm/ios'
+  pod 'Sparkling-WebPage', :path => '../node_modules/sparkling-web-page/ios'
   # END SPARKLING AUTOLINK
 end
 

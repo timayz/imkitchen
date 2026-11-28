@@ -118,9 +118,17 @@ export function deleteRecipe(id: string): Promise<void> {
 /** How long an import may take: the api fetches the page, then its picture. */
 const IMPORT_TIMEOUT_MS = 60_000;
 
-/** Makes a recipe of the user out of the one the page at `url` holds. */
-export function importRecipe(url: string): Promise<Recipe> {
-  return create<Recipe>(['recipes', 'import'], { url: url.trim() }, IMPORT_TIMEOUT_MS);
+/** What the api refuses an import with when it could not read the page itself. */
+export const PAGE_UNREACHABLE = 'page_unreachable';
+
+/**
+ * Makes a recipe of the user out of the one the page at `url` holds. The
+ * api fetches the page, unless it is sent along as `html`: the page as the
+ * person was shown it (`showPage`), which is the way in for a site that
+ * only answers the browsers of people. The api then fetches nothing.
+ */
+export function importRecipe(url: string, html?: string): Promise<Recipe> {
+  return create<Recipe>(['recipes', 'import'], { url: url.trim(), html }, IMPORT_TIMEOUT_MS);
 }
 
 /** Gives the recipe `picture`, in place of the one it showed. */
