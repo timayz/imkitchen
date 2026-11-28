@@ -163,4 +163,25 @@ describe('recipes', () => {
     show();
     await waitFor(() => expect(find('recipe-r1')).not.toBeNull());
   });
+
+  it('lists the recipes the device has read while the api cannot be reached', async () => {
+    kept.set('recipes.kept', JSON.stringify(['r2', 'r1']));
+    kept.set('recipe.r1', JSON.stringify({ ...soup, ingredients: [], instructions: [] }));
+    kept.set('recipe.r2', JSON.stringify({ ...bread, ingredients: [], instructions: [] }));
+    fetchMock.mockResolvedValue(answer(499));
+    const { container } = render(<Recipes />);
+    await waitFor(() => expect(find('recipes-kept')).not.toBeNull());
+    expect(find('recipes-error')).not.toBeNull();
+    const titles = () =>
+      [...container.querySelectorAll('.rcard__title')].map((el) => el.textContent);
+    expect(titles()).toEqual(['Bread', 'Soup']);
+    tap('recipe-r1');
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=recipe.lynx.bundle');
+
+    // The api answers again: its list, and nothing else.
+    fetchMock.mockResolvedValue(answer(200, { recipes: [soup] }));
+    tap('recipes-retry');
+    await waitFor(() => expect(find('recipes-kept')).toBeNull());
+    expect(titles()).toEqual(['Soup']);
+  });
 });

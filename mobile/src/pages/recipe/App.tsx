@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { ApiError, errorMessage } from '../../lib/api/client.js';
+import { ApiError, NetworkError, errorMessage } from '../../lib/api/client.js';
 import { type Recipe, deleteRecipe, getRecipe, imageUrl } from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
+import { cookingOf, forgetRecipe, keepRecipe, keptRecipe } from '../../lib/cooking.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams, push } from '../../lib/nav.js';
@@ -29,12 +30,17 @@ function facts(recipe: Recipe): [MessageKey, string][] {
  * A recipe of the user, all it says: `recipe.lynx.bundle`, opened with its
  * `id`. Imported or written, it reads the same, and is rewritten and deleted
  * the same way.
+ *
+ * What is read is kept on the device (`lib/cooking.ts`): without a
+ * connection the recipe is shown as it was last read, to be cooked.
  */
 export function App() {
   const id = pageParams().id ?? '';
   // `undefined` until the api answered.
   const [recipe, setRecipe] = useState<Recipe | undefined>(undefined);
   const [failure, setFailure] = useState<unknown>(null);
+  // Whether the user left it while cooking it.
+  const [cooking, setCooking] = useState(false);
   // Whether deleting was asked for, and is to be confirmed.
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,21 +50,29 @@ export function App() {
 
   const load = () => {
     const asked = ++turn.current;
+    void cookingOf(id).then((left) => setCooking(left !== null));
     getRecipe(id).then(
       (read) => {
         if (asked !== turn.current) return;
         setRecipe(read);
         setFailure(null);
+        void keepRecipe(read);
       },
       (err: unknown) => {
         if (asked !== turn.current) return;
         setFailure(err);
+        if (err instanceof ApiError && err.status === 404) void forgetRecipe(id);
+        if (!(err instanceof NetworkError)) return;
+        void keptRecipe(id).then((read) => {
+          if (asked === turn.current && read) setRecipe((had) => had ?? read);
+        });
       }
     );
   };
 
   useEffect(load, []);
-  // Back from the form: the recipe as it was just rewritten.
+  // Back from the form: the recipe as it was just rewritten. Back from
+  // cooking it: whether it still is.
   useShown(load);
 
   const remove = async () => {
@@ -68,6 +82,7 @@ export function App() {
     setFailure(null);
     try {
       await deleteRecipe(id);
+      await forgetRecipe(id);
       await noteChange('recipes');
       back();
     } catch (err) {
@@ -107,6 +122,13 @@ export function App() {
                 {recipe.title}
               </text>
               {recipe.description && <text className="body">{recipe.description}</text>}
+              {recipe.instructions.length > 0 && (
+                <Button
+                  id="recipe-cook"
+                  label={t(cooking ? 'cook.resume' : 'cook.start')}
+                  onTap={() => void push('cook', { id })}
+                />
+              )}
               <view className="card">
                 {facts(recipe).map(([label, value], index) => (
                   <view key={label} className={index === 0 ? 'row' : 'row row--divided'}>
@@ -153,6 +175,7 @@ export function App() {
 
               <Button
                 id="recipe-edit"
+                kind={recipe.instructions.length > 0 ? 'quiet' : 'primary'}
                 label={t('recipe.edit')}
                 onTap={() => void push('recipe-edit', { id })}
               />

@@ -13,7 +13,8 @@ export type Bundle =
   | 'recipe-import'
   | 'dish'
   | 'dish-edit'
-  | 'meal-pick';
+  | 'meal-pick'
+  | 'cook';
 
 export { pageParams };
 

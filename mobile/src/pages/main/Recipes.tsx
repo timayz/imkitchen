@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { errorMessage } from '../../lib/api/client.js';
+import { NetworkError, errorMessage } from '../../lib/api/client.js';
 import { type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
 import { lastChange } from '../../lib/changes.js';
+import { keptRecipes } from '../../lib/cooking.js';
 import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
@@ -20,12 +21,17 @@ const SETTLE_MS = 1500;
  * The recipes of the user, the most recent first, a page at a time, and
  * what is typed searched in their titles and their ingredients. A recipe is
  * opened, written and imported on a screen of its own, pushed on top.
+ *
+ * Without a connection, the recipes the device has read are listed in their
+ * place (`lib/cooking.ts`): each opens as it was last read, to be cooked.
  */
 export function Recipes() {
   // `null` until the api answered.
   const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
   const [next, setNext] = useState<string | undefined>(undefined);
   const [failure, setFailure] = useState<unknown>(null);
+  // What the device has read, shown while the api cannot be reached.
+  const [kept, setKept] = useState<RecipeSummary[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   // What is typed, and what the recipes shown were searched for.
   const q = useRef('');
@@ -53,6 +59,7 @@ export function Recipes() {
         if (asked !== turn.current) return;
         setFailure(err);
         setLoadingMore(false);
+        if (err instanceof NetworkError) void keptRecipes().then(setKept);
       }
     );
   };
@@ -148,6 +155,20 @@ export function Recipes() {
         <text id="recipes-none" className="muted">
           {t(searched === '' ? 'recipes.empty' : 'recipes.none_found')}
         </text>
+      )}
+      {recipes === null && failure !== null && kept.length > 0 && (
+        <>
+          <text id="recipes-kept" className="h2">
+            {t('recipes.kept')}
+          </text>
+          {kept.map((recipe) => (
+            <RecipeCard
+              key={recipe.id}
+              recipe={recipe}
+              onTap={() => void push('recipe', { id: recipe.id })}
+            />
+          ))}
+        </>
       )}
       {recipes?.map((recipe) => (
         <RecipeCard

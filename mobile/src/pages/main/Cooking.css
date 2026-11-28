@@ -1,0 +1,20 @@
+.cooking__label {
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.cooking__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cooking__step {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-ink-muted);
+}
