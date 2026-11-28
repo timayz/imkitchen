@@ -134,6 +134,11 @@ import_title = Importer une recette
 import_text = Collez l’adresse d’une page qui contient une recette. Elle devient l’une des vôtres, à modifier comme une recette que vous avez écrite.
 import_url = Adresse de la page
 import_submit = Importer la recette
+import_page = La page elle-même
+import_page_text = Certains sites ne répondent qu’au navigateur d’une personne. Ouvrez la page dans votre navigateur, affichez son code source (Ctrl+U, ou ⌥⌘U sur Mac), copiez-le en entier et collez-le ici. Ou enregistrez la page dans un fichier (« HTML seulement ») et choisissez-le.
+import_page_source = Code source de la page
+import_page_file = Ou la page enregistrée dans un fichier
+import_page_too_large = Cette page pèse plus de 4 Mo : elle ne peut pas être importée.
 
 dishes_meta_title = Plats — imkitchen
 dishes_title = Plats
