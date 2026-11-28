@@ -55,7 +55,9 @@ function shown(entry: Entry) {
  * off from here.
  *
  * A meal is a recipe or a dish, cooked for so many people, shown as it now
- * stands and opened on its own screen. One command is sent at a time, and
+ * stands and opened on its own screen. It is cooked from here too, a step
+ * at a time on a screen of its own (`cook`): a dish asks first which of
+ * its recipes. One command is sent at a time, and
  * what the api says of it is said under what was tapped.
  */
 export function List() {
@@ -69,6 +71,8 @@ export function List() {
   const [done, setDone] = useState<MessageKey | null>(null);
   // What the api refused: of generating, or of the entry `id`.
   const [failure, setFailure] = useState<{ id?: string; err: unknown } | null>(null);
+  // The entry of the dish that is asked which of its recipes to cook.
+  const [choosing, setChoosing] = useState<string | null>(null);
   // Only the last thing asked is shown: an answer that comes late is dropped.
   const turn = useRef(0);
   // The marks the other screens left when the list was last read.
@@ -144,6 +148,17 @@ export function List() {
   const replace = (entry: Entry, title: string) => {
     if (running.current) return;
     void push('meal-pick', { entry: entry.id, servings: String(entry.servings), title });
+  };
+
+  const cook = (entry: Entry) => {
+    if (running.current) return;
+    const recipes = entry.plat ? entry.plat.recipes : entry.recipe ? [entry.recipe] : [];
+    // A dish of several recipes is cooked one recipe at a time.
+    if (entry.plat && recipes.length !== 1) {
+      setChoosing((now) => (now === entry.id ? null : entry.id));
+    } else if (recipes[0]) {
+      void push('cook', { id: recipes[0].id });
+    }
   };
 
   const add = () => {
@@ -235,8 +250,18 @@ export function List() {
             </view>
             <view className="meal__actions">
               <text
-                id={`meal-${entry.id}-replace`}
+                id={`meal-${entry.id}-cook`}
                 className={action}
+                accessibility-element={true}
+                accessibility-label={t('cook.start_of', { title: meal.title })}
+                accessibility-traits="button"
+                bindtap={off ? undefined : () => cook(entry)}
+              >
+                {t('cook.start')}
+              </text>
+              <text
+                id={`meal-${entry.id}-replace`}
+                className={`${action} meal__action--divided`}
                 accessibility-element={true}
                 accessibility-label={t('list.replace_of', { title: meal.title })}
                 accessibility-traits="button"
@@ -246,7 +271,7 @@ export function List() {
               </text>
               <text
                 id={`meal-${entry.id}-remove`}
-                className={`${action} meal__action--remove`}
+                className={`${action} meal__action--divided meal__action--remove`}
                 accessibility-element={true}
                 accessibility-label={t('list.remove_of', { title: meal.title })}
                 accessibility-traits="button"
@@ -255,6 +280,27 @@ export function List() {
                 {t('list.remove')}
               </text>
             </view>
+            {choosing === entry.id && entry.plat && (
+              <view id={`meal-${entry.id}-recipes`} className="meal__cook">
+                <text className="muted meal__cook-hint">
+                  {t(entry.plat.recipes.length === 0 ? 'dish.no_recipe' : 'cook.which')}
+                </text>
+                {entry.plat.recipes.map((recipe) => (
+                  <view
+                    key={recipe.id}
+                    id={`meal-${entry.id}-cook-${recipe.id}`}
+                    className="row"
+                    accessibility-element={true}
+                    accessibility-label={t('cook.start_of', { title: recipe.title })}
+                    accessibility-traits="button"
+                    bindtap={() => void push('cook', { id: recipe.id })}
+                  >
+                    <text className="body">{recipe.title}</text>
+                    <text className="muted">›</text>
+                  </view>
+                ))}
+              </view>
+            )}
             {failure?.id === entry.id && (
               <text id={`meal-${entry.id}-error`} className="notice notice--error meal__refusal">
                 {errorMessage(failure.err)}

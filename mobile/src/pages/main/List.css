@@ -30,8 +30,12 @@
   color: var(--color-ink);
 }
 
-.meal__action--remove {
+/* Every action after the first. */
+.meal__action--divided {
   border-left: 1px solid var(--color-line);
+}
+
+.meal__action--remove {
   color: var(--color-danger);
 }
 
@@ -41,4 +45,15 @@
 
 .meal__refusal {
   margin: 0 12px 12px;
+}
+
+/* A dish to cook: which of its recipes, one a line. */
+.meal__cook {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-line);
+}
+
+.meal__cook-hint {
+  padding: 12px 16px 8px;
 }

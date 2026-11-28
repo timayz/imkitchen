@@ -11,7 +11,8 @@ translations are in place, a user registers, signs in and out at the api
 and keeps their recipes, written by hand or imported from a page of the web,
 and the dishes they compose of them, fills their list by generating it or
 by picking its meals, and sets how the list is generated, the language they
-read and their account; the groceries tab is empty until its feature lands.
+read and their account, and cooks a recipe a step at a time, with or without
+a connection; the groceries tab is empty until its feature lands.
 
 ## Layout
 
@@ -29,6 +30,8 @@ read and their account; the groceries tab is empty until its feature lands.
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
 | `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
+| `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), and for each recipe being cooked the step the user is on and the timers they started |
+| `src/lib/timer-alarm.ts`, `src/lib/keep-awake.ts`, `src/lib/countdown.ts` | The ring of a cooking timer handed to the system, the screen kept on, and what is left of a timer counted from the time it rings at |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
@@ -38,7 +41,7 @@ read and their account; the groceries tab is empty until its feature lands.
 | `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
 | `methods/picture/` | `sparkling-picture`: one picture chosen with the photo picker of the system, handed over as a JPEG small enough to upload; no permission asked |
 | `src/lib/web-page.ts`, `methods/web-page/` | `sparkling-web-page`: a page of the web shown to the person in a web view of the platform, and handed over as it is shown once they say so: how a recipe is imported from a site that refuses the api |
-| `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for cooking mode (#824) |
+| `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for the cooking screen (`src/pages/cook`) |
 | `scripts/icons.mjs` | Renders launcher, splash and store icons from `resource/icon.svg` (`npm run icons`) |
 | `scripts/nav-icons.mjs` | Renders the tab bar icons into `src/assets/icons/*.png` (`npm run icons`) |
 | `scripts/timer-sound.mjs` | Renders the timer's bell into `methods/timer-alarm` for both platforms (`npm run sound`) |
@@ -60,6 +63,24 @@ lists of the api follow its commands a moment later.
 
 Wrap every page in `Screen`, take every colour from `src/styles/tokens.css`
 and every text from `t()`.
+
+### Cooking
+
+`cook` is the one screen that works without the api, and that tells it
+nothing: the recipe is the one the device last read (`keepRecipe`, written by
+the `recipe` and `cook` screens each time the api answers), and where the user
+is lives in the local store only (`saveCooking`), per recipe, from the moment
+the screen opens until the last step is finished or the cooking is stopped.
+Closing the screen or the app keeps it: `main` lists what is being cooked
+above its tabs, and the recipes tab lists the recipes kept on the device when
+the api cannot be reached.
+
+A timer is the time it rings at, not a countdown: the system rings it
+(`methods/timer-alarm`), the screen only shows what is left. A timer that
+reached its time is left alone, since cancelling its alarm is what silences
+the ring; it is cancelled when the user stops it, and with the cooking. What
+the device keeps belongs to the user who signed in last (`claimKitchen`): it
+stays through a session that ends, and is forgotten when someone else signs in.
 
 ### Talking to the api
 

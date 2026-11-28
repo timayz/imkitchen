@@ -1,3 +1,4 @@
+import { claimKitchen } from './cooking.js';
 import { type Locale, speak } from './i18n/index.js';
 import { secretGet, secretRemove, secretSet } from './secure-store.js';
 
@@ -101,6 +102,8 @@ export function currentSession(): Session | null {
 /** Keeps `session` on this device, in place of the one it held. */
 export async function saveSession(session: Session): Promise<void> {
   await secretSet(KEY, JSON.stringify(session));
+  // What the device keeps of a kitchen is its user's alone.
+  await claimKitchen(session.user.id);
   settle(session);
 }
 

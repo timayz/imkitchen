@@ -146,4 +146,58 @@ describe('recipe', () => {
     tap('recipe-back');
     expect(close).toHaveBeenCalledOnce();
   });
+
+  it('opens the cooking of the recipe, and says when it was left under way', async () => {
+    fetchMock.mockResolvedValue(answer(200, soup));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-cook')).not.toBeNull());
+    expect(find('recipe-cook')!.getAttribute('accessibility-label')).toBe('Cuisiner');
+    tap('recipe-cook');
+    const scheme = open.mock.calls[0]![0].scheme as string;
+    expect(scheme).toContain('bundle=cook.lynx.bundle');
+    expect(scheme).toContain('id=r1');
+
+    // Back from the cooking screen, which keeps where the user is.
+    kept.set('cooking.r1', JSON.stringify({ step: 1, timers: {}, title: 'Soup', steps: 2 }));
+    lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
+    await waitFor(() =>
+      expect(find('recipe-cook')!.getAttribute('accessibility-label')).toBe('Reprendre la cuisine')
+    );
+  });
+
+  it('has nothing to cook of a recipe without a step', async () => {
+    fetchMock.mockResolvedValue(answer(200, { ...soup, instructions: [] }));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-edit')).not.toBeNull());
+    expect(find('recipe-cook')).toBeNull();
+  });
+
+  it('shows the recipe as it was last read while the api cannot be reached', async () => {
+    fetchMock.mockResolvedValue(answer(200, soup));
+    const first = render(<App />);
+    await waitFor(() => expect(kept.get('recipe.r1')).toBeTruthy());
+    first.unmount();
+
+    fetchMock.mockResolvedValue(answer(499));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-title')).not.toBeNull());
+    expect(find('recipe-title')!.textContent).toBe('Soup');
+    expect(find('recipe-error')).not.toBeNull();
+    expect(find('recipe-cook')).not.toBeNull();
+  });
+
+  it('keeps nothing of a recipe it deleted', async () => {
+    kept.set('cooking.r1', JSON.stringify({ step: 1, timers: {}, title: 'Soup', steps: 2 }));
+    kept.set('cooking.ids', JSON.stringify(['r1']));
+    fetchMock.mockResolvedValue(answer(200, soup));
+    render(<App />);
+    await waitFor(() => expect(kept.get('recipe.r1')).toBeTruthy());
+    tap('recipe-delete');
+    fetchMock.mockResolvedValue(answer(204));
+    tap('recipe-delete-confirm');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(kept.get('recipe.r1')).toBe('');
+    expect(kept.get('cooking.r1')).toBe('');
+    expect(JSON.parse(kept.get('cooking.ids')!)).toEqual([]);
+  });
 });

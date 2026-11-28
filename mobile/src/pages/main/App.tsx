@@ -15,6 +15,7 @@ import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
+import { Cooking } from './Cooking.js';
 import { Dishes } from './Dishes.js';
 import { List } from './List.js';
 import { Recipes } from './Recipes.js';
@@ -83,6 +84,7 @@ export function App() {
 /**
  * The shell: one native container hosting the tabs, each a screen of its
  * own feature. Screens opened from a tab are separate bundles, pushed on top.
+ * Above every tab, the recipes being cooked, to come back to.
  */
 function Shell({ session }: { session: Session }) {
   const [tab, setTab] = useState<TabKey>(initialTab);
@@ -102,6 +104,7 @@ function Shell({ session }: { session: Session }) {
       <view className="shell__body">
         <scroll-view className="shell__scroll" scroll-orientation="vertical">
           <view className="content">
+            <Cooking />
             <text className="h1">{t(`tabs.${tab}`)}</text>
             {tab === 'settings' ? (
               <Settings session={session} />

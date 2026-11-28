@@ -1,0 +1,76 @@
+/* The step and its ingredients scroll; what moves between steps stays put. */
+.cook__body {
+  flex: 1;
+}
+
+/* Read from a step away, hands busy. */
+.cook__text {
+  font-size: 22px;
+  line-height: 31px;
+  color: var(--color-ink);
+}
+
+.cook__timer {
+  padding: 16px;
+  gap: 8px;
+}
+
+.cook__timer-label {
+  text-align: center;
+}
+
+.cook__clock {
+  font-size: 44px;
+  line-height: 52px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-ink);
+}
+
+.cook__clock--rung {
+  font-size: 28px;
+  color: var(--color-accent);
+}
+
+/* The timer of another step: tapped, it goes back to its step. */
+.cook__other {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.cook__other--rung {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.cook__ingredient {
+  flex: 1;
+}
+
+.cook__stop {
+  align-self: center;
+  padding: 8px 0;
+}
+
+.cook__footer {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--color-line);
+}
+
+.cook__side {
+  flex: 1;
+}
+
+.cook__main {
+  flex: 2;
+}

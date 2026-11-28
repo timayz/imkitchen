@@ -211,4 +211,34 @@ describe('list', () => {
     await waitFor(() => expect(find('meal-e1')).not.toBeNull());
     expect(find('list-unread')).toBeNull();
   });
+
+  it('cooks a recipe of the list, and asks a dish which of its recipes', async () => {
+    const lunch = { id: 'p2', name: 'Lunch', recipes: [soup], created_at: 4, updated_at: 4 };
+    const wednesday = { id: 'e3', servings: 2, plat: lunch };
+    fetchMock.mockResolvedValue(answer(200, { entries: [monday, tuesday, wednesday] }));
+    render(<List />);
+    await waitFor(() => expect(find('meal-e1')).not.toBeNull());
+    const opened = () => open.mock.calls.map(([asked]) => asked.scheme as string);
+
+    tap('meal-e2-cook');
+    expect(opened()).toHaveLength(1);
+    expect(opened()[0]).toContain('bundle=cook.lynx.bundle');
+    expect(opened()[0]).toContain('id=r2');
+
+    // A dish of several recipes: which one is asked under it.
+    tap('meal-e1-cook');
+    expect(opened()).toHaveLength(1);
+    const asked = [...find('meal-e1-recipes')!.querySelectorAll('.body')];
+    expect(asked.map((one) => one.textContent)).toEqual(['Bread', 'Soup']);
+    tap('meal-e1-cook-r1');
+    expect(opened()[1]).toContain('bundle=cook.lynx.bundle');
+    expect(opened()[1]).toContain('id=r1');
+    tap('meal-e1-cook');
+    expect(find('meal-e1-recipes')).toBeNull();
+
+    // A dish of one recipe has nothing to ask.
+    tap('meal-e3-cook');
+    expect(find('meal-e3-recipes')).toBeNull();
+    expect(opened()[2]).toContain('id=r1');
+  });
 });
