@@ -306,7 +306,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
         <main class="page">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h1 class="h1">(t!(list_title))</h1>
-                <div class="flex gap-3 text-sm">
+                <div class="flex gap-3">
                     <a class="btn btn-quiet" href=(href!(_pick::add)) data-action="add">
                         (t!(list_add))
                     </a>
@@ -315,7 +315,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     </form>
                 </div>
             </div>
-            <p class="small mt-3">(t!(list_generate_hint))</p>
+            <p class="small mt-3 max-w-2xl">(t!(list_generate_hint))</p>
             if let Some((done, said)) = done {
                 <p
                     class="notice notice-done mt-6"
@@ -327,19 +327,27 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             }
             <div class="mt-6">failed(failure: failure)</div>
             if count == 0 {
-                <p class="empty mt-8" data-empty="">(t!(list_none))</p>
+                <div class="state mt-8" data-empty="">
+                    <h2 class="state-title">(t!(list_none_title))</h2>
+                    <p class="state-text">(t!(list_none))</p>
+                </div>
             } else {
-                <p class="small mt-8">(t!(list_meals, count: count))</p>
+                <p class="eyebrow mt-8">(t!(list_meals, count: count))</p>
             }
-            <ol class="mt-4 grid gap-3" data-entries=(count)>
+            <ol class="mt-4 grid gap-4" data-entries=(count)>
                 for card in cards {
                     <li
-                        class="flex items-center gap-4 overflow-hidden card"
+                        class="card flex overflow-hidden"
                         data-entry=(card.id)
                         data-kind=(card.kind)
                     >
                         // As tall as the meal is told, whatever it says.
-                        <div class="relative min-h-20 w-20 shrink-0 self-stretch bg-sunken">
+                        <a
+                            class="relative block min-h-28 w-28 shrink-0 self-stretch bg-sunken sm:w-40"
+                            href=(card.address.as_str())
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
                             if let Some(picture) = card.picture {
                                 <img
                                     class="absolute inset-0 size-full object-cover"
@@ -348,43 +356,47 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                     loading="lazy"
                                 >
                             }
-                        </div>
-                        <div class="min-w-0 flex-1 py-3">
-                            <h2 class="font-serif text-lg font-semibold wrap-break-word">
-                                <a class="hover:underline" href=(card.address)>(card.title.as_str())</a>
-                            </h2>
-                            if let Some(made_of) = card.made_of {
-                                <p class="small mt-1 line-clamp-2">(made_of)</p>
-                            }
-                            <p class="small mt-1" data-servings=(card.servings)>
-                                (t!(recipe_serves, count: card.servings))
-                            </p>
-                        </div>
-                        <div class="flex shrink-0 flex-col gap-2 py-3 pr-3 sm:flex-row">
-                            <a
-                                class="btn btn-sm"
-                                href=(card.cook)
-                                aria-label=(t!(list_cook_of, title: card.title.as_str()))
-                                data-action="cook"
-                            >
-                                (t!(recipe_cook_it))
-                            </a>
-                            <a
-                                class=(action)
-                                href=(card.replace)
-                                aria-label=(t!(list_replace_of, title: card.title.as_str()))
-                            >
-                                (t!(list_replace))
-                            </a>
-                            <form method="post" action=(card.remove)>
-                                <button
-                                    class=(class!(action, "w-full text-danger"))
-                                    type="submit"
-                                    aria-label=(t!(list_remove_of, title: card.title.as_str()))
+                        </a>
+                        <div class="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:flex-row sm:items-center">
+                            <div class="min-w-0 flex-1">
+                                <h2 class="font-serif text-xl font-semibold wrap-break-word">
+                                    <a class="hover:text-accent-strong" href=(card.address.as_str())>
+                                        (card.title.as_str())
+                                    </a>
+                                </h2>
+                                if let Some(made_of) = card.made_of {
+                                    <p class="small mt-1 line-clamp-2">(made_of)</p>
+                                }
+                                <p class="small mt-1" data-servings=(card.servings)>
+                                    (t!(recipe_serves, count: card.servings))
+                                </p>
+                            </div>
+                            <div class="flex shrink-0 flex-wrap items-center gap-2">
+                                <a
+                                    class="btn btn-sm min-h-10 px-4"
+                                    href=(card.cook)
+                                    aria-label=(t!(list_cook_of, title: card.title.as_str()))
+                                    data-action="cook"
                                 >
-                                    (t!(list_remove))
-                                </button>
-                            </form>
+                                    (t!(recipe_cook_it))
+                                </a>
+                                <a
+                                    class=(class!(action, "min-h-10"))
+                                    href=(card.replace)
+                                    aria-label=(t!(list_replace_of, title: card.title.as_str()))
+                                >
+                                    (t!(list_replace))
+                                </a>
+                                <form method="post" action=(card.remove)>
+                                    <button
+                                        class=(class!(action, "min-h-10 text-danger"))
+                                        type="submit"
+                                        aria-label=(t!(list_remove_of, title: card.title.as_str()))
+                                    >
+                                        (t!(list_remove))
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </li>
                 }

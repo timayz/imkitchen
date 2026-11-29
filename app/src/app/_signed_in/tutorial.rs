@@ -203,6 +203,8 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
             guide: guide(cx, step),
         })
         .collect();
+    let total = rows.len();
+    let did = rows.iter().filter(|row| row.done).count();
     let (title, text, leave) = if completed {
         (
             t!(tutorial_done_title),
@@ -220,8 +222,12 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                 aria-labelledby="tutorial-title"
                 data-tutorial=(current.map_or("none", word))
             >
-                <h2 id="tutorial-title" class="h2">(title)</h2>
-                <p class="small mt-1">(text)</p>
+                <p class="eyebrow tabular-nums" data-tutorial-done=(did)>
+                    (t!(tutorial_progress, done: did, total: total))
+                </p>
+                <progress class="meter mt-2" max=(total) value=(did) aria-hidden="true"></progress>
+                <h2 id="tutorial-title" class="h2 mt-5 text-2xl">(title)</h2>
+                <p class="small mt-1 max-w-2xl">(text)</p>
                 <div class="mt-4">failed(failure: failure)</div>
                 <ol class="mt-6 grid gap-6">
                     for row in rows {
@@ -247,8 +253,8 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                                 }
                             </span>
                             // Its title on the line of the number.
-                            <div class="min-w-0 flex-1 pt-1">
-                                <h3 class=(class!("font-semibold", "text-ink-muted" if row.done))>
+                            <div class="min-w-0 flex-1">
+                                <h3 class=(class!("font-serif text-lg font-semibold", "text-ink-muted" if row.done))>
                                     (row.guide.title)
                                     if row.done {
                                         <span class="sr-only">" — " (t!(tutorial_step_done))</span>

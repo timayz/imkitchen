@@ -16,6 +16,7 @@
   const finish = root.querySelector("[data-cook-finish]");
   const timers = root.querySelector("[data-cook-timers]");
   const row = root.querySelector("[data-cook-timer-row]");
+  const marks = [...root.querySelectorAll("[data-cook-mark]")];
   const last = steps.length - 1;
 
   // What is kept: the step being read, and when each timer that was
@@ -61,16 +62,25 @@
     }
   };
 
+  // Whether a step was shown yet: the page opens where the browser has it.
+  let shown = false;
   const show = (step) => {
     state.step = Math.min(Math.max(step, 0), Math.max(last, 0));
     steps.forEach((li, place) => {
       li.hidden = place !== state.step;
+    });
+    // How far along: every step up to the one being read.
+    marks.forEach((mark, place) => {
+      mark.toggleAttribute("data-on", place <= state.step);
     });
     previous.disabled = state.step === 0;
     next.hidden = state.step >= last;
     finish.hidden = state.step < last;
     root.dataset.cookAt = String(state.step);
     keep();
+    // The step is read from its first line.
+    if (shown) window.scrollTo({ top: 0 });
+    shown = true;
   };
 
   // The sound of a timer that is over: three notes, where the browser lets

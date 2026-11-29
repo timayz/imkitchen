@@ -7,6 +7,21 @@
   padding: var(--space-3);
 }
 
+/* The picture of the meal, large enough to tell it by. */
+.meal__picture {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-sunken);
+  overflow: hidden;
+}
+
+.meal__image {
+  width: 96px;
+  height: 96px;
+}
+
 /* What is done to a meal, side by side under it. */
 .meal__actions {
   display: flex;
@@ -16,7 +31,7 @@
 
 .meal__action {
   flex: 1;
-  padding: var(--space-3) 0;
+  padding: var(--space-4) 0;
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
@@ -27,6 +42,11 @@
 /* Every action after the first. */
 .meal__action--divided {
   border-left: 1px solid var(--color-line);
+}
+
+/* What a meal is on the list for. */
+.meal__action--cook {
+  color: var(--color-accent);
 }
 
 .meal__action--remove {

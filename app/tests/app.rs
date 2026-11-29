@@ -1964,9 +1964,9 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     // The row left blank is no ingredient, nor the one after the steps a
     // step.
     assert!(page.contains("data-ingredients=\"3\""), "{page}");
-    assert!(page.contains("<li>250 g flour</li>"), "{page}");
-    assert!(page.contains("<li>0.5 l milk</li>"), "{page}");
-    assert!(page.contains("<li>salt</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"250 g flour\""), "{page}");
+    assert!(page.contains("data-ingredient=\"0.5 l milk\""), "{page}");
+    assert!(page.contains("data-ingredient=\"salt\""), "{page}");
     assert!(page.contains("data-instructions=\"2\""), "{page}");
     assert!(page.contains("Let it rest."), "{page}");
     assert!(page.contains("data-timer=\"30\""), "{page}");
@@ -2037,7 +2037,7 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     let page = cook.get(&router, &at).await.body;
     assert!(page.contains(">Crêpes Suzette</h1>"), "{page}");
     assert!(page.contains("data-ingredients=\"1\""), "{page}");
-    assert!(page.contains("<li>3 oranges</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"3 oranges\""), "{page}");
     assert!(!page.contains("flour"), "{page}");
     assert!(!page.contains("Thin ones."), "{page}");
     assert!(!page.contains("data-prep"), "{page}");
@@ -2260,7 +2260,7 @@ async fn a_user_imports_a_recipe_by_pasting_the_address_of_its_page() {
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, at.as_str()));
     let page = cook.get(&router, &at).await.body;
     assert!(page.contains(">French toast</h1>"), "{page}");
-    assert!(page.contains("<li>2 eggs</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"2 eggs\""), "{page}");
     // Its picture stays: the form did not take it off.
     assert!(page.contains("data-picture"), "{page}");
 
@@ -3571,7 +3571,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
             { "name": "salt" },
         ],
         "instructions": [
-            { "text": "Mix everything." },
+            { "text": "Mix the flour with the salt." },
             { "text": "Bake.", "timer_minutes": 25 },
             { "text": "Let it cool." },
         ],
@@ -3605,14 +3605,23 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     assert!(page.contains("data-title=\"Bread\""), "{page}");
     assert!(page.contains("data-cook-steps=\"3\""), "{page}");
     assert_eq!(count(&page, "data-cook-step="), 3, "{page}");
-    assert!(page.contains("Mix everything."), "{page}");
+    assert!(page.contains("Mix the flour with the salt."), "{page}");
     assert!(page.contains("Let it cool."), "{page}");
+    // A step is shown with how much it takes of what it names.
+    assert_eq!(count(&page, "data-uses="), 1, "{page}");
+    assert!(
+        tag(&page, "data-uses=").contains("data-uses=\"2\""),
+        "{page}"
+    );
+    assert!(page.contains("data-use=\"250 g flour\""), "{page}");
+    assert!(page.contains("data-use=\"salt\""), "{page}");
+    assert_eq!(count(&page, "data-cook-mark="), 3, "{page}");
     assert!(!tag(&page, "data-cook-step=\"0\"").contains("data-minutes"));
     assert!(tag(&page, "data-cook-step=\"1\"").contains("data-minutes=\"25\""));
     assert_eq!(count(&page, "data-cook-start"), 1, "{page}");
     assert!(page.contains("data-servings=\"4\""), "{page}");
-    assert!(page.contains("<li>250 g flour</li>"), "{page}");
-    assert!(page.contains("<li>salt</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"250 g flour\""), "{page}");
+    assert!(page.contains("data-ingredient=\"salt\""), "{page}");
     assert!(
         page.contains("<script src=\"https://assets.test/cook.js\""),
         "{page}"
@@ -3620,9 +3629,10 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     // Stopping and finishing lead back to the recipe.
     assert!(tag(&page, "data-cook-leave").contains(&format!("href=\"{at}\"")));
     assert!(tag(&page, "data-cook-finish").contains(&format!("href=\"{at}\"")));
-    // The recipes screen is the one being read.
-    let screen = link(&page, RECIPES).unwrap();
-    assert!(screen.contains("aria-current=\"page\""), "{screen}");
+    // Nothing but the recipe is on the page: the screens are a tap away
+    // once the cooking is stopped.
+    assert!(link(&page, RECIPES).is_none(), "{page}");
+    assert!(!page.contains("data-tutorial-banner"), "{page}");
 
     // Cooked for more, or fewer, than it is written for: the quantities
     // follow. What is not a number of people is the recipe's.
@@ -3631,14 +3641,18 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
         .await
         .body;
     assert!(page.contains("data-servings=\"6\""), "{page}");
-    assert!(page.contains("<li>375 g flour</li>"), "{page}");
-    assert!(page.contains("<li>salt</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"375 g flour\""), "{page}");
+    assert!(page.contains("data-ingredient=\"salt\""), "{page}");
+    assert!(page.contains("data-use=\"375 g flour\""), "{page}");
     for servings in ["many", "0", "-2", "100000"] {
         let page = cook
             .get(&router, &format!("{cooking}?servings={servings}"))
             .await
             .body;
-        assert!(page.contains("<li>250 g flour</li>"), "{servings}: {page}");
+        assert!(
+            page.contains("data-ingredient=\"250 g flour\""),
+            "{servings}: {page}"
+        );
     }
 
     // From the list: for as many as the list says.
@@ -3649,7 +3663,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let for_two = format!("{cooking}?servings=2");
     assert!(link(&page, &for_two).is_some(), "{page}");
     let page = cook.get(&router, &for_two).await.body;
-    assert!(page.contains("<li>125 g flour</li>"), "{page}");
+    assert!(page.contains("data-ingredient=\"125 g flour\""), "{page}");
 
     // A dish asks which of its recipes to cook, and for how many goes with
     // the one that is picked.

@@ -209,18 +209,41 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                 (t!(command_failed))
             </p>
             if total == 0 {
-                <p class="empty mt-8" data-empty="">(t!(groceries_none))</p>
-                <p class="mt-6">
-                    <a class="btn" href=(href!(list::show))>(t!(groceries_fill))</a>
-                </p>
+                <div class="state mt-8" data-empty="">
+                    <h2 class="state-title">(t!(groceries_none_title))</h2>
+                    <p class="state-text">(t!(groceries_none))</p>
+                    <p class="mt-2">
+                        <a class="btn" href=(href!(list::show))>(t!(groceries_fill))</a>
+                    </p>
+                </div>
             } else {
-                <p class="small mt-8 tabular-nums" aria-live="polite">
-                    <span data-groceries-checked="">(checked)</span>
-                    " / "
-                    (total)
-                    " "
-                    (t!(groceries_in_basket))
-                </p>
+                // How far along the shop is, which the script keeps up
+                // with what is said.
+                <div class="mt-8">
+                    <p class="flex items-baseline justify-between gap-3" aria-live="polite">
+                        <span class="eyebrow tabular-nums">
+                            <span data-groceries-checked="">(checked)</span>
+                            " / "
+                            (total)
+                            " "
+                            (t!(groceries_in_basket))
+                        </span>
+                        <span
+                            class="text-sm font-semibold text-success"
+                            data-groceries-done=""
+                            hidden=((checked < total).then_some(""))
+                        >
+                            (t!(groceries_all_in))
+                        </span>
+                    </p>
+                    <progress
+                        class="meter mt-2"
+                        max=(total)
+                        value=(checked)
+                        aria-hidden="true"
+                        data-groceries-meter=""
+                    ></progress>
+                </div>
             }
             <ul
                 class="card mt-4 divide-y divide-line overflow-hidden empty:hidden"
@@ -234,26 +257,27 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             data-check=(row.check.as_str())
                             data-uncheck=(row.uncheck.as_str())
                         >
-                            // The whole row: easy to reach, a basket in
-                            // the other hand.
+                            // The whole row, and a tall one: reached with
+                            // the thumb of the hand that holds the phone,
+                            // a basket in the other.
                             <button
-                                class="group flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-sunken"
+                                class="group flex min-h-16 w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-sunken aria-checked:bg-sunken"
                                 type="submit"
                                 role="checkbox"
                                 aria-checked=(row.checked.to_string())
                             >
                                 <span
-                                    class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-line-strong text-sm font-semibold text-on-accent group-aria-checked:border-accent group-aria-checked:bg-accent"
+                                    class="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-base font-semibold text-on-accent group-aria-checked:border-accent group-aria-checked:bg-accent"
                                     aria-hidden="true"
                                 >
                                     <span class="invisible group-aria-checked:visible">"✓"</span>
                                 </span>
-                                <span class="min-w-0 flex-1 text-lg wrap-break-word group-aria-checked:text-ink-muted group-aria-checked:line-through">
+                                <span class="min-w-0 flex-1 text-xl wrap-break-word group-aria-checked:text-ink-muted group-aria-checked:line-through">
                                     (row.name)
                                 </span>
                                 <span class="shrink-0 text-right group-aria-checked:text-ink-muted">
                                     if let Some(amount) = row.amount {
-                                        <span class="font-semibold tabular-nums" data-amount=(amount.as_str())>
+                                        <span class="text-lg font-semibold tabular-nums" data-amount=(amount.as_str())>
                                             (amount.as_str())
                                         </span>
                                     }

@@ -45,3 +45,51 @@
   color: var(--color-ink-muted);
   text-overflow: ellipsis;
 }
+
+/* A recipe in the list of the recipes: its picture first, as wide as the
+   card, whose corners round it. */
+.pcard {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.pcard__image {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: var(--color-sunken);
+}
+
+.pcard__blank {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-sunken);
+}
+
+.pcard__letter {
+  font-family: var(--font-title);
+  font-size: var(--text-5xl);
+  line-height: var(--leading-5xl);
+  color: var(--color-line-strong);
+}
+
+.pcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+}
+
+.pcard__title {
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+}

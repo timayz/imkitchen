@@ -22,7 +22,10 @@ import { ingredientAmount } from '../../lib/recipe-text.js';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
+import { Loading } from '../../ui/Loading.js';
+import { Meter } from '../../ui/Meter.js';
 import { Screen } from '../../ui/Screen.js';
+import { Uses, usedBy } from '../../ui/Uses.js';
 import './App.css';
 
 /** How often the countdown of a running timer is shown anew. */
@@ -30,8 +33,9 @@ const TICK_MS = 500;
 
 /**
  * A recipe being cooked, the phone on the counter: `cook.lynx.bundle`,
- * opened with the `id` of the recipe. One step at a time, large, with the
- * ingredients under it, and the screen kept on for as long as it is shown.
+ * opened with the `id` of the recipe. One step at a time, in a text read
+ * from across the counter, with how much it takes of what it names, every
+ * ingredient under it, and the screen kept on for as long as it is shown.
  *
  * A step that has something to wait for has a timer the user starts. The
  * system rings it (`lib/timer-alarm.ts`), the app in front or not; this
@@ -178,18 +182,20 @@ export function App() {
             {failure !== null && recipe === undefined && !gone && (
               <Button id="cook-retry" kind="quiet" label={t('common.retry')} onTap={load} />
             )}
+            {failure === null && !shown && <Loading id="cook-loading" kind="page" />}
             {shown && (
               <>
-                <text id="cook-title" className="muted">
+                <text id="cook-title" className="cook__title">
                   {recipe.title}
                 </text>
+                {count > 1 && <Meter id="cook-marks" value={at + 1} max={count} marks={true} />}
                 {current === undefined ? (
                   <text id="cook-no-step" className="body">
                     {t('cook.no_step')}
                   </text>
                 ) : (
                   <>
-                    <text id="cook-progress" className="h1">
+                    <text id="cook-progress" className="label">
                       {t('cook.step_of', { number: at + 1, count })}
                     </text>
                     {others.map((timer) => (
@@ -210,6 +216,11 @@ export function App() {
                     <text id="cook-step" className="cook__text">
                       {current.text}
                     </text>
+                    <Uses
+                      id="cook-uses"
+                      large={true}
+                      ingredients={usedBy(current, recipe.ingredients)}
+                    />
                     {rings !== undefined ? (
                       <view id="cook-timer" className="card cook__timer">
                         {left > 0 ? (
@@ -257,11 +268,11 @@ export function App() {
                 {recipe.ingredients.length > 0 && (
                   <>
                     <text className="h2">{t('recipe.ingredients')}</text>
-                    <view id="cook-ingredients" className="card">
+                    <view id="cook-ingredients" className="cook__ingredients">
                       {recipe.ingredients.map((ingredient, index) => (
-                        <view key={index} className={index === 0 ? 'row' : 'row row--divided'}>
-                          <text className="body cook__ingredient">{ingredient.name}</text>
-                          <text className="muted">{ingredientAmount(ingredient)}</text>
+                        <view key={index} className="cook__ingredient">
+                          <text className="cook__amount">{ingredientAmount(ingredient)}</text>
+                          <text className="cook__name">{ingredient.name}</text>
                         </view>
                       ))}
                     </view>
@@ -290,6 +301,7 @@ export function App() {
             <Button
               id="cook-previous"
               kind="quiet"
+              large={true}
               label={t('cook.previous')}
               onTap={() => go(at - 1)}
               disabled={at === 0}
@@ -297,9 +309,9 @@ export function App() {
           </view>
           <view className="cook__main">
             {at === count - 1 ? (
-              <Button id="cook-finish" label={t('cook.finish')} onTap={end} />
+              <Button id="cook-finish" large={true} label={t('cook.finish')} onTap={end} />
             ) : (
-              <Button id="cook-next" label={t('cook.next')} onTap={() => go(at + 1)} />
+              <Button id="cook-next" large={true} label={t('cook.next')} onTap={() => go(at + 1)} />
             )}
           </view>
         </view>

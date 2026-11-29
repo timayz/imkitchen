@@ -13,6 +13,9 @@ export const fr: Record<MessageKey, string> = {
   'recipes.empty':
     'Vous n’avez pas encore de recette. Écrivez la première, ou importez-la d’un site que vous aimez.',
   'recipes.none_found': 'Aucune recette trouvée.',
+  'recipes.none_found.text':
+    'Rien ne correspond à « %{q} » dans les titres ou les ingrédients de vos recettes.',
+  'recipes.empty.title': 'Votre livre de cuisine est vide',
   'recipes.more': 'Plus de recettes',
   'recipes.kept': 'Lues sur cet appareil',
 
@@ -25,6 +28,9 @@ export const fr: Record<MessageKey, string> = {
   'recipe.ingredients': 'Ingrédients',
   'recipe.instructions': 'Étapes',
   'recipe.timer': 'Puis attendre %{minutes} min',
+  'recipe.here': 'Vous en êtes là',
+  'recipe.uses': 'Ce que prend cette étape',
+  'recipe.no_ingredient': 'Cette recette ne liste aucun ingrédient.',
   'recipe.edit': 'Modifier',
   'recipe.delete': 'Supprimer…',
   'recipe.delete.warning':
@@ -113,6 +119,7 @@ export const fr: Record<MessageKey, string> = {
     'Générer tire vos repas de vos plats et de vos recettes, selon vos réglages, à la place de ce que la liste contient.',
   'list.add': 'Ajouter un repas',
   'list.empty': 'Votre liste est vide. Générez-la, ou ajoutez les repas que vous choisissez.',
+  'list.empty.title': 'Rien n’est encore prévu',
   'list.meals': '%{count} repas',
   'list.meals.one': '1 repas',
   'list.generated': 'Votre liste est générée.',
@@ -153,6 +160,8 @@ export const fr: Record<MessageKey, string> = {
 
   'groceries.hint': 'Ce qu’il faut pour votre liste. Touchez un article une fois dans le panier.',
   'groceries.empty': 'Ce qu’il faut acheter pour votre liste sera ici.',
+  'groceries.all_in': 'Tout est dans le panier.',
+  'groceries.empty.title': 'Rien à acheter',
   'groceries.in_basket': '%{checked} / %{count} dans le panier',
   'groceries.called_for': 'la liste en demande %{amount}',
   'groceries.checked': 'dans le panier',
@@ -264,4 +273,5 @@ export const fr: Record<MessageKey, string> = {
   'common.back': 'Retour',
   'common.cancel': 'Annuler',
   'common.retry': 'Réessayer',
+  'common.loading': 'Chargement',
 };

@@ -20,12 +20,12 @@
 }
 
 .tutorial__badge--at {
-  border-color: var(--color-ink);
+  border-color: var(--color-accent);
 }
 
 .tutorial__badge--done {
-  border-color: var(--color-ink);
-  background-color: var(--color-ink);
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
 }
 
 .tutorial__number {
@@ -36,7 +36,7 @@
 }
 
 .tutorial__number--done {
-  color: var(--color-paper);
+  color: var(--color-on-accent);
 }
 
 .tutorial__body {
@@ -48,8 +48,8 @@
 
 /* On the line of the number: as high as its badge. */
 .tutorial__title {
-  font-family: var(--font-strong);
-  font-size: var(--text-base);
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
   line-height: var(--leading-lg);
   color: var(--color-ink);
 }

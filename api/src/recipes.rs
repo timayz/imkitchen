@@ -225,6 +225,13 @@ struct Instruction {
     #[validate(range(min = 1, max = 10080))]
     #[schema(example = 25)]
     timer_minutes: Option<u32>,
+    /// Which of the ingredients the step uses, as their places in
+    /// `ingredients` (from 0): those it names. The api works it out and
+    /// tells of it; sent with a recipe, it is not read. Left out when the
+    /// step names none.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    #[schema(read_only, example = json!([0, 2]))]
+    ingredients: Vec<usize>,
 }
 
 /// Everything a recipe says: what writing one takes, and what rewriting one
@@ -331,6 +338,19 @@ struct Recipe {
 impl From<RecipeState> for Recipe {
     fn from(recipe: RecipeState) -> Self {
         let content = recipe.content;
+        let used = {
+            let names: Vec<&str> = content
+                .ingredients
+                .iter()
+                .map(|one| one.name.as_str())
+                .collect();
+            let steps: Vec<&str> = content
+                .instructions
+                .iter()
+                .map(|one| one.text.as_str())
+                .collect();
+            imkitchen_aggregates::recipe::uses::uses(&names, &steps)
+        };
         Self {
             id: recipe.id,
             image: recipe.image.as_ref().map(Image::from),
@@ -348,9 +368,11 @@ impl From<RecipeState> for Recipe {
             instructions: content
                 .instructions
                 .into_iter()
-                .map(|one| Instruction {
+                .zip(used)
+                .map(|(one, ingredients)| Instruction {
                     text: one.text,
                     timer_minutes: one.timer_minutes,
+                    ingredients,
                 })
                 .collect(),
             prep_minutes: content.prep_minutes,

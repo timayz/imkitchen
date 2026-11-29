@@ -11,11 +11,15 @@ export interface ButtonProps {
    * `quiet` anything else it offers, `danger` what cannot be undone.
    */
   kind?: 'primary' | 'quiet' | 'danger';
+  /** Taller, its label larger: what is tapped with a hand that is busy. */
+  large?: boolean;
 }
 
 /** Something a screen does when it is tapped. */
-export function Button({ id, label, onTap, disabled, kind = 'primary' }: ButtonProps) {
-  const className = kind === 'primary' ? 'button' : `button button--${kind}`;
+export function Button({ id, label, onTap, disabled, kind = 'primary', large }: ButtonProps) {
+  const shape = large ? 'button button--large' : 'button';
+  const className = kind === 'primary' ? shape : `${shape} button--${kind}`;
+  const labelClass = kind === 'primary' ? 'button__label' : `button__label button__label--${kind}`;
   return (
     <view
       id={id}
@@ -25,11 +29,7 @@ export function Button({ id, label, onTap, disabled, kind = 'primary' }: ButtonP
       accessibility-traits="button"
       bindtap={disabled ? undefined : onTap}
     >
-      <text
-        className={kind === 'primary' ? 'button__label' : `button__label button__label--${kind}`}
-      >
-        {label}
-      </text>
+      <text className={large ? `${labelClass} button__label--large` : labelClass}>{label}</text>
     </view>
   );
 }

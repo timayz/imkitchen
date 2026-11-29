@@ -42,6 +42,12 @@ export interface Instruction {
   text: string;
   /** The minutes to wait once the step is done, when there is something to wait for. */
   timer_minutes?: number;
+  /**
+   * Which of the ingredients of the recipe the step uses, as their places
+   * in `ingredients` (from 0): those it names, as the api works it out.
+   * Left out when it names none.
+   */
+  ingredients?: number[];
 }
 
 /** What the list shows of a recipe. Times are minutes, 0 when it says none. */

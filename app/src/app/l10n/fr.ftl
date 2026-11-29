@@ -37,6 +37,8 @@ command_failed = Ce n’est pas possible pour le moment. Réessayez dans un inst
 
 home_title = Votre cuisine
 home_text = Vos recettes, les plats que vous composez avec, votre liste de la semaine et ses courses.
+home_latest = Vos dernières recettes
+home_all_recipes = Toutes les recettes
 home_recipes =
     { $count ->
         [0] Les premières recettes sont en train d’être écrites.
@@ -52,6 +54,7 @@ tutorial_done_title = Vous avez fait le tutoriel
 tutorial_done_text = Toutes les étapes sont faites : imkitchen est à vous. Le tutoriel peut être recommencé depuis les réglages.
 tutorial_step_of = Étape { $number } sur { $total }
 tutorial_step_done = faite
+tutorial_progress = { $done } sur { $total } faites
 tutorial_all_steps = Toutes les étapes
 tutorial_skip = Passer le tutoriel
 tutorial_close = Fermer le tutoriel
@@ -84,6 +87,9 @@ recipes_search_label = Titre ou ingrédient
 recipes_search = Chercher
 recipes_none = Vous n’avez pas encore de recette. Écrivez la première, ou importez-la d’un site que vous aimez.
 recipes_none_found = Aucune recette n’est trouvée.
+recipes_none_title = Votre livre de cuisine est vide
+recipes_none_found_text = Rien ne correspond à « { $q } » dans les titres ou les ingrédients de vos recettes.
+recipes_all = Toutes les recettes
 recipes_more = Plus de recettes
 
 recipe_minutes = { $minutes } min
@@ -104,6 +110,8 @@ recipe_delete_confirm = Supprimer la recette
 recipe_deleted = La recette est supprimée.
 recipe_not_deleted = La recette n’a pas été supprimée
 recipe_back = Retour
+recipe_no_ingredient = Cette recette ne liste aucun ingrédient.
+recipe_step_uses = Ce que prend cette étape
 
 recipe_new_meta_title = Nouvelle recette — imkitchen
 recipe_new_title = Nouvelle recette
@@ -184,6 +192,7 @@ list_generate = Générer ma liste
 list_generate_hint = Générer tire vos repas de vos plats et de vos recettes, selon vos réglages, à la place de ce que la liste contient.
 list_add = Ajouter un repas
 list_none = Votre liste est vide. Générez-la, ou ajoutez les repas que vous choisissez.
+list_none_title = Rien n’est encore prévu
 list_meals =
     { $count ->
         [one] { $count } repas
@@ -215,8 +224,10 @@ groceries_meta_title = Courses — imkitchen
 groceries_title = Courses
 groceries_text = Les ingrédients de votre liste, additionnés en ce qu’il y a à acheter.
 groceries_none = Votre liste est vide : il n’y a rien à acheter.
+groceries_none_title = Rien à acheter
 groceries_fill = Remplir ma liste
 groceries_in_basket = dans le panier
+groceries_all_in = Tout est dans le panier.
 groceries_called_for = La liste en demande { $amount }
 groceries_changed = Votre liste a changé : voici ses courses telles qu’elles sont maintenant.
 
@@ -268,6 +279,7 @@ cook_meta_title = En cuisine — imkitchen
 cook_stop = Arrêter de cuisiner
 cook_asleep = Ce navigateur ne garde pas l’écran allumé : il peut s’éteindre pendant que vous cuisinez.
 cook_no_step = Cette recette n’a pas d’étape.
+cook_no_step_text = Ajoutez ses étapes pour la cuisiner une à la fois.
 cook_step = Étape { $number }
 cook_step_of = Étape { $number } sur { $total }
 cook_timer = Puis attendre { $minutes } min

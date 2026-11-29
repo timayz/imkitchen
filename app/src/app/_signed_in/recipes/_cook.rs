@@ -1,5 +1,8 @@
 //! `/recipes/{recipe_id}/cook`: the recipe being cooked, in a kitchen: one
-//! step at a time, large, with the ingredients at hand.
+//! step at a time, large enough to be read from across the counter, with
+//! how much it takes of what it names under it and every ingredient at
+//! hand. Nothing else is on the page: the screens of the application are a
+//! tap away once the cooking is stopped (`signed_in` leaves them out).
 //!
 //! The page holds the whole recipe, and reads as one without a script:
 //! every step, in order. Its script (`cook.js`) shows one step at a time,
@@ -31,9 +34,8 @@ use topcoat::{
     view::{View, class, view},
 };
 
-use super::{own, recipe_id, show};
+use super::{Taken, own, recipe_id, show, taken, used};
 use crate::app::{api, t};
-use crate::recipes::Ingredient;
 
 /// What shows a step at a time, keeps the screen awake and runs the timers.
 pub const SCRIPT: Asset = asset!("./cook.js");
@@ -47,30 +49,6 @@ struct Query {
     servings: Option<String>,
 }
 
-/// `quantity`, written for `written` people, for `cooked`: to two decimals.
-fn scaled(quantity: f64, written: i64, cooked: i64) -> f64 {
-    if written <= 0 || written == cooked {
-        return quantity;
-    }
-    (quantity * cooked as f64 / written as f64 * 100.0).round() / 100.0
-}
-
-/// An ingredient as a recipe writes it, its quantity for `cooked` people
-/// when the recipe is written for `written`: "300 g flour", "salt".
-fn line(ingredient: &Ingredient, written: i64, cooked: i64) -> String {
-    [
-        ingredient
-            .quantity
-            .map(|quantity| scaled(quantity, written, cooked).to_string()),
-        ingredient.unit.clone(),
-        Some(ingredient.name.clone()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" ")
-}
-
 /// A step as the page shows it.
 struct Step {
     /// From 0: what the script knows it by.
@@ -79,6 +57,8 @@ struct Step {
     number: usize,
     text: String,
     timer_minutes: Option<u32>,
+    /// What it takes of the ingredients it names.
+    uses: Vec<Taken>,
 }
 
 #[page("./{recipe_id}/cook", with(Metadata::new().title(t!(cook_meta_title))))]
@@ -93,12 +73,8 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
         .and_then(|servings| servings.trim().parse::<i64>().ok())
         .filter(|servings| (1..=MAX_SERVINGS).contains(servings))
         .unwrap_or(recipe.servings);
-    let ingredients: Vec<String> = recipe
-        .ingredients
-        .0
-        .iter()
-        .map(|ingredient| line(ingredient, recipe.servings, servings))
-        .collect();
+    let ingredients = taken(&recipe.ingredients.0, recipe.servings, servings);
+    let uses = used(&recipe.ingredients.0, &recipe.instructions.0, &ingredients);
     // Twice on the page: beside the steps where there is room, folded
     // above them where there is not.
     let at_hand = ingredients.clone();
@@ -107,12 +83,14 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
         .instructions
         .0
         .into_iter()
+        .zip(uses)
         .enumerate()
-        .map(|(at, step)| Step {
+        .map(|(at, (step, uses))| Step {
             at,
             number: at + 1,
             text: step.text,
             timer_minutes: step.timer_minutes,
+            uses,
         })
         .collect();
     let total = steps.len();
@@ -121,52 +99,76 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
         .as_deref()
         .map(|file_id| api(cx).picture(file_id, Rendition::Listing));
     let back = href!(show, recipe_id: id).resolve(cx).to_string();
-    let control = "btn min-h-14 min-w-32 text-lg";
+    let control = "btn min-h-16 text-xl";
 
     Ok(view! {
         <main
-            class="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-10"
+            class="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 pt-4 md:px-8 md:pt-6"
             data-cook=(recipe.id)
             data-title=(recipe.title.as_str())
         >
-            <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
-                // Stopping forgets where the cooking was.
-                <a class="link" href=(back.as_str()) data-cook-leave="">(t!(cook_stop))</a>
-                <p class="text-ink-muted" data-servings=(servings)>
-                    (t!(recipe_serves, count: servings))
-                </p>
-            </div>
-            <div class="mt-3 flex items-center gap-4">
+            <header class="flex items-center gap-x-4">
                 if let Some(picture) = picture {
-                    <img class="size-14 shrink-0 rounded-sm object-cover" src=(picture) alt="">
+                    <img class="size-12 shrink-0 rounded-sm object-cover" src=(picture) alt="">
                 }
-                <h1 class="h1 wrap-break-word">(recipe.title.as_str())</h1>
-            </div>
+                <div class="min-w-0 flex-1">
+                    <h1 class="line-clamp-2 font-serif text-xl font-semibold tracking-tight wrap-break-word md:text-2xl">
+                        (recipe.title.as_str())
+                    </h1>
+                    <p class="small" data-servings=(servings)>
+                        (t!(recipe_serves, count: servings))
+                    </p>
+                </div>
+                // Stopping forgets where the cooking was.
+                <a class="btn btn-quiet btn-sm shrink-0" href=(back.as_str()) data-cook-leave="">
+                    (t!(cook_stop))
+                </a>
+            </header>
+            // How far along, a mark a step: lit by the script up to the
+            // one being read.
+            if total > 1 {
+                <ol class="mt-4 flex gap-1" aria-hidden="true" data-cook-marks="">
+                    for at in 0..total {
+                        <li
+                            class="h-1 flex-1 rounded-full bg-line data-on:bg-accent"
+                            data-cook-mark=(at)
+                        ></li>
+                    }
+                </ol>
+            }
             // Said by the script, where the browser cannot keep the screen
             // awake.
             <p class="small mt-3" data-cook-asleep="" hidden="">
                 (t!(cook_asleep))
             </p>
             // The timers that were started, whatever step is being read.
-            <div class="mt-4 grid gap-2" data-cook-timers="" aria-live="polite"></div>
+            <div class="mt-4 grid gap-2 empty:hidden" data-cook-timers="" aria-live="polite"></div>
 
             if any_ingredient {
-                <details class="card mt-6 px-4 py-3 md:hidden">
+                <details class="card mt-4 px-4 py-3 lg:hidden">
                     <summary class="cursor-pointer font-semibold">(t!(recipe_ingredients))</summary>
-                    <ul class="mt-3 list-disc space-y-1 pl-6">
+                    <ul class="mt-2 text-lg">
                         for ingredient in at_hand {
-                            <li>(ingredient)</li>
+                            <li class="flex gap-4 border-t border-line py-2" data-ingredient=(ingredient.line())>
+                                <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
+                                    (ingredient.amount)
+                                </span>
+                                <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                            </li>
                         }
                     </ul>
                 </details>
             }
 
-            <div class="mt-6 md:grid md:grid-cols-[minmax(0,1fr)_18rem] md:gap-10">
+            <div class="mt-6 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
                 <section>
                     if total == 0 {
-                        <p class="text-lg text-ink-muted" data-cook-empty="">(t!(cook_no_step))</p>
+                        <div class="state" data-cook-empty="">
+                            <p class="state-title">(t!(cook_no_step))</p>
+                            <p class="state-text">(t!(cook_no_step_text))</p>
+                        </div>
                     }
-                    <ol class="grid gap-8" data-cook-steps=(total)>
+                    <ol class="grid gap-12 empty:hidden" data-cook-steps=(total)>
                         for step in steps {
                             <li
                                 data-cook-step=(step.at)
@@ -174,21 +176,39 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                                 data-minutes=(step.timer_minutes)
                                 data-over=(t!(cook_timer_over_of, number: step.number))
                             >
-                                <p class="small font-semibold">
+                                <p class="eyebrow text-base md:text-lg">
                                     (t!(cook_step_of, number: step.number, total: total))
                                 </p>
-                                <p class="mt-3 whitespace-pre-line text-2xl md:text-3xl">
+                                // Read from across the counter.
+                                <p class="mt-3 whitespace-pre-line text-3xl wrap-break-word md:text-4xl xl:text-5xl">
                                     (step.text)
                                 </p>
+                                if !step.uses.is_empty() {
+                                    <ul
+                                        class="mt-6 flex flex-wrap gap-2"
+                                        aria-label=(t!(recipe_step_uses))
+                                        data-uses=(step.uses.len())
+                                    >
+                                        for one in step.uses {
+                                            <li class="amount px-4 py-2 text-lg md:text-xl" data-use=(one.line())>
+                                                if let Some(amount) = one.amount {
+                                                    <strong class="font-semibold">(amount)</strong>
+                                                    " "
+                                                }
+                                                (one.name)
+                                            </li>
+                                        }
+                                    </ul>
+                                }
                                 if let Some(minutes) = step.timer_minutes {
-                                    <p class="mt-5 flex flex-wrap items-center gap-3">
-                                        <span class="text-lg text-ink-muted" data-timer=(minutes)>
+                                    <p class="mt-6 flex flex-wrap items-center gap-4">
+                                        <span class="text-xl text-ink-muted" data-timer=(minutes)>
                                             (t!(cook_timer, minutes: minutes))
                                         </span>
                                         // Without the script there is no
                                         // timer to start.
                                         <button
-                                            class="btn btn-quiet"
+                                            class="btn btn-quiet min-h-14 text-lg"
                                             type="button"
                                             data-cook-start=""
                                             hidden=""
@@ -200,37 +220,6 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                             </li>
                         }
                     </ol>
-                    // Shown by the script, which shows one step at a time.
-                    <div
-                        class="mt-10 flex items-center justify-between gap-3 border-t border-line pt-6"
-                        data-cook-controls=""
-                        hidden=""
-                    >
-                        <button
-                            class=(class!(control, "btn-quiet"))
-                            type="button"
-                            data-cook-previous=""
-                        >
-                            (t!(cook_previous))
-                        </button>
-                        <button
-                            class=(control)
-                            type="button"
-                            data-cook-next=""
-                        >
-                            (t!(cook_next))
-                        </button>
-                        // On the last step: finishing forgets where the
-                        // cooking was.
-                        <a
-                            class=(control)
-                            href=(back.as_str())
-                            data-cook-finish=""
-                            hidden=""
-                        >
-                            (t!(cook_finish))
-                        </a>
-                    </div>
                     <noscript>
                         <p class="mt-10 border-t border-line pt-6">
                             <a class="btn" href=(back.as_str())>(t!(cook_finish))</a>
@@ -238,26 +227,67 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                     </noscript>
                 </section>
                 if any_ingredient {
-                    <aside class="hidden md:block">
+                    <aside class="hidden lg:block">
                         <h2 class="h2">(t!(recipe_ingredients))</h2>
-                        <ul class="mt-4 list-disc space-y-1 pl-6" data-ingredients=(ingredients.len())>
+                        <ul class="mt-4 text-lg" data-ingredients=(ingredients.len())>
                             for ingredient in ingredients {
-                                <li>(ingredient)</li>
+                                <li class="flex gap-4 border-b border-line py-3" data-ingredient=(ingredient.line())>
+                                    <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
+                                        (ingredient.amount)
+                                    </span>
+                                    <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                                </li>
                             }
                         </ul>
                     </aside>
                 }
             </div>
 
+            // Shown by the script, which shows one step at a time: what
+            // moves between the steps stays at the bottom of the screen,
+            // under the thumb.
+            <div
+                class="sticky bottom-0 -mx-4 mt-8 flex gap-3 border-t border-line bg-paper px-4 py-3 md:-mx-8 md:px-8 md:py-4"
+                data-cook-controls=""
+                hidden=""
+            >
+                <button
+                    class=(class!(control, "btn-quiet flex-1"))
+                    type="button"
+                    data-cook-previous=""
+                >
+                    (t!(cook_previous))
+                </button>
+                <button
+                    class=(class!(control, "flex-2"))
+                    type="button"
+                    data-cook-next=""
+                >
+                    (t!(cook_next))
+                </button>
+                // On the last step: finishing forgets where the cooking
+                // was.
+                <a
+                    class=(class!(control, "flex-2"))
+                    href=(back.as_str())
+                    data-cook-finish=""
+                    hidden=""
+                >
+                    (t!(cook_finish))
+                </a>
+            </div>
+
             // A timer that was started, as the script shows it.
             <template data-cook-timer-row="">
                 <div
-                    class="card flex flex-wrap items-center gap-3 px-4 py-3"
+                    class="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 data-[state=over]:border-accent data-[state=over]:bg-accent-soft"
                     data-cook-running=""
                 >
                     <button class="link text-left" type="button" data-cook-show=""></button>
-                    <span class="text-xl font-semibold tabular-nums" data-cook-left=""></span>
-                    <strong class="text-danger" data-cook-over="" hidden="">(t!(cook_timer_over))</strong>
+                    <span class="font-serif text-3xl font-semibold tabular-nums md:text-4xl" data-cook-left=""></span>
+                    <strong class="text-lg font-semibold text-accent-strong" data-cook-over="" hidden="">
+                        (t!(cook_timer_over))
+                    </strong>
                     <button
                         class="btn btn-quiet btn-sm ml-auto"
                         type="button"

@@ -10,6 +10,7 @@ import { push } from '../../lib/nav.js';
 import { madeOf, serves } from '../../lib/recipe-text.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
+import { Loading } from '../../ui/Loading.js';
 import '../../ui/RecipeCard.css';
 import './List.css';
 
@@ -203,11 +204,12 @@ export function List() {
           <Button id="list-retry" kind="quiet" label={t('common.retry')} onTap={load} />
         </view>
       )}
+      {entries === null && unread === null && <Loading id="list-loading" kind="cards" />}
       {entries !== null && count === 0 && unread === null && (
-        <EmptyState id="list-none" text={t('list.empty')} />
+        <EmptyState id="list-none" title={t('list.empty.title')} text={t('list.empty')} />
       )}
       {count > 0 && (
-        <text id="list-count" className="muted">
+        <text id="list-count" className="label">
           {t(count === 1 ? 'list.meals.one' : 'list.meals', { count })}
         </text>
       )}
@@ -225,17 +227,17 @@ export function List() {
               accessibility-traits="button"
               bindtap={meal.open}
             >
-              <view className="rcard__picture">
+              <view className="meal__picture">
                 {meal.image && (
                   <image
-                    className="rcard__image"
+                    className="meal__image"
                     src={imageUrl(meal.image.small)}
                     mode="aspectFill"
                   />
                 )}
               </view>
               <view className="rcard__body">
-                <text className="rcard__title" text-maxline="2">
+                <text className="pcard__title" text-maxline="2">
                   {meal.title}
                 </text>
                 {meal.madeOf !== '' && (
@@ -250,7 +252,7 @@ export function List() {
             <view className="meal__actions">
               <text
                 id={`meal-${entry.id}-cook`}
-                className={action}
+                className={`${action} meal__action--cook`}
                 accessibility-element={true}
                 accessibility-label={t('cook.start_of', { title: meal.title })}
                 accessibility-traits="button"

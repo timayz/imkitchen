@@ -11,6 +11,9 @@ export const en = {
   'recipes.empty':
     'You have no recipe yet. Write your first one, or import it from a site you like.',
   'recipes.none_found': 'No recipe is found.',
+  'recipes.none_found.text':
+    'Nothing matches “%{q}” in the titles or the ingredients of your recipes.',
+  'recipes.empty.title': 'Your cookbook is empty',
   'recipes.more': 'More recipes',
   'recipes.kept': 'Read on this device',
 
@@ -23,6 +26,9 @@ export const en = {
   'recipe.ingredients': 'Ingredients',
   'recipe.instructions': 'Steps',
   'recipe.timer': 'Then wait %{minutes} min',
+  'recipe.here': 'You are here',
+  'recipe.uses': 'What this step takes',
+  'recipe.no_ingredient': 'This recipe lists no ingredient.',
   'recipe.edit': 'Edit',
   'recipe.delete': 'Delete…',
   'recipe.delete.warning':
@@ -110,6 +116,7 @@ export const en = {
     'Generating draws your meals from your dishes and your recipes, as your settings say, in place of what the list holds.',
   'list.add': 'Add a meal',
   'list.empty': 'Your list is empty. Generate it, or add the meals you choose.',
+  'list.empty.title': 'Nothing is planned yet',
   'list.meals': '%{count} meals',
   'list.meals.one': '1 meal',
   'list.generated': 'Your list is generated.',
@@ -149,6 +156,8 @@ export const en = {
 
   'groceries.hint': 'What your list takes. Tap an item once it is in the basket.',
   'groceries.empty': 'What to buy for your list will be here.',
+  'groceries.all_in': 'Everything is in the basket.',
+  'groceries.empty.title': 'Nothing to buy',
   'groceries.in_basket': '%{checked} / %{count} in the basket',
   'groceries.called_for': 'the list calls for %{amount}',
   'groceries.checked': 'in the basket',
@@ -258,6 +267,7 @@ export const en = {
   'common.back': 'Back',
   'common.cancel': 'Cancel',
   'common.retry': 'Retry',
+  'common.loading': 'Loading',
 };
 
 export type MessageKey = keyof typeof en;

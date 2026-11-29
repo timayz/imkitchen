@@ -19,7 +19,8 @@ const SECTIONS = [
   'buttons',
   'fields',
   'cards',
-  'photo',
+  'steps',
+  'loading',
   'empty',
   'bars',
 ];
@@ -48,7 +49,8 @@ describe('the gallery', () => {
       buttons: ['gallery-button-primary', 'gallery-button-quiet', 'gallery-button-danger'],
       fields: ['gallery-field', 'gallery-field-invalid'],
       cards: ['recipe-gallery-recipe', 'dish-gallery-dish'],
-      photo: ['gallery-photo-image', 'gallery-photo-title', 'gallery-photo-none-title'],
+      steps: ['gallery-uses', 'gallery-uses-large', 'gallery-meter', 'gallery-marks'],
+      loading: ['gallery-loading-cards', 'gallery-loading-rows', 'gallery-loading-page'],
       empty: ['gallery-empty', 'gallery-empty-action', 'gallery-empty-plain'],
       bars: ['offline', 'tab-recipes'],
     };

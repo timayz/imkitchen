@@ -37,6 +37,8 @@ command_failed = This is not possible right now. Try again in a moment.
 
 home_title = Your kitchen
 home_text = Your recipes, the dishes you compose with them, your list for the week and its groceries.
+home_latest = Your latest recipes
+home_all_recipes = All the recipes
 home_recipes =
     { $count ->
         [0] The first recipes are being written.
@@ -52,6 +54,7 @@ tutorial_done_title = You went through the tutorial
 tutorial_done_text = Every step is done: imkitchen is yours. The tutorial can be started over from the settings.
 tutorial_step_of = Step { $number } of { $total }
 tutorial_step_done = done
+tutorial_progress = { $done } of { $total } done
 tutorial_all_steps = All the steps
 tutorial_skip = Skip the tutorial
 tutorial_close = Close the tutorial
@@ -84,6 +87,9 @@ recipes_search_label = Title or ingredient
 recipes_search = Search
 recipes_none = You have no recipe yet. Write your first one, or import it from a site you like.
 recipes_none_found = No recipe is found.
+recipes_none_title = Your cookbook is empty
+recipes_none_found_text = Nothing matches “{ $q }” in the titles or the ingredients of your recipes.
+recipes_all = All the recipes
 recipes_more = More recipes
 
 recipe_minutes = { $minutes } min
@@ -104,6 +110,8 @@ recipe_delete_confirm = Delete the recipe
 recipe_deleted = The recipe is deleted.
 recipe_not_deleted = The recipe was not deleted
 recipe_back = Back
+recipe_no_ingredient = This recipe lists no ingredient.
+recipe_step_uses = What this step takes
 
 recipe_new_meta_title = New recipe — imkitchen
 recipe_new_title = New recipe
@@ -184,6 +192,7 @@ list_generate = Generate my list
 list_generate_hint = Generating draws your meals from your dishes and your recipes, as your settings say, in place of what the list holds.
 list_add = Add a meal
 list_none = Your list is empty. Generate it, or add the meals you choose.
+list_none_title = Nothing is planned yet
 list_meals =
     { $count ->
         [one] { $count } meal
@@ -215,8 +224,10 @@ groceries_meta_title = Groceries — imkitchen
 groceries_title = Groceries
 groceries_text = The ingredients of your list, added up into what there is to buy.
 groceries_none = Your list is empty: there is nothing to buy.
+groceries_none_title = Nothing to buy
 groceries_fill = Fill my list
 groceries_in_basket = in the basket
+groceries_all_in = Everything is in the basket.
 groceries_called_for = The list calls for { $amount }
 groceries_changed = Your list changed: here are its groceries as they now stand.
 
@@ -268,6 +279,7 @@ cook_meta_title = Cooking — imkitchen
 cook_stop = Stop cooking
 cook_asleep = This browser does not keep the screen awake: it may go dark while you cook.
 cook_no_step = This recipe has no step.
+cook_no_step_text = Add its steps to cook it one at a time.
 cook_step = Step { $number }
 cook_step_of = Step { $number } of { $total }
 cook_timer = Then wait { $minutes } min

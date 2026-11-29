@@ -1,8 +1,5 @@
 import type { ReactNode } from '@lynx-js/react';
 
-// Small enough for rspeedy to inline it: the iOS host shows no picture that
-// is a file of the bundle.
-import sample from '../../assets/gallery/sample.jpg';
 import dishesIcon from '../../assets/icons/dishes.png';
 import groceriesIcon from '../../assets/icons/groceries.png';
 import listIcon from '../../assets/icons/list.png';
@@ -17,11 +14,13 @@ import { BottomTabs } from '../../ui/BottomTabs.js';
 import { Button } from '../../ui/Button.js';
 import { DishCard } from '../../ui/DishCard.js';
 import { EmptyState } from '../../ui/EmptyState.js';
+import { Loading } from '../../ui/Loading.js';
+import { Meter } from '../../ui/Meter.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
-import { PhotoHeader } from '../../ui/PhotoHeader.js';
 import { RecipeCard } from '../../ui/RecipeCard.js';
 import { Screen } from '../../ui/Screen.js';
 import { TextField } from '../../ui/TextField.js';
+import { Uses } from '../../ui/Uses.js';
 import './App.css';
 
 /**
@@ -92,6 +91,13 @@ const RECIPE: RecipeSummary = {
   created_at: 0,
   updated_at: 0,
 };
+
+/** What a step takes of the ingredients it names. */
+const USED = [
+  { name: 'flour', quantity: 200, unit: 'g' },
+  { name: 'eggs', quantity: 2 },
+  { name: 'salt' },
+];
 
 const PLAT: Plat = {
   id: 'gallery-dish',
@@ -267,12 +273,29 @@ const SECTIONS: { key: string; title: string; render: () => ReactNode }[] = [
     ),
   },
   {
-    key: 'photo',
-    title: 'Photo header',
+    key: 'steps',
+    title: 'Steps and progress',
     render: () => (
       <>
-        <PhotoHeader id="gallery-photo" title={RECIPE.title} image={sample} meta="1 h · Serves 6" />
-        <PhotoHeader id="gallery-photo-none" title="A recipe without a picture" />
+        <text className="h2">What a step takes</text>
+        <Uses id="gallery-uses" ingredients={USED} />
+        <Uses id="gallery-uses-large" ingredients={USED} large={true} />
+        <text className="h2">How far along</text>
+        <Meter id="gallery-meter" value={2} max={5} />
+        <Meter id="gallery-marks" value={2} max={5} marks={true} />
+        <text className="h2">With a busy hand</text>
+        <Button id="gallery-button-large" label="Next" onTap={noop} large={true} />
+      </>
+    ),
+  },
+  {
+    key: 'loading',
+    title: 'Loading',
+    render: () => (
+      <>
+        <Loading id="gallery-loading-cards" kind="cards" />
+        <Loading id="gallery-loading-rows" kind="rows" />
+        <Loading id="gallery-loading-page" kind="page" />
       </>
     ),
   },

@@ -128,6 +128,34 @@ async fn a_user_writes_reads_rewrites_and_deletes_a_recipe() {
     );
     listed(&api, &token, "/v1/recipes", &["Crêpes"]).await;
 
+    // A step is told with the ingredients it names, by their place: the api
+    // works it out, and does not read what a client sends of it.
+    let named = json!({
+        "title": "Crêpes",
+        "servings": 6,
+        "ingredients": [{ "name": "Flour" }, { "name": "eggs", "quantity": 4.0 }, { "name": "milk" }],
+        "instructions": [
+            { "text": "Whisk the egg into the flour.", "ingredients": [2] },
+            { "text": "Rest an hour." },
+        ],
+    });
+    let (status, body) = api
+        .call(Method::PUT, &path, Some(&token), Some(named))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (_, read) = api.get(&path, Some(&token)).await;
+    assert_eq!(
+        read["instructions"],
+        json!([
+            { "text": "Whisk the egg into the flour.", "ingredients": [0, 1] },
+            { "text": "Rest an hour." },
+        ])
+    );
+    let (status, body) = api
+        .call(Method::PUT, &path, Some(&token), Some(rewritten.clone()))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
     // The same again writes nothing.
     let (status, _) = api
         .call(Method::PUT, &path, Some(&token), Some(rewritten))
@@ -137,7 +165,7 @@ async fn a_user_writes_reads_rewrites_and_deletes_a_recipe() {
         .execute(&api.state.executor)
         .await
         .unwrap();
-    assert_eq!(events.len(), 2, "created, edited once");
+    assert_eq!(events.len(), 4, "created, edited three times");
 
     let (status, _) = api.call(Method::DELETE, &path, Some(&token), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);

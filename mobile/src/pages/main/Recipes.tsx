@@ -9,6 +9,7 @@ import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
+import { Loading } from '../../ui/Loading.js';
 import { RecipeCard } from '../../ui/RecipeCard.js';
 import { TextField } from '../../ui/TextField.js';
 import './Recipes.css';
@@ -152,10 +153,12 @@ export function Recipes() {
           <Button id="recipes-retry" kind="quiet" label={t('common.retry')} onTap={load} />
         </view>
       )}
+      {recipes === null && failure === null && <Loading id="recipes-loading" kind="cards" />}
       {recipes !== null && recipes.length === 0 && failure === null && (
         <EmptyState
           id="recipes-none"
-          text={t(searched === '' ? 'recipes.empty' : 'recipes.none_found')}
+          title={t(searched === '' ? 'recipes.empty.title' : 'recipes.none_found')}
+          text={t(searched === '' ? 'recipes.empty' : 'recipes.none_found.text', { q: searched })}
         />
       )}
       {recipes === null && failure !== null && kept.length > 0 && (

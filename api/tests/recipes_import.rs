@@ -70,12 +70,16 @@ async fn the_marmiton_pancakes_are_imported_as_a_complete_recipe() {
                 { "name": "lait", "quantity": 200.0, "unit": "ml" },
             ],
             "instructions": [
-                { "text": "Battre grossièrement l'oeuf et le sucre dans un saladier." },
-                { "text": "Y rajouter le beurre fondu ou l'huile." },
+                // Each step with the ingredients it names, by their place.
+                { "text": "Battre grossièrement l'oeuf et le sucre dans un saladier.",
+                  "ingredients": [0, 1] },
+                { "text": "Y rajouter le beurre fondu ou l'huile.", "ingredients": [2] },
                 { "text": "Mélanger à part la farine et la levure, puis en mélanger la moitié \
-                           avec la préparation." },
+                           avec la préparation.",
+                  "ingredients": [3, 4] },
                 { "text": "Délayer progressivement avec le lait tout en rajoutant l'autre \
-                           moitié de farine petit à petit (cela évitera de créer des grumeaux)." },
+                           moitié de farine petit à petit (cela évitera de créer des grumeaux).",
+                  "ingredients": [3, 5] },
                 { "text": "A l'aide d'une petite louche ou d'une grosse cuillère à sauce, \
                            déposer des \"ronds\" dans la poêle." },
                 { "text": "Lorsque les bulles apparaissent et éclatent, retourner les pancakes \
@@ -145,7 +149,7 @@ async fn a_recipe_is_imported_from_any_site_that_describes_one() {
                 { "name": "A pinch of salt" },
             ],
             "instructions": [
-                { "text": "Mash the bananas." },
+                { "text": "Mash the bananas.", "ingredients": [0] },
                 { "text": "Bake for an hour." },
                 // The time its text says is its timer.
                 { "text": "Let it cool 15 minutes before slicing.", "timer_minutes": 15 },
@@ -181,8 +185,13 @@ async fn a_recipe_is_imported_from_an_article_that_only_shows_it() {
         }
         ingredient
     };
-    let step = |text: &str, timer_minutes: Option<u32>| {
+    // A step, the minutes it says to wait and the ingredients it names, by
+    // their place.
+    let step = |text: &str, timer_minutes: Option<u32>, ingredients: &[usize]| {
         let mut step = json!({ "text": text });
+        if !ingredients.is_empty() {
+            step["ingredients"] = json!(ingredients);
+        }
         if let Some(minutes) = timer_minutes {
             step["timer_minutes"] = json!(minutes);
         }
@@ -190,43 +199,59 @@ async fn a_recipe_is_imported_from_an_article_that_only_shows_it() {
     };
     // The steps that say a time have it as their timer.
     let steps = [
-        step("Citronnez les morceaux de poulet.", None),
+        step("Citronnez les morceaux de poulet.", None, &[1]),
         step(
             "Préparez la mixture aromatique en la hachant grossièrement.",
             None,
+            &[],
         ),
         step(
             "Préparez les boulettes de dombrés comme expliqué ici.",
             None,
+            &[0],
         ),
-        step("Dans une cocotte, faites chauffer un filet d’huile.", None),
-        step("Une fois chaude, incorporez les morceaux de poulet.", None),
+        step(
+            "Dans une cocotte, faites chauffer un filet d’huile.",
+            None,
+            &[],
+        ),
+        step(
+            "Une fois chaude, incorporez les morceaux de poulet.",
+            None,
+            &[1],
+        ),
         step(
             "Faites colorer les morceaux sur feu vif, en déglaçant régulièrement avec le vin blanc.",
             None,
+            &[4],
         ),
         step(
             "Au bout de 10 minutes, baissez le feu puis ajoutez la mixture aromatique, le sel et \
              le mélange bouquet garni.",
             Some(10),
+            &[5, 7],
         ),
         step(
             "Ajoutez dans la foulée, la pulpe de tomate et ensuite l’eau et le gros thym.",
             None,
+            &[3, 6, 12],
         ),
         step(
             "Une fois l’ébullition atteinte, ajoutez vos boulettes de dombrés au bout de 5 minutes.",
             Some(5),
+            &[0],
         ),
         step(
             "Baissez le feu pour maintenir une petite ébullition et laissez cuire 25 minutes.",
             Some(25),
+            &[],
         ),
         step(
             "Arrêtez le feu. Pressez la dernière gousse d’ail et ciselez du persil frais.",
             None,
+            &[10, 14, 15],
         ),
-        step("Ajoutez la cuillère à soupe de vinaigre.", None),
+        step("Ajoutez la cuillère à soupe de vinaigre.", None, &[16]),
     ];
     assert_eq!(
         imported,

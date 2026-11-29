@@ -8,6 +8,12 @@
   background-color: var(--color-accent);
 }
 
+/* Taller, and its label to its edges: "Previous" beside "Next". */
+.button--large {
+  height: 64px;
+  padding: 0 var(--space-3);
+}
+
 .button--quiet {
   background-color: var(--color-surface);
   border: 1px solid var(--color-line-strong);
@@ -34,4 +40,9 @@
 
 .button__label--danger {
   color: var(--color-paper);
+}
+
+.button__label--large {
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
 }
