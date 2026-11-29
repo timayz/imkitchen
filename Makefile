@@ -242,10 +242,9 @@ test.design:
 tokens:
 	cargo run -p imkitchen-design
 
-# Check for unused dependencies. Scoped to the workspace members: the previous
-# code base is still on disk until #780 and no longer resolves.
+# Check for unused dependencies
 machete:
-	cargo machete --with-metadata api aggregates www admin app design
+	cargo machete --with-metadata
 
 # The sentences of www and app: a key a language lacks, one no page uses, an
 # argument a page does not give.
