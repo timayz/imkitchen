@@ -4,32 +4,53 @@
   color: var(--color-ink-muted);
 }
 
+.groceries__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* An item: tall, the whole of it tapped. */
+.grocery {
+  min-height: 64px;
+  gap: var(--space-4);
+}
+
+.grocery--checked {
+  background-color: var(--color-sunken);
+}
+
 /* Whether the item is in the basket. */
 .grocery__box {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
+  border: 2px solid var(--color-line-strong);
+  border-radius: var(--radius-full);
 }
 
 .grocery__box--checked {
-  border-color: var(--color-ink);
-  background-color: var(--color-ink);
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
 }
 
 .grocery__tick {
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 
 .grocery__name {
   flex: 1;
+  font-family: var(--font-text);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
 }
 
 .grocery__name--checked {
@@ -47,8 +68,8 @@
 
 .grocery__amount {
   font-family: var(--font-strong);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
   color: var(--color-ink);
 }
 

@@ -269,11 +269,23 @@ row.
 A picture is shown from the api, where the browsers reach it
 (`api.public_url`): app keeps the name of its files and stores none.
 
+## What a step takes
+
+A recipe says what it takes and how it is made, not which ingredient goes
+into which step. The page of a recipe and its cooking screen show, next to
+each step, how much it takes of the ingredients it names (`used` in
+`src/app/_signed_in/recipes.rs`): `imkitchen_aggregates::recipe::uses` works
+it out from the names, case, accents and plurals aside, and the api tells
+the mobile app the same with each step. A step that names nothing is shown
+alone.
+
 ## Cooking
 
-`/recipes/{id}/cook` is the recipe being cooked: one step at a time, large,
-with the ingredients at hand (beside the steps on a desktop, folded above
-them on a phone). It is opened from a recipe, from a meal of the list
+`/recipes/{id}/cook` is the recipe being cooked: one step at a time, in a
+text read from across the counter, with how much it takes of what it names
+under it and every ingredient at hand (beside the steps on a desktop, folded
+above them on a phone). Nothing else is on the page: `signed_in` leaves the
+navigation and the tutorial out of it. It is opened from a recipe, from a meal of the list
 (`?servings=` says how many the list cooks it for, and the quantities
 follow) and from a dish: `/dishes/{id}/cook` asks which of its recipes to
 cook, unless it has only one.

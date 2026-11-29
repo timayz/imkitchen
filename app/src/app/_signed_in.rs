@@ -321,67 +321,74 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let reading = uri(cx).path();
     let skipping = href!(tutorial::skip).resolve(cx).to_string();
     let whole_tutorial = reading == brand || reading == skipping;
+    // A recipe being cooked is read from across the counter: nothing else
+    // is on its page.
+    let cooking = reading
+        .strip_prefix(href!(recipes::list).resolve(cx).to_string().as_str())
+        .is_some_and(|rest| rest.starts_with('/') && rest.ends_with("/cook"));
 
     Ok(view! {
         // A phone: the name on top, the page, the screens in a bar that
         // stays at the bottom. From `md` up: the name and the screens in
         // a column that stays beside the page.
         <div class="min-h-dvh md:flex">
-            <header
-                class="flex items-center justify-between border-b border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0"
-            >
-                <a
-                    class="brand block px-4 py-3 md:px-5 md:py-6"
-                    href=(brand)
-                    aria-label=(t!(nav_home))
+            if !cooking {
+                <header
+                    class="flex items-center justify-between border-b border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0"
                 >
-                    "imkitchen"
-                </a>
-                <nav
-                    class="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface md:static md:flex-col md:gap-1 md:border-t-0 md:px-3"
-                    aria-label=(t!(nav_screens))
-                >
-                    for screen in screens {
-                        <a
-                            class=(class!(
-                                "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-sm md:px-3 md:py-2 md:text-left md:text-sm",
-                                "font-semibold text-accent md:bg-accent-soft md:text-accent-strong" if screen.current,
-                                "text-ink-muted hover:text-ink" if !screen.current,
-                            ))
-                            href=(screen.address)
-                            aria-current=(screen.current.then_some("page"))
-                        >
-                            (screen.name)
-                        </a>
-                    }
-                </nav>
-                // Who is signed in, and the way out: beside the name on a
-                // phone, under the screens from `md` up.
-                <form
-                    class="px-4 text-sm md:mt-auto md:px-5 md:py-6"
-                    method="post"
-                    action=(href!(auth::sign_out))
-                >
-                    <p class="hidden truncate text-ink-muted md:block" data-account=(email.as_str())>
-                        (email.as_str())
-                    </p>
-                    <button class="link md:mt-1" type="submit">
-                        (t!(nav_sign_out))
-                    </button>
-                    // The public pages: www's, where it answers a signed-in
-                    // user too.
                     <a
-                        class="hidden text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
-                        href=(public(cx, ""))
+                        class="brand block px-4 py-3 md:px-5 md:py-6"
+                        href=(brand)
+                        aria-label=(t!(nav_home))
                     >
-                        (t!(public_about))
+                        "imkitchen"
                     </a>
-                </form>
-            </header>
+                    <nav
+                        class="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface md:static md:flex-col md:gap-1 md:border-t-0 md:px-3"
+                        aria-label=(t!(nav_screens))
+                    >
+                        for screen in screens {
+                            <a
+                                class=(class!(
+                                    "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-sm md:px-3 md:py-2 md:text-left md:text-sm",
+                                    "font-semibold text-accent md:bg-accent-soft md:text-accent-strong" if screen.current,
+                                    "text-ink-muted hover:text-ink" if !screen.current,
+                                ))
+                                href=(screen.address)
+                                aria-current=(screen.current.then_some("page"))
+                            >
+                                (screen.name)
+                            </a>
+                        }
+                    </nav>
+                    // Who is signed in, and the way out: beside the name on a
+                    // phone, under the screens from `md` up.
+                    <form
+                        class="px-4 text-sm md:mt-auto md:px-5 md:py-6"
+                        method="post"
+                        action=(href!(auth::sign_out))
+                    >
+                        <p class="hidden truncate text-ink-muted md:block" data-account=(email.as_str())>
+                            (email.as_str())
+                        </p>
+                        <button class="link md:mt-1" type="submit">
+                            (t!(nav_sign_out))
+                        </button>
+                        // The public pages: www's, where it answers a signed-in
+                        // user too.
+                        <a
+                            class="hidden text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
+                            href=(public(cx, ""))
+                        >
+                            (t!(public_about))
+                        </a>
+                    </form>
+                </header>
+            }
             // The bar of a phone covers the bottom of the page: the page
             // ends above it.
-            <div class="min-w-0 flex-1 pb-16 md:pb-0">
-                if !whole_tutorial {
+            <div class=(class!("min-w-0 flex-1", "pb-16 md:pb-0" if !cooking))>
+                if !whole_tutorial && !cooking {
                     tutorial::banner()
                 }
                 error_boundary(
@@ -394,15 +401,13 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             view! {
                                 (StatusCode::NOT_FOUND)
                                 <main class="page">
-                                    <h1 class="h1">
-                                        (t!(not_found_title))
-                                    </h1>
-                                    <p class="lead mt-4">(t!(not_found_text))</p>
-                                    <p class="mt-6">
-                                        <a class="link" href=(back)>
-                                            (t!(not_found_home))
-                                        </a>
-                                    </p>
+                                    <div class="state">
+                                        <h1 class="state-title text-2xl">(t!(not_found_title))</h1>
+                                        <p class="state-text">(t!(not_found_text))</p>
+                                        <p class="mt-2">
+                                            <a class="btn" href=(back)>(t!(not_found_home))</a>
+                                        </p>
+                                    </div>
                                 </main>
                             },
                         )
@@ -413,6 +418,9 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         </div>
     })
 }
+
+/// How many of their last recipes the home shows who reads it.
+const LATEST: i64 = 6;
 
 /// The home: what the application is, how many recipes app has followed
 /// (whose they are is for the screens to tell), and the tutorial of who
@@ -429,13 +437,42 @@ pub(crate) async fn welcome(cx: &Cx, failure: Option<Failure>) -> Result<impl Vi
     let recipes = crate::recipes::count(db(cx))
         .await
         .map_err(Error::from_anyhow)?;
+    // The last recipes of who reads the page: what the home opens on.
+    let latest: Vec<recipes::Card> =
+        read(crate::recipes::list_of(db(cx), &account(cx).id, None, None, LATEST).await)?
+            .into_iter()
+            .map(|recipe| recipes::Card::of(cx, recipe))
+            .collect();
+    let any = !latest.is_empty();
 
     Ok(view! {
-        <main class="page">
-            <h1 class="h1">(t!(home_title))</h1>
-            <p class="lead mt-4">(t!(home_text))</p>
-            tutorial::steps(failure: failure)
-            <p class="small mt-8" data-recipes=(recipes)>
+        <main class="page max-w-5xl">
+            <h1 class="font-serif text-4xl font-semibold tracking-tight md:text-5xl">(t!(home_title))</h1>
+            <p class="lead mt-4 max-w-2xl">(t!(home_text))</p>
+            <div class="max-w-3xl">tutorial::steps(failure: failure)</div>
+            <section class="mt-12" aria-labelledby="home-latest">
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <h2 id="home-latest" class="h2 text-2xl">(t!(home_latest))</h2>
+                    if any {
+                        <a class="link" href=(href!(recipes::list))>(t!(home_all_recipes))</a>
+                    }
+                </div>
+                if any {
+                    <div class="mt-4">recipes::cards(cards: latest)</div>
+                } else {
+                    <div class="state mt-4" data-empty="recipes">
+                        <h3 class="state-title">(t!(recipes_none_title))</h3>
+                        <p class="state-text">(t!(recipes_none))</p>
+                        <p class="mt-2 flex flex-wrap justify-center gap-3">
+                            <a class="btn" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
+                            <a class="btn btn-quiet" href=(href!(recipes::import::ask))>
+                                (t!(recipes_import))
+                            </a>
+                        </p>
+                    </div>
+                }
+            </section>
+            <p class="small mt-10" data-recipes=(recipes)>
                 (t!(home_recipes, count: recipes))
             </p>
         </main>

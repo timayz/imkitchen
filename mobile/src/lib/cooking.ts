@@ -6,7 +6,8 @@ import { cancelTimerAlarm } from './timer-alarm.js';
  * What cooking keeps on the device, in its local store, and nowhere else:
  * the recipes the app has read, for one to be cooked without a connection,
  * and for each recipe being cooked the step the user is on and the timers
- * they started. The api is told nothing of it, and another device knows
+ * they started; and for each recipe they read, where they were on its page.
+ * The api is told nothing of it, and another device knows
  * nothing of it.
  *
  * A cooking is kept from the moment its screen opens until it is finished
@@ -39,6 +40,10 @@ function cookingKey(id: string): string {
   return `cooking.${id}`;
 }
 
+function readingKey(id: string): string {
+  return `reading.${id}`;
+}
+
 /** The ring of the timer of a step: one per recipe and step. */
 export function timerId(recipeId: string, step: number | string): string {
   return `cooking:${recipeId}:${step}`;
@@ -69,7 +74,9 @@ export function keepRecipe(recipe: Recipe): Promise<void> {
     [recipe.id, ...read.filter((id) => id !== recipe.id)].forEach((id) => {
       (stay.length < KEPT || cooked.includes(id) ? stay : drop).push(id);
     });
-    await Promise.all(drop.map((id) => keep(recipeKey(id), null)));
+    await Promise.all(
+      drop.flatMap((id) => [keep(recipeKey(id), null), keep(readingKey(id), null)])
+    );
     await keep(KEPT_IDS, stay);
   });
 }
@@ -127,6 +134,33 @@ export function endCooking(id: string): Promise<void> {
   return inTurn(() => end(id));
 }
 
+/**
+ * Where the user is in a recipe they are reading: the step they marked, and
+ * how far down its page they were. Kept so that the page opens there again
+ * after the phone was locked, the app left, or closed by the system.
+ */
+export interface Reading {
+  /** The step they marked as the one they are at, from 0. */
+  step?: number;
+  /** How far the page was scrolled, in pixels. */
+  offset: number;
+}
+
+/** Where the user left the page of the recipe, `null` when it was never read. */
+export async function readingOf(id: string): Promise<Reading | null> {
+  const left = await kept<Partial<Reading>>(readingKey(id));
+  if (!left || typeof left.offset !== 'number') return null;
+  return {
+    offset: Math.max(left.offset, 0),
+    step: typeof left.step === 'number' ? left.step : undefined,
+  };
+}
+
+/** Keeps where the user is on the page of the recipe. */
+export function keepReading(id: string, reading: Reading): Promise<void> {
+  return keep(readingKey(id), reading);
+}
+
 /** The recipes being cooked, in the order they were started. */
 export async function beingCooked(): Promise<{ id: string; cooking: Cooking }[]> {
   const cooked = await ids(COOKED_IDS);
@@ -141,6 +175,7 @@ export async function beingCooked(): Promise<{ id: string; cooking: Cooking }[]>
 async function forget(id: string): Promise<void> {
   await end(id);
   await keep(recipeKey(id), null);
+  await keep(readingKey(id), null);
   const read = await ids(KEPT_IDS);
   if (read.includes(id)) {
     await keep(

@@ -14,6 +14,7 @@ pub mod _form;
 pub mod import;
 pub mod new;
 
+use imkitchen_aggregates::recipe::uses::uses;
 use reqwest::Method;
 use serde::Deserialize;
 use timada_core::Rendition;
@@ -26,12 +27,12 @@ use topcoat::{
         error::{not_found, see_other},
         href, page, path_param, query_params,
     },
-    view::{View, view},
+    view::{View, component, view},
 };
 
 use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
-use crate::recipes::{Ingredient, Recipe};
+use crate::recipes::{Ingredient, Instruction, Recipe, RecipeRow};
 
 path_param!(pub recipe_id);
 
@@ -72,21 +73,79 @@ pub(crate) async fn own(cx: &Cx, id: &str) -> Result<Option<Recipe>> {
     .await
 }
 
-/// An ingredient as a recipe writes it: "200 g flour", "2 eggs", "salt".
-fn line(ingredient: &Ingredient) -> String {
-    [
-        ingredient.quantity.map(|quantity| quantity.to_string()),
-        ingredient.unit.clone(),
-        Some(ingredient.name.clone()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" ")
+/// What a recipe takes of one thing, as a page writes it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Taken {
+    /// How much of it: "200 g", "2"; `None` when the recipe does not say
+    /// ("salt").
+    pub(crate) amount: Option<String>,
+    pub(crate) name: String,
 }
 
-/// A recipe as the list shows it.
-struct Card {
+impl Taken {
+    /// As a recipe writes it on one line: "200 g flour", "2 eggs", "salt".
+    pub(crate) fn line(&self) -> String {
+        match &self.amount {
+            Some(amount) => format!("{amount} {}", self.name),
+            None => self.name.clone(),
+        }
+    }
+}
+
+/// `quantity`, written for `written` people, for `cooked`: to two decimals.
+fn scaled(quantity: f64, written: i64, cooked: i64) -> f64 {
+    if written <= 0 || written == cooked {
+        return quantity;
+    }
+    (quantity * cooked as f64 / written as f64 * 100.0).round() / 100.0
+}
+
+/// What a recipe written for `written` people takes when it is cooked for
+/// `cooked`, in the order it lists it.
+pub(crate) fn taken(ingredients: &[Ingredient], written: i64, cooked: i64) -> Vec<Taken> {
+    ingredients
+        .iter()
+        .map(|ingredient| {
+            let amount: Vec<String> = [
+                ingredient
+                    .quantity
+                    .map(|quantity| scaled(quantity, written, cooked).to_string()),
+                ingredient.unit.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            Taken {
+                amount: Some(amount.join(" ")).filter(|amount| !amount.is_empty()),
+                name: ingredient.name.clone(),
+            }
+        })
+        .collect()
+}
+
+/// For each step, what it uses of `taken`: the ingredients it names, so a
+/// page shows how much of each next to the step, as the api tells the
+/// mobile app (`imkitchen_aggregates::recipe::uses`).
+pub(crate) fn used(
+    ingredients: &[Ingredient],
+    steps: &[Instruction],
+    taken: &[Taken],
+) -> Vec<Vec<Taken>> {
+    let names: Vec<&str> = ingredients.iter().map(|one| one.name.as_str()).collect();
+    let texts: Vec<&str> = steps.iter().map(|one| one.text.as_str()).collect();
+    uses(&names, &texts)
+        .into_iter()
+        .map(|places| {
+            places
+                .into_iter()
+                .filter_map(|place| taken.get(place).cloned())
+                .collect()
+        })
+        .collect()
+}
+
+/// A recipe as a list shows it.
+pub(crate) struct Card {
     id: String,
     address: String,
     title: String,
@@ -95,6 +154,76 @@ struct Card {
     /// time.
     minutes: i64,
     servings: i64,
+}
+
+impl Card {
+    pub(crate) fn of(cx: &Cx, recipe: RecipeRow) -> Self {
+        Self {
+            address: href!(show, recipe_id: recipe.id.as_str())
+                .resolve(cx)
+                .to_string(),
+            picture: recipe
+                .file_id
+                .as_deref()
+                .map(|file_id| api(cx).picture(file_id, Rendition::Listing)),
+            id: recipe.id,
+            title: recipe.title,
+            minutes: recipe.prep_minutes + recipe.cook_minutes,
+            servings: recipe.servings,
+        }
+    }
+}
+
+/// Recipes as a list shows them: the picture of each, large, over its
+/// title, one beside the other as the page gets wider.
+#[component]
+pub(crate) async fn cards(cx: &Cx, cards: Vec<Card>) -> Result<impl View> {
+    Ok(view! {
+        <ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-recipes-shown=(cards.len())>
+            for card in cards {
+                <li data-recipe=(card.id)>
+                    <a
+                        class="group card block h-full overflow-hidden transition-shadow hover:shadow-md"
+                        href=(card.address)
+                    >
+                        if let Some(picture) = card.picture {
+                            <img
+                                class="aspect-4/3 w-full object-cover"
+                                src=(picture)
+                                alt=""
+                                loading="lazy"
+                            >
+                        } else {
+                            // A recipe without a picture keeps its place
+                            // in the row: the first letter of its title.
+                            <div
+                                class="flex aspect-4/3 w-full items-center justify-center bg-sunken font-serif text-5xl font-semibold text-line-strong"
+                                aria-hidden="true"
+                            >
+                                (card.title.chars().next().map(|first| first.to_uppercase().to_string()))
+                            </div>
+                        }
+                        <div class="p-4">
+                            <h2 class="font-serif text-xl font-semibold wrap-break-word group-hover:text-accent-strong">
+                                (card.title)
+                            </h2>
+                            <p
+                                class="small mt-1"
+                                data-minutes=(card.minutes)
+                                data-servings=(card.servings)
+                            >
+                                if card.minutes > 0 {
+                                    (t!(recipe_minutes, minutes: card.minutes))
+                                    " · "
+                                }
+                                (t!(recipe_serves, count: card.servings))
+                            </p>
+                        </div>
+                    </a>
+                </li>
+            }
+        </ul>
+    })
 }
 
 #[page(with(Metadata::new().title(t!(recipes_meta_title))))]
@@ -123,22 +252,11 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             .resolve(cx)
             .to_string()
     });
-    let cards: Vec<Card> = recipes
+    let shown: Vec<Card> = recipes
         .into_iter()
-        .map(|recipe| Card {
-            address: href!(show, recipe_id: recipe.id.as_str())
-                .resolve(cx)
-                .to_string(),
-            picture: recipe
-                .file_id
-                .as_deref()
-                .map(|file_id| api(cx).picture(file_id, Rendition::Listing)),
-            id: recipe.id,
-            title: recipe.title,
-            minutes: recipe.prep_minutes + recipe.cook_minutes,
-            servings: recipe.servings,
-        })
+        .map(|recipe| Card::of(cx, recipe))
         .collect();
+    let none = shown.is_empty();
     // The first page of everything: the list as it opens.
     let whole = q.is_none() && after.is_none();
     let searched = q.unwrap_or_default().to_owned();
@@ -147,7 +265,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
         <main class="page max-w-5xl">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h1 class="h1">(t!(recipes_title))</h1>
-                <p class="flex gap-3 text-sm">
+                <p class="flex gap-3">
                     <a class="btn btn-quiet" href=(href!(import::ask)) data-action="import">
                         (t!(recipes_import))
                     </a>
@@ -165,62 +283,41 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                     (t!(recipe_deleted))
                 </p>
             }
-            <form class="mt-6 flex gap-3" method="get" action=(href!(list)) role="search">
-                <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
-                <input
-                    id="recipes-q"
-                    class="input"
-                    type="search"
-                    name="q"
-                    value=(searched)
-                    placeholder=(t!(recipes_search_label))
-                >
-                <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
-            </form>
-            if cards.is_empty() {
-                <p class="empty mt-8" data-empty="">
-                    if whole {
-                        (t!(recipes_none))
-                    } else {
-                        (t!(recipes_none_found))
-                    }
-                </p>
+            // Nothing to search in a kitchen that holds no recipe yet.
+            if !(none && whole) {
+                <form class="mt-6 flex gap-3" method="get" action=(href!(list)) role="search">
+                    <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
+                    <input
+                        id="recipes-q"
+                        class="input"
+                        type="search"
+                        name="q"
+                        value=(searched.as_str())
+                        placeholder=(t!(recipes_search_label))
+                    >
+                    <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
+                </form>
             }
-            <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                for card in cards {
-                    <li data-recipe=(card.id)>
-                        <a
-                            class="block h-full overflow-hidden card hover:border-ink"
-                            href=(card.address)
-                        >
-                            if let Some(picture) = card.picture {
-                                <img
-                                    class="aspect-4/3 w-full object-cover"
-                                    src=(picture)
-                                    alt=""
-                                    loading="lazy"
-                                >
-                            } else {
-                                <div class="aspect-4/3 w-full bg-sunken" aria-hidden="true"></div>
-                            }
-                            <div class="p-4">
-                                <h2 class="font-serif text-lg font-semibold">(card.title)</h2>
-                                <p
-                                    class="small mt-1"
-                                    data-minutes=(card.minutes)
-                                    data-servings=(card.servings)
-                                >
-                                    if card.minutes > 0 {
-                                        (t!(recipe_minutes, minutes: card.minutes))
-                                        " · "
-                                    }
-                                    (t!(recipe_serves, count: card.servings))
-                                </p>
-                            </div>
-                        </a>
-                    </li>
-                }
-            </ul>
+            if none && whole {
+                <div class="state mt-8" data-empty="">
+                    <h2 class="state-title">(t!(recipes_none_title))</h2>
+                    <p class="state-text">(t!(recipes_none))</p>
+                    <p class="mt-2 flex flex-wrap justify-center gap-3">
+                        <a class="btn" href=(href!(new::blank))>(t!(recipes_new))</a>
+                        <a class="btn btn-quiet" href=(href!(import::ask))>(t!(recipes_import))</a>
+                    </p>
+                </div>
+            } else if none {
+                <div class="state mt-8" data-empty="">
+                    <h2 class="state-title">(t!(recipes_none_found))</h2>
+                    <p class="state-text">(t!(recipes_none_found_text, q: searched.as_str()))</p>
+                    <p class="mt-2">
+                        <a class="btn btn-quiet" href=(href!(list))>(t!(recipes_all))</a>
+                    </p>
+                </div>
+            } else {
+                <div class="mt-8">cards(cards: shown)</div>
+            }
             if let Some(next) = next {
                 <p class="mt-8 text-center">
                     <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(recipes_more))</a>
@@ -243,18 +340,28 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
             recipe.image_height,
         )
     });
-    let ingredients: Vec<String> = recipe.ingredients.0.iter().map(line).collect();
-    let steps = recipe.instructions.0;
+    let ingredients = taken(&recipe.ingredients.0, recipe.servings, recipe.servings);
+    let uses = used(&recipe.ingredients.0, &recipe.instructions.0, &ingredients);
+    let steps: Vec<_> = recipe
+        .instructions
+        .0
+        .into_iter()
+        .zip(uses)
+        .enumerate()
+        .map(|(at, (step, uses))| (at + 1, step, uses))
+        .collect();
+    let (any_ingredient, any_step) = (!ingredients.is_empty(), !steps.is_empty());
+    let edit = href!(_form::edit, recipe_id: id).resolve(cx).to_string();
 
     Ok(view! {
-        <main class="page" data-recipe=(recipe.id)>
-            <p class="text-sm"><a class="link" href=(href!(list))>(t!(recipes_title))</a></p>
-            // A title someone typed, or a site wrote: it may be one long
-            // word.
-            <h1 class="h1 mt-2 wrap-break-word">(recipe.title)</h1>
+        <main class="mx-auto w-full max-w-5xl px-4 pb-12 md:px-8 md:pt-8" data-recipe=(recipe.id)>
+            <p class="py-4 text-sm md:pt-0">
+                <a class="link" href=(href!(list))>(t!(recipes_title))</a>
+            </p>
+            // The picture first, large: from edge to edge on a phone.
             if let Some((picture, width, height)) = picture {
                 <img
-                    class="mt-6 h-auto w-full rounded-xl"
+                    class="-mx-4 block aspect-4/3 w-[calc(100%+2rem)] max-w-none bg-sunken object-cover sm:mx-0 sm:w-full sm:rounded-xl md:aspect-2/1"
                     src=(picture)
                     width=(width)
                     height=(height)
@@ -262,64 +369,128 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     data-picture=""
                 >
             }
+            // A title someone typed, or a site wrote: it may be one long
+            // word.
+            <h1 class="mt-6 font-serif text-4xl font-semibold tracking-tight wrap-break-word md:mt-8 md:text-5xl">
+                (recipe.title)
+            </h1>
             if !recipe.description.is_empty() {
-                <p class="mt-6 whitespace-pre-line text-lg text-ink-muted">
-                    (recipe.description)
-                </p>
+                <p class="lead mt-4 max-w-2xl whitespace-pre-line">(recipe.description)</p>
             }
-            <dl class="mt-6 flex flex-wrap gap-x-10 gap-y-3 text-sm">
+            <dl class="mt-6 flex flex-wrap gap-x-10 gap-y-3">
                 if recipe.prep_minutes > 0 {
                     <div>
-                        <dt class="text-ink-muted">(t!(recipe_prep))</dt>
-                        <dd data-prep=(recipe.prep_minutes)>
+                        <dt class="small">(t!(recipe_prep))</dt>
+                        <dd class="font-serif text-2xl font-semibold" data-prep=(recipe.prep_minutes)>
                             (t!(recipe_minutes, minutes: recipe.prep_minutes))
                         </dd>
                     </div>
                 }
                 if recipe.cook_minutes > 0 {
                     <div>
-                        <dt class="text-ink-muted">(t!(recipe_cook))</dt>
-                        <dd data-cook=(recipe.cook_minutes)>
+                        <dt class="small">(t!(recipe_cook))</dt>
+                        <dd class="font-serif text-2xl font-semibold" data-cook=(recipe.cook_minutes)>
                             (t!(recipe_minutes, minutes: recipe.cook_minutes))
                         </dd>
                     </div>
                 }
                 <div>
-                    <dt class="text-ink-muted">(t!(recipe_servings))</dt>
-                    <dd data-servings=(recipe.servings)>(recipe.servings)</dd>
+                    <dt class="small">(t!(recipe_servings))</dt>
+                    <dd class="font-serif text-2xl font-semibold" data-servings=(recipe.servings)>
+                        (recipe.servings)
+                    </dd>
                 </div>
             </dl>
-            <p class="mt-6">
-                <a class="btn" href=(href!(_cook::cook, recipe_id: id)) data-action="cook">
+            <p class="mt-6 flex flex-wrap gap-3">
+                <a
+                    class="btn min-h-14 px-8 text-lg"
+                    href=(href!(_cook::cook, recipe_id: id))
+                    data-action="cook"
+                >
                     (t!(recipe_cook_it))
                 </a>
             </p>
 
-            <h2 class="h2 mt-10">(t!(recipe_ingredients))</h2>
-            <ul class="mt-4 list-disc space-y-1 pl-6" data-ingredients=(ingredients.len())>
-                for ingredient in ingredients {
-                    <li>(ingredient)</li>
-                }
-            </ul>
-
-            <h2 class="h2 mt-10">(t!(recipe_instructions))</h2>
-            <ol class="mt-4 list-decimal space-y-3 pl-6" data-instructions=(steps.len())>
-                for step in steps {
-                    <li class="whitespace-pre-line">
-                        (step.text)
-                        if let Some(minutes) = step.timer_minutes {
-                            <span class="small ml-2" data-timer=(minutes)>
-                                (t!(recipe_minutes, minutes: minutes))
-                            </span>
+            // Read from a step away: the ingredients stay beside the steps
+            // where there is room, each amount again next to the step that
+            // uses it.
+            <div class="mt-10 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
+                <section class="lg:sticky lg:top-8 lg:self-start" aria-labelledby="recipe-ingredients">
+                    <h2 id="recipe-ingredients" class="h2">(t!(recipe_ingredients))</h2>
+                    if !any_ingredient {
+                        <p class="small mt-4" data-empty="ingredients">
+                            (t!(recipe_no_ingredient))
+                            " "
+                            <a class="link" href=(edit.as_str())>(t!(recipe_edit))</a>
+                        </p>
+                    }
+                    <ul class="mt-4 text-lg empty:hidden" data-ingredients=(ingredients.len())>
+                        for ingredient in ingredients {
+                            <li
+                                class="flex gap-4 border-b border-line py-3"
+                                data-ingredient=(ingredient.line())
+                            >
+                                <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
+                                    (ingredient.amount)
+                                </span>
+                                <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                            </li>
                         }
-                    </li>
-                }
-            </ol>
+                    </ul>
+                </section>
+                <section class="mt-10 lg:mt-0" aria-labelledby="recipe-steps">
+                    <h2 id="recipe-steps" class="h2">(t!(recipe_instructions))</h2>
+                    if !any_step {
+                        <p class="small mt-4" data-empty="instructions">
+                            (t!(cook_no_step))
+                            " "
+                            <a class="link" href=(edit.as_str())>(t!(recipe_edit))</a>
+                        </p>
+                    }
+                    <ol class="mt-4 grid gap-8 empty:hidden" data-instructions=(steps.len())>
+                        for (number, step, uses) in steps {
+                            <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3" data-step=(number)>
+                                <span
+                                    class="font-serif text-3xl font-semibold text-accent tabular-nums"
+                                    aria-hidden="true"
+                                >
+                                    (number)
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="whitespace-pre-line text-xl wrap-break-word">(step.text)</p>
+                                    if !uses.is_empty() {
+                                        <ul
+                                            class="mt-3 flex flex-wrap gap-2"
+                                            aria-label=(t!(recipe_step_uses))
+                                            data-uses=(uses.len())
+                                        >
+                                            for one in uses {
+                                                <li class="amount" data-use=(one.line())>
+                                                    if let Some(amount) = one.amount {
+                                                        <strong class="font-semibold">(amount)</strong>
+                                                        " "
+                                                    }
+                                                    (one.name)
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    if let Some(minutes) = step.timer_minutes {
+                                        <p class="small mt-3" data-timer=(minutes)>
+                                            (t!(cook_timer, minutes: minutes))
+                                        </p>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                </section>
+            </div>
 
-            <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6 text-sm">
+            <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6">
                 <a
                     class="btn btn-quiet"
-                    href=(href!(_form::edit, recipe_id: id))
+                    href=(edit.as_str())
                     data-action="edit"
                 >
                     (t!(recipe_edit))

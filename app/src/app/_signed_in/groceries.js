@@ -11,6 +11,10 @@
 
   const count = root.querySelector("[data-groceries-checked]");
   const failed = root.querySelector("[data-groceries-failed]");
+  // How far along the shop is, and that everything is in the basket.
+  const meter = root.querySelector("[data-groceries-meter]");
+  const done = root.querySelector("[data-groceries-done]");
+  const items = root.querySelectorAll("[data-item]").length;
   // The tutorial, when the groceries are the step it is at: the last one,
   // done by the first item said, and the tutorial with it.
   const tutorial = document.querySelector('[data-tutorial-banner="groceries"]');
@@ -20,9 +24,10 @@
     item.button.setAttribute("aria-checked", String(item.wanted));
     // What the form does next, were it posted without this script.
     item.form.action = item.wanted ? item.form.dataset.uncheck : item.form.dataset.check;
-    if (count) {
-      count.textContent = String(root.querySelectorAll('[data-item][data-checked="true"]').length);
-    }
+    const checked = root.querySelectorAll('[data-item][data-checked="true"]').length;
+    if (count) count.textContent = String(checked);
+    if (meter) meter.value = checked;
+    if (done) done.hidden = checked < items;
   };
 
   // Says `checked` of `item` to its page, and answers whether it was done.

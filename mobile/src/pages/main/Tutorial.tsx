@@ -15,6 +15,7 @@ import {
   useTutorial,
 } from '../../lib/tutorial.js';
 import { Button } from '../../ui/Button.js';
+import { Meter } from '../../ui/Meter.js';
 import type { TabKey } from './App.js';
 import './Tutorial.css';
 
@@ -152,6 +153,11 @@ export function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => 
       <text id="tutorial-at" className="label">
         {`${t('tutorial.title')} · ${t('cook.step_of', { number: stepNumber(current), count })}`}
       </text>
+      <Meter
+        id="tutorial-meter"
+        value={tutorial.steps.filter(({ completed }) => completed).length}
+        max={count}
+      />
       {all && <text className="muted">{t('tutorial.text')}</text>}
       {shown.map(({ step, completed }) => {
         const guide = GUIDES[step];

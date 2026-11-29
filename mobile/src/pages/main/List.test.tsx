@@ -79,7 +79,7 @@ describe('list', () => {
     const { container } = render(<List />);
     await waitFor(() => expect(find('meal-e1')).not.toBeNull());
     expect(asked(fetchMock).map((one) => one.url)).toEqual(['http://api.test/v1/list']);
-    expect(texts(container, '.rcard__title')).toEqual(['Supper', 'Bread']);
+    expect(texts(container, '.pcard__title')).toEqual(['Supper', 'Bread']);
     expect(texts(container, '.meal__made-of')).toEqual(['Bread · Soup']);
     expect(texts(container, '.meal__serves')).toEqual(['Serves 4', 'Serves 1']);
     // A dish shows the picture of the first of its recipes that has one.
@@ -109,7 +109,7 @@ describe('list', () => {
     expect(sent.method).toBe('POST');
     expect(sent.url).toBe('http://api.test/v1/list/generate');
     expect(find('list-done')!.textContent).toBe('Your list is generated.');
-    expect(texts(container, '.rcard__title')).toEqual(['Supper']);
+    expect(texts(container, '.pcard__title')).toEqual(['Supper']);
     expect(find('list-count')!.textContent).toBe('1 meal');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

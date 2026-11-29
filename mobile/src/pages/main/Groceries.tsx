@@ -9,6 +9,8 @@ import { useShown } from '../../lib/lifecycle.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
+import { Loading } from '../../ui/Loading.js';
+import { Meter } from '../../ui/Meter.js';
 import './Groceries.css';
 
 /** `quantity` of the item, as a person reads it: `300 g`, `2`. */
@@ -112,11 +114,25 @@ export function Groceries() {
         </text>
       )}
       {items !== null && count === 0 && (failure === null || offline) && (
-        <EmptyState id="groceries-none" text={t('groceries.empty')} />
+        <EmptyState
+          id="groceries-none"
+          title={t('groceries.empty.title')}
+          text={t('groceries.empty')}
+        />
       )}
+      {items === null && failure === null && <Loading id="groceries-loading" kind="rows" />}
       {count > 0 && (
-        <text id="groceries-count" className="muted">
-          {t('groceries.in_basket', { checked: inBasket, count })}
+        // How far along the shop is.
+        <view className="groceries__progress">
+          <text id="groceries-count" className="label">
+            {t('groceries.in_basket', { checked: inBasket, count })}
+          </text>
+          <Meter id="groceries-meter" value={inBasket} max={count} />
+        </view>
+      )}
+      {count > 0 && inBasket === count && (
+        <text id="groceries-all-in" className="notice notice--done">
+          {t('groceries.all_in')}
         </text>
       )}
       {count > 0 && (
@@ -129,11 +145,12 @@ export function Groceries() {
             const on = (part: string) => (item.checked ? ` ${part}--checked` : '');
             const state = t(item.checked ? 'groceries.checked' : 'groceries.unchecked');
             return (
-              // The whole row: easy to reach, a basket in the other hand.
+              // The whole row, and a tall one: reached with the thumb of the
+              // hand that holds the phone, a basket in the other.
               <view
                 key={item.id}
                 id={`grocery-${item.id}`}
-                className={index > 0 ? 'row row--divided' : 'row'}
+                className={`row grocery${index > 0 ? ' row--divided' : ''}${on('grocery')}`}
                 accessibility-element={true}
                 accessibility-label={[item.name, bought, state].filter(Boolean).join(', ')}
                 accessibility-traits="button"
@@ -142,7 +159,7 @@ export function Groceries() {
                 <view className={`grocery__box${on('grocery__box')}`}>
                   {item.checked && <text className="grocery__tick">✓</text>}
                 </view>
-                <text className={`body grocery__name${on('grocery__name')}`}>{item.name}</text>
+                <text className={`grocery__name${on('grocery__name')}`}>{item.name}</text>
                 {bought !== '' && (
                   <view className="grocery__amounts">
                     <text className={`grocery__amount${on('grocery__amount')}`}>{bought}</text>

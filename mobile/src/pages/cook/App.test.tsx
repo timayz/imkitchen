@@ -34,7 +34,11 @@ const soup = {
   id: 'r1',
   title: 'Soup',
   ingredients: [{ name: 'water', quantity: 1.5, unit: 'l' }, { name: 'salt' }],
-  instructions: [{ text: 'Boil.', timer_minutes: 10 }, { text: 'Season.' }, { text: 'Serve.' }],
+  instructions: [
+    { text: 'Boil.', timer_minutes: 10, ingredients: [0] },
+    { text: 'Season.', ingredients: [1] },
+    { text: 'Serve.' },
+  ],
   prep_minutes: 5,
   cook_minutes: 0,
   servings: 2,
@@ -79,19 +83,27 @@ describe('cook', () => {
     expect(text('cook-title')).toBe('Soup');
     expect(text('cook-progress')).toBe('Step 1 of 3');
     expect(text('cook-step')).toBe('Boil.');
-    const rows = [...container.querySelectorAll('#cook-ingredients .row')].map((row) =>
-      [...row.querySelectorAll('text')].map((one) => one.textContent)
-    );
-    expect(rows).toEqual([
-      ['water', '1.5 l'],
-      ['salt', ''],
+    const texts = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((row) =>
+        [...row.querySelectorAll('text')].map((one) => one.textContent)
+      );
+    expect(texts('.cook__ingredient')).toEqual([
+      ['1.5 l', 'water'],
+      ['', 'salt'],
     ]);
+    // The step with how much it takes of what it names, and how far along.
+    expect(texts('#cook-uses .uses__chip')).toEqual([['1.5 l', 'water']]);
+    const lit = () => container.querySelectorAll('#cook-marks .meter__mark--on').length;
+    expect(container.querySelectorAll('#cook-marks .meter__mark')).toHaveLength(3);
+    expect(lit()).toBe(1);
     // There is no step before the first.
     tap('cook-previous');
     expect(text('cook-progress')).toBe('Step 1 of 3');
 
     tap('cook-next');
     expect(text('cook-step')).toBe('Season.');
+    expect(texts('#cook-uses .uses__chip')).toEqual([['salt']]);
+    expect(lit()).toBe(2);
     tap('cook-next');
     expect(text('cook-progress')).toBe('Step 3 of 3');
     expect(find('cook-next')).toBeNull();

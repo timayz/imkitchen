@@ -50,11 +50,12 @@ the four read as one product:
 
 | Part | Classes |
 | --- | --- |
-| text | `brand`, `h1`, `h2`, `lead`, `small`, `link` |
+| text | `brand`, `h1`, `h2`, `lead`, `small`, `eyebrow`, `link` |
 | what acts | `btn`, with `btn-quiet`, `btn-danger`, `btn-sm` |
 | a field | `label`, `input`, `field-error` |
 | what a page says of what was asked | `notice`, with `notice-done`, `notice-warning`, `notice-error` |
-| surfaces | `page`, `card`, `empty`, `disclosure` |
+| surfaces | `page`, `card`, `empty`, `state` (with `state-title`, `state-text`), `disclosure` |
+| a recipe | `amount` (how much a step takes of what it names), `meter` (a `<progress>`) |
 | lists | `facts`, `tab` and `tab-current`, `table` inside a `table-scroll` |
 
 `dense` on the `<body>` makes the same parts lower and smaller: admin, whose

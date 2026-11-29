@@ -203,7 +203,7 @@ jobs:
             xcrun simctl io "$udid" screenshot "smoke/main-$appearance.png"
             # The component gallery, a section a screen: a debug build opens
             # the page `IMKITCHEN_PAGE` names instead of main.
-            for section in colors type shapes buttons fields cards photo empty bars; do
+            for section in colors type shapes buttons fields cards steps loading empty bars; do
               xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
               SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=$section" \
                 xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \

@@ -3,11 +3,20 @@
   flex: 1;
 }
 
-/* Read from a step away, hands busy. */
+/* What is being cooked, said once, small: the step is what is read. */
+.cook__title {
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  color: var(--color-ink);
+  letter-spacing: var(--tracking-tight);
+}
+
+/* Read from across the counter, hands busy. */
 .cook__text {
   font-family: var(--font-text);
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
   color: var(--color-ink);
 }
 
@@ -51,8 +60,36 @@
   color: var(--color-on-accent);
 }
 
+/* Everything the recipe takes, under the step: how much first, heavier. */
+.cook__ingredients {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-line);
+}
+
 .cook__ingredient {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.cook__amount {
+  width: 96px;
+  flex-shrink: 0;
+  font-family: var(--font-strong);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  color: var(--color-ink);
+}
+
+.cook__name {
   flex: 1;
+  font-family: var(--font-text);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  color: var(--color-ink);
 }
 
 .cook__stop {
@@ -69,9 +106,9 @@
 }
 
 .cook__side {
-  flex: 1;
+  flex: 2;
 }
 
 .cook__main {
-  flex: 2;
+  flex: 3;
 }

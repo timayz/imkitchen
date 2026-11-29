@@ -1,4 +1,4 @@
-import { render, waitFor } from '@lynx-js/react/testing-library';
+import { fireEvent, render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { open, close, kept } = vi.hoisted(() => ({
@@ -34,7 +34,11 @@ const soup = {
     { name: 'eggs', quantity: 2 },
     { name: 'salt' },
   ],
-  instructions: [{ text: 'Boil.', timer_minutes: 10 }, { text: 'Serve.' }],
+  // The api says which ingredients a step names, by their place.
+  instructions: [
+    { text: 'Boil the water with salt.', timer_minutes: 10, ingredients: [0, 2] },
+    { text: 'Serve.' },
+  ],
   prep_minutes: 5,
   cook_minutes: 0,
   servings: 2,
@@ -68,21 +72,78 @@ describe('recipe', () => {
     expect(asked(fetchMock)[0]!.url).toBe('http://api.test/v1/recipes/r1');
     expect(find('recipe-title')!.textContent).toBe('Soup');
     expect(find('recipe-image')!.getAttribute('src')).toBe('http://api.test/v1/images/1200/a.webp');
-    const rows = [...container.querySelectorAll('.row')].map((row) =>
-      [...row.querySelectorAll('text')].map((text) => text.textContent)
-    );
-    expect(rows).toEqual([
+    const rows = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((row) =>
+        [...row.querySelectorAll('text')].map((text) => text.textContent)
+      );
+    expect(rows('.recipe__fact')).toEqual([
       // No cooking time: the recipe says none.
       ['Préparation', '5 min'],
       ['Personnes', '2'],
-      ['water', '1,5 l'],
-      ['eggs', '2'],
-      ['salt', ''],
+    ]);
+    // How much first, then of what.
+    expect(rows('.recipe__ingredient')).toEqual([
+      ['1,5 l', 'water'],
+      ['2', 'eggs'],
+      ['', 'salt'],
     ]);
     const steps = [...find('recipe-instructions')!.querySelectorAll('.recipe__step-body')].map(
       (step) => [...step.querySelectorAll('text')].map((text) => text.textContent)
     );
-    expect(steps).toEqual([['Boil.', 'Puis attendre 10 min'], ['Serve.']]);
+    // Each step with how much it takes of what it names.
+    expect(steps).toEqual([
+      ['Boil the water with salt.', '1,5 l', 'water', 'salt', 'Puis attendre 10 min'],
+      ['Serve.'],
+    ]);
+    expect(find('recipe-step-1-uses')).toBeNull();
+  });
+
+  it('shows the shape of the recipe until it is read', async () => {
+    let read: (response: Response) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((resolve) => (read = resolve)));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-loading')).not.toBeNull());
+    read(answer(200, soup));
+    await waitFor(() => expect(find('recipe-title')).not.toBeNull());
+    expect(find('recipe-loading')).toBeNull();
+  });
+
+  it('keeps the step the user says they are at, and where the page was', async () => {
+    fetchMock.mockResolvedValue(answer(200, soup));
+    const first = render(<App />);
+    await waitFor(() => expect(find('recipe-step-1')).not.toBeNull());
+    expect(find('recipe-here')).toBeNull();
+    tap('recipe-step-1');
+    await waitFor(() => expect(find('recipe-here')).not.toBeNull());
+    expect(find('recipe-step-1')!.getAttribute('class')).toContain('recipe__step--at');
+    await waitFor(() =>
+      expect(JSON.parse(kept.get('reading.r1')!)).toEqual({ offset: 0, step: 1 })
+    );
+
+    // The page moved, once it was laid out: where it is now is kept a
+    // moment later.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    fireEvent(
+      lynx.createSelectorQuery().select('#recipe-scroll') as unknown as Element,
+      Object.assign(new Event('bindEvent:scroll'), { detail: { scrollTop: 420.4 } })
+    );
+    await waitFor(() =>
+      expect(JSON.parse(kept.get('reading.r1')!)).toEqual({ offset: 420, step: 1 })
+    );
+
+    // Closed, by the user or by the system, and opened again: the step is
+    // still the one they are at.
+    first.unmount();
+    render(<App />);
+    await waitFor(() => expect(find('recipe-here')).not.toBeNull());
+    expect(find('recipe-step-1')!.getAttribute('class')).toContain('recipe__step--at');
+    // And the page is laid out where it was.
+    expect(find('recipe-scroll')!.getAttribute('initial-scroll-offset')).toBe('420');
+
+    // Tapped again, they no longer are.
+    tap('recipe-step-1');
+    await waitFor(() => expect(find('recipe-here')).toBeNull());
+    expect(JSON.parse(kept.get('reading.r1')!)).toEqual({ offset: 420 });
   });
 
   it('opens the form on the recipe', async () => {

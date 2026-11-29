@@ -72,6 +72,12 @@
     @apply text-sm text-ink-muted;
   }
 
+  /* What names what follows, above it: a part of a card, the step being
+     read. */
+  .eyebrow {
+    @apply text-sm font-semibold text-accent;
+  }
+
   /* A link within a text is told by more than its colour. */
   .link {
     @apply cursor-pointer font-medium text-accent underline underline-offset-2 hover:text-accent-strong;
@@ -138,6 +144,42 @@
   /* What shows where there is nothing yet. */
   .empty {
     @apply rounded-lg border border-line px-5 py-8 text-center text-ink-muted;
+  }
+
+  /* The same with a title and a way out of it: a list with nothing in it
+     yet, a page that is not there, a thing that could not be read. */
+  .state {
+    @apply flex flex-col items-center gap-3 rounded-lg border border-line px-5 py-10 text-center;
+  }
+
+  .state-title {
+    @apply font-serif text-xl font-semibold text-ink;
+  }
+
+  .state-text {
+    @apply max-w-md text-ink-muted;
+  }
+
+  /* How much of what, beside the step that uses it. */
+  .amount {
+    @apply rounded-full bg-accent-soft px-3 py-1 text-sm text-ink;
+  }
+
+  /* How far along: `<progress>`, drawn the same by every browser. */
+  .meter {
+    @apply block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-sunken;
+  }
+
+  .meter::-webkit-progress-bar {
+    @apply bg-sunken;
+  }
+
+  .meter::-webkit-progress-value {
+    @apply rounded-full bg-accent;
+  }
+
+  .meter::-moz-progress-bar {
+    @apply rounded-full bg-accent;
   }
 
   /* What can be opened to do what cannot be taken back. */

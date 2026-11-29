@@ -92,6 +92,18 @@ describe('groceries', () => {
       'flour, 500 g, in the basket'
     );
     expect(find('groceries-none')).toBeNull();
+    // How far along the shop is, and that there is still something to buy.
+    expect(find('groceries-meter')!.querySelector('.meter__fill')!.getAttribute('style')).toContain(
+      '33%'
+    );
+    expect(find('groceries-all-in')).toBeNull();
+  });
+
+  it('says so once everything is in the basket', async () => {
+    api([{ ...flour, checked: true }]);
+    render(<Groceries />);
+    await waitFor(() => expect(find('groceries-all-in')).not.toBeNull());
+    expect(find('groceries-count')!.textContent).toBe('1 / 1 in the basket');
   });
 
   it('says so when the list takes nothing', async () => {

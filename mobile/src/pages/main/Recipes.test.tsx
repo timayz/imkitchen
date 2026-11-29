@@ -120,7 +120,9 @@ describe('recipes', () => {
       'http://api.test/v1/recipes',
       'http://api.test/v1/recipes?q=cr%C3%A8me',
     ]);
-    expect(find('recipes-none')!.textContent).toBe('No recipe is found.');
+    expect(find('recipes-none')!.textContent).toBe(
+      'Nothing matches “crème” in the titles or the ingredients of your recipes.'
+    );
   });
 
   it('says what went wrong, and reads again when asked', async () => {
@@ -173,7 +175,7 @@ describe('recipes', () => {
     await waitFor(() => expect(find('recipes-kept')).not.toBeNull());
     expect(find('recipes-error')).not.toBeNull();
     const titles = () =>
-      [...container.querySelectorAll('.rcard__title')].map((el) => el.textContent);
+      [...container.querySelectorAll('.pcard__title')].map((el) => el.textContent);
     expect(titles()).toEqual(['Bread', 'Soup']);
     tap('recipe-r1');
     expect(open.mock.calls[0]![0].scheme).toContain('bundle=recipe.lynx.bundle');

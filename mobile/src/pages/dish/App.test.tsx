@@ -66,7 +66,7 @@ describe('dish', () => {
     await waitFor(() => expect(find('dish-name')).not.toBeNull());
     expect(asked(fetchMock)[0]!.url).toBe('http://api.test/v1/plats/p1');
     expect(find('dish-name')!.textContent).toBe('Supper');
-    const titles = [...container.querySelectorAll('.rcard__title')].map((el) => el.textContent);
+    const titles = [...container.querySelectorAll('.pcard__title')].map((el) => el.textContent);
     expect(titles).toEqual(['Bread', 'Soup']);
     expect(find('dish-no-recipe')).toBeNull();
   });
