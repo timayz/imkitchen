@@ -32,7 +32,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use timada_core::unix_now;
 use timada_identity::{
-    CodeVerifier, Command, HmacCodeVerifier, LoginContext, RootAccount, UserState,
+    CodeVerifier, Command, HmacCodeVerifier, LoginContext, RootAccount, SessionState, UserState,
 };
 use utoipa::ToSchema;
 
@@ -47,6 +47,10 @@ const CODE_PURPOSE: &str = "email-code";
 
 /// The most of a `User-Agent` the sign-in history keeps.
 const USER_AGENT_MAX_LEN: usize = 512;
+
+/// How long a session in use goes before it is written again, in seconds:
+/// how exactly the account says when each of its devices was last used.
+const USE_NOTED_EVERY_SECS: u64 = 24 * 3600;
 
 /// The command gateway of identity.
 pub type Identity = Command<Executor>;
@@ -237,11 +241,13 @@ impl FromRequestParts<AppState> for Session {
         };
 
         // Sliding expiration: past half its lifetime, the session is
-        // extended for a full one. Best effort: the request goes on with
-        // the session as it is whatever happens here.
+        // extended for a full one; and a day after it was last written,
+        // which is what its user reads as the day it was last used. Best
+        // effort: the request goes on with the session as it is whatever
+        // happens here.
         let lifetime = state.auth.session_lifetime_secs;
         let mut expires_at = resolved.session.expires_at;
-        if expires_at.saturating_sub(now) < lifetime / 2 {
+        if extended_at(&resolved.session, now, lifetime) {
             match identity.refresh_session(&token_hash, now + lifetime).await {
                 Ok(true) => expires_at = now + lifetime,
                 Ok(false) => {}
@@ -255,6 +261,14 @@ impl FromRequestParts<AppState> for Session {
             expires_at,
         })
     }
+}
+
+/// Whether a request at `now` (unix seconds) extends `session`, which
+/// lasts `lifetime` seconds once extended.
+fn extended_at(session: &SessionState, now: u64, lifetime: u64) -> bool {
+    let written_at = session.refreshed_at.unwrap_or(session.started_at);
+    session.expires_at.saturating_sub(now) < lifetime / 2
+        || now.saturating_sub(written_at) >= USE_NOTED_EVERY_SECS
 }
 
 /// The session of an administrator. Taking it is what makes a route refuse
@@ -283,6 +297,32 @@ impl FromRequestParts<AppState> for Admin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_in_use_is_extended_past_half_its_life_and_once_a_day() {
+        let lifetime = 30 * 24 * 3600;
+        let started_at = 1_000_000;
+        let session = |refreshed_at: Option<u64>| SessionState {
+            started_at,
+            refreshed_at,
+            expires_at: refreshed_at.unwrap_or(started_at) + lifetime,
+            ..SessionState::default()
+        };
+        let day = USE_NOTED_EVERY_SECS;
+        assert!(!extended_at(&session(None), started_at + day - 1, lifetime));
+        assert!(extended_at(&session(None), started_at + day, lifetime));
+        let again = started_at + day;
+        assert!(!extended_at(&session(Some(again)), again + 60, lifetime));
+        assert!(extended_at(&session(Some(again)), again + day, lifetime));
+        // A session shorter than two days is extended past half of it.
+        let short = SessionState {
+            started_at,
+            expires_at: started_at + 3600,
+            ..SessionState::default()
+        };
+        assert!(!extended_at(&short, started_at + 1799, 3600));
+        assert!(extended_at(&short, started_at + 1801, 3600));
+    }
 
     #[test]
     fn the_token_is_read_from_a_bearer_authorization() {

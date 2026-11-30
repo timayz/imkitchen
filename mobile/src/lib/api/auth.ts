@@ -6,7 +6,7 @@ import {
   saveSession,
 } from '../session.js';
 import { spoken } from '../i18n/index.js';
-import { at, command, request } from './client.js';
+import { at, command, read, request } from './client.js';
 import { type Settings, getSettings } from './settings.js';
 
 /**
@@ -160,4 +160,41 @@ export function changePassword(currentPassword: string, password: string): Promi
 /** Ends every other session of the user; the one of this device stays. */
 export function signOutEverywhereElse(): Promise<void> {
   return command('POST', ['account', 'sign-out-everywhere']);
+}
+
+/** A device the account is signed in on: a session of the user. */
+export interface Device {
+  id: string;
+  /** What signed in, when the api knows it: a browser, or `imkitchen`. */
+  app: string | null;
+  /** The system the device runs, when the api knows it. */
+  system: string | null;
+  /** Unix seconds. */
+  started_at: number;
+  /** Unix seconds, exact to the day. */
+  last_used_at: number;
+  /** Whether it is this device. */
+  current: boolean;
+}
+
+/** The devices the user is signed in on, this one first. */
+export async function getDevices(): Promise<Device[]> {
+  const answer = await read<{ sessions: Device[] }>(['account', 'sessions']);
+  return answer.sessions;
+}
+
+/** Signs the device `id` out: it is refused at its next request. */
+export function signOutDevice(id: string): Promise<void> {
+  return command('DELETE', ['account', 'sessions', id]);
+}
+
+/**
+ * Deletes the account of the user, for who types its password once more,
+ * with all it keeps; and forgets the session of this device, which the api
+ * ended with every other.
+ */
+export async function deleteAccount(password: string): Promise<void> {
+  // Not a `command`: nothing is left to read again once it went through.
+  await request<void>(at('account', 'delete'), { method: 'POST', body: { password } });
+  await clearSession();
 }

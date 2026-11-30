@@ -57,7 +57,9 @@ function api(language?: string) {
       ? answer(200, JSON.stringify({ list, language }))
       : String(url).endsWith('/v1/tutorial')
         ? answer(200, JSON.stringify(tutorial))
-        : answer(200, me)
+        : String(url).endsWith('/v1/account/sessions')
+          ? answer(200, JSON.stringify({ sessions: [] }))
+          : answer(200, me)
   );
 }
 

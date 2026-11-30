@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 6] = [
+const APPLIED: [Migration<'static>; 7] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -175,10 +175,30 @@ const APPLIED: [Migration<'static>; 6] = [
             DELETE FROM subscriber WHERE key = 'imkitchen-api/recipes';
             DELETE FROM dead_letter WHERE subscriber = 'imkitchen-api/recipes';",
     ),
+    Migration::up(
+        "0007_sessions",
+        // One row per session that is neither ended nor expired, for its
+        // user's list of the devices they are signed in on: the snapshot
+        // of a projection of its stream, as the rows of `recipes` are.
+        // `started_at_ms` is what a "sign out everywhere" is compared to.
+        "CREATE TABLE sessions (
+                id TEXT NOT NULL PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                user_agent TEXT,
+                started_at INTEGER NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                last_used_at INTEGER NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );
+            CREATE INDEX sessions_of ON sessions (user_id, expires_at);
+            CREATE INDEX sessions_over ON sessions (expires_at);",
+    ),
 ];
 
 /// The tables [`MIGRATIONS`] creates: all of them read models.
-const READ_MODELS: &[&str] = &["recipes", "images", "plats"];
+const READ_MODELS: &[&str] = &["recipes", "images", "plats", "sessions"];
 
 /// Every list of migrations the store's schema is made of.
 const SCHEMA: [&Migrations<'static>; 3] = [

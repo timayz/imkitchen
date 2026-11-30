@@ -255,6 +255,7 @@ async fn the_reference_describes_what_the_api_serves() {
     assert_eq!(
         operations,
         [
+            "DELETE /v1/account/sessions/{id}",
             "DELETE /v1/admin/images/{id}",
             "DELETE /v1/admin/recipes/{id}",
             "DELETE /v1/admin/users/{id}",
@@ -268,6 +269,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "GET /health",
             "GET /ready",
             "GET /v1/account",
+            "GET /v1/account/sessions",
             "GET /v1/admin/users/{id}",
             "GET /v1/groceries",
             "GET /v1/images/{size}/{file}",
@@ -278,6 +280,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "GET /v1/recipes/{id}",
             "GET /v1/settings",
             "GET /v1/tutorial",
+            "POST /v1/account/delete",
             "POST /v1/account/sign-out-everywhere",
             "POST /v1/admin/users/{id}/sign-out",
             "POST /v1/auth/password-reset",

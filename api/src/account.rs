@@ -7,20 +7,28 @@
 //! asked again with it, it answers 201 and the session ([`SignedIn`]). The
 //! root account is the exception: its configured password signs it in at
 //! once, so root gets in while no mail leaves.
+//!
+//! A user sees the devices they are signed in on ([`sessions`]) and signs
+//! one of them out; and deletes their own account, their password checked
+//! once more.
+
+mod sessions;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use evento::{ProjectionAggregate, WriteError};
+use imkitchen_aggregates::identity::{Deleted, Ended, SessionsRevoked};
 use serde::{Deserialize, Serialize};
 use timada_core::unix_now;
 use timada_identity::{
     ChallengePurpose, ChangePassword, IdentityError, PASSWORD_MAX_LEN, PASSWORD_MIN_LEN,
     RegisterWithPassword, ResetPassword, SignInRoot, SignInWithPassword, hash_password,
-    normalize_email,
+    normalize_email, session_id, session_projection, verify_password,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -33,8 +41,16 @@ use crate::openapi::{ACCOUNT, AUTH};
 use crate::server::AppState;
 use crate::suspension;
 
+pub use self::sessions::{SUBSCRIPTION, subscription};
+
 /// The refusal when an address tried too many passwords.
 pub const TOO_MANY_SIGN_INS: &str = "too_many_sign_ins";
+/// The session is not one of the user's, or is none at all.
+pub const SESSION_NOT_FOUND: &str = "session_not_found";
+
+/// How often a write that lost a race on its stream is decided again, from
+/// what the stream holds then.
+const WRITE_ATTEMPTS: usize = 3;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -46,6 +62,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(update_profile))
         .routes(routes!(change_password))
         .routes(routes!(sign_out_everywhere))
+        .routes(routes!(devices))
+        .routes(routes!(sign_out_device))
+        .routes(routes!(delete_account))
 }
 
 /// The code is on its way: the same request with it finishes.
@@ -443,6 +462,200 @@ async fn sign_out_everywhere(
         )
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A device the user is signed in on: a session of theirs.
+#[derive(Serialize, ToSchema)]
+struct Device {
+    /// What `DELETE /account/sessions/{id}` takes.
+    id: String,
+    /// The application that signed in, when the device named one known
+    /// here: a browser (`Firefox`), or `imkitchen` for the mobile app.
+    #[schema(example = "Firefox")]
+    app: Option<&'static str>,
+    /// The system the device runs, when it named one known here.
+    #[schema(example = "Linux")]
+    system: Option<&'static str>,
+    /// Unix seconds: when the device signed in.
+    started_at: u64,
+    /// Unix seconds: when the session was last used, to the day.
+    last_used_at: u64,
+    /// Whether it is the session of this request.
+    current: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Devices {
+    sessions: Vec<Device>,
+}
+
+/// The devices the user is signed in on
+///
+/// One per session that still signs them in, the one of the request first
+/// (`current`), then the last used first. `last_used_at` is exact to the
+/// day: a session in use notes it once a day.
+#[utoipa::path(
+    get,
+    path = "/account/sessions",
+    tag = ACCOUNT,
+    security(("session" = [])),
+    responses((status = OK, body = Devices))
+)]
+async fn devices(State(state): State<AppState>, session: Session) -> ApiResult<Json<Devices>> {
+    let now = unix_now();
+    let current_id = session_id(&session.token_hash);
+    let mut rows = sessions::of(&state.reads(), &state.db, &session.user, now).await?;
+    // The session of the request signs in, whatever this node holds of it:
+    // one the cluster had to be asked for is read there.
+    if !rows.iter().any(|row| row.id == current_id)
+        && let Some(current) = sessions::read(&state.executor, &state.db, &current_id).await?
+    {
+        rows.push(current.into());
+    }
+    let mut sessions: Vec<Device> = rows
+        .into_iter()
+        .map(|row| {
+            let current = row.id == current_id;
+            let (app, system) = sessions::device(row.user_agent.as_deref());
+            Device {
+                id: row.id,
+                app,
+                system,
+                started_at: row.started_at as u64,
+                last_used_at: if current {
+                    now
+                } else {
+                    row.last_used_at as u64
+                },
+                current,
+            }
+        })
+        .collect();
+    sessions.sort_by(|a, b| {
+        (b.current, b.last_used_at, b.started_at, &b.id).cmp(&(
+            a.current,
+            a.last_used_at,
+            a.started_at,
+            &a.id,
+        ))
+    });
+    Ok(Json(Devices { sessions }))
+}
+
+/// Signs one device of the user out
+///
+/// The session ends: the device is refused at its next request (`401`,
+/// `signed_out`). One that ended already stays so. The session of the
+/// request may be ended this way too, as `POST /auth/sign-out` does.
+/// Someone else's session is one that does not exist.
+#[utoipa::path(
+    delete,
+    path = "/account/sessions/{id}",
+    tag = ACCOUNT,
+    security(("session" = [])),
+    params(("id" = String, Path, description = "The session's id")),
+    responses((status = NO_CONTENT, description = "The device is signed out"))
+)]
+async fn sign_out_device(
+    State(state): State<AppState>,
+    session: Session,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let theirs = session_projection()
+            .load(&id)
+            .execute(&state.executor)
+            .await?
+            .filter(|found| found.user_id == session.user.id);
+        let Some(theirs) = theirs else {
+            return Err(ApiError::refused(StatusCode::NOT_FOUND, SESSION_NOT_FOUND));
+        };
+        if theirs.ended {
+            return Ok(StatusCode::NO_CONTENT);
+        }
+        match theirs.write()?.event(&Ended).commit(&state.executor).await {
+            Ok(_) => return Ok(StatusCode::NO_CONTENT),
+            // The device extended its session meanwhile: ended all the same.
+            Err(WriteError::InvalidOriginalVersion) if attempt < WRITE_ATTEMPTS => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+/// What deletes an account: the password of who asks, checked once more.
+#[derive(Deserialize, Validate, ToSchema)]
+struct Deletion {
+    password: String,
+}
+
+/// Deletes the account of the user
+///
+/// For who knows its password (`422`, `wrong_password` otherwise). The
+/// account is gone and every session of it ends, this one too; the person
+/// may register again a moment later. What the account kept goes with it,
+/// as when an administrator deletes it (`DELETE /admin/users/{id}`). The
+/// root account is not one to delete (`403`, `not_allowed`).
+#[utoipa::path(
+    post,
+    path = "/account/delete",
+    tag = ACCOUNT,
+    security(("session" = [])),
+    request_body = Deletion,
+    responses((status = NO_CONTENT, description = "The account is deleted"))
+)]
+async fn delete_account(
+    State(state): State<AppState>,
+    session: Session,
+    Body(form): Body<Deletion>,
+) -> ApiResult<StatusCode> {
+    if session.user.is_root() {
+        return Err(IdentityError::Forbidden.into());
+    }
+    let identity = state.identity();
+    let mut verified: Option<String> = None;
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        // Deleted meanwhile, from another device: there is nothing left to
+        // delete, and the token signs nobody in.
+        let Some(user) = identity.load_user(&session.user.id).await? else {
+            return Err(ApiError::refused(
+                StatusCode::UNAUTHORIZED,
+                crate::error::SIGNED_OUT,
+            ));
+        };
+        let Some(method) = &user.password else {
+            return Err(IdentityError::NotRegistered.into());
+        };
+        // Checked against the account as written: a password changed a
+        // moment ago is the one to know.
+        if verified.as_deref() != Some(method.password_hash.as_str()) {
+            if !verify_password(method.password_hash.clone(), form.password.clone()).await? {
+                return Err(IdentityError::WrongPassword.into());
+            }
+            verified = Some(method.password_hash.clone());
+        }
+        // What identity writes when an administrator deletes an account
+        // (`Command::delete_user`, which nobody may ask of themself). The
+        // address is let go of by the subscription that follows `Deleted`
+        // (`timada_identity::index_release_subscription`), and what the
+        // account kept by the saga of `crate::deletion`.
+        let written = user
+            .write()?
+            .event(&Deleted)
+            .event(&SessionsRevoked {
+                except_session: None,
+            })
+            .commit(&state.executor)
+            .await;
+        match written {
+            Ok(_) => return Ok(StatusCode::NO_CONTENT),
+            Err(WriteError::InvalidOriginalVersion) if attempt < WRITE_ATTEMPTS => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
 }
 
 /// How many passwords an address may try within [`SIGN_IN_WINDOW_SECS`].

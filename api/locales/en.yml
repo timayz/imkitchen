@@ -15,6 +15,7 @@ errors:
   not_allowed: You are not allowed to do this.
   invalid_state: This request no longer fits the account. Start again.
   too_many_sign_ins: Too many sign-in attempts. Try again later.
+  session_not_found: This device is not signed in to your account.
   writes_paused: The service is not taking changes for the moment. Try again in a moment.
   write_not_taken: The change could not be saved. Try again.
   timed_out: This took too long. Try again.

@@ -6,14 +6,20 @@ mod helpers;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::http::{Method, StatusCode};
+use axum::body::Body;
+use axum::http::header::{CONTENT_TYPE, USER_AGENT};
+use axum::http::{Method, Request, StatusCode};
+use evento::AggregateExt;
 use helpers::api::{
     Api, Outbox, PASSWORD, credentials, invalid, refusal, register, sign_in_root, start,
 };
 use helpers::{ROOT_EMAIL, ROOT_PASSWORD, TestCluster, TestNode, eventually};
+use imkitchen_aggregates::identity;
+use imkitchen_aggregates::recipe::{Recipe, RecipeEvent};
 use imkitchen_api::auth::token_hash;
+use imkitchen_api::db::Db;
 use imkitchen_api::mail::MailError;
-use serde_json::json;
+use serde_json::{Value, json};
 use timada_identity::Command;
 
 #[tokio::test]
@@ -240,6 +246,17 @@ async fn unauthenticated_commands_are_refused() {
             Method::POST,
             "/v1/account/sign-out-everywhere".to_owned(),
             None,
+        ),
+        (Method::GET, "/v1/account/sessions".to_owned(), None),
+        (
+            Method::DELETE,
+            "/v1/account/sessions/some-session".to_owned(),
+            None,
+        ),
+        (
+            Method::POST,
+            "/v1/account/delete".to_owned(),
+            Some(json!({ "password": PASSWORD })),
         ),
         (Method::GET, format!("/v1/admin/users/{user_id}"), None),
         (Method::DELETE, format!("/v1/admin/users/{user_id}"), None),
@@ -661,6 +678,293 @@ async fn a_user_manages_their_account() {
         status,
         StatusCode::UNPROCESSABLE_ENTITY,
         "the old one is out"
+    );
+
+    api.shutdown().await;
+}
+
+/// Signs `email` in with [`PASSWORD`] from a device that names itself
+/// `user_agent`, the code being the `nth` mailed to the address; its token.
+async fn sign_in_from(
+    api: &Api,
+    outbox: &Outbox,
+    email: &str,
+    nth: usize,
+    user_agent: &str,
+) -> String {
+    let (status, body) = api
+        .post("/v1/auth/sign-in", None, credentials(email, PASSWORD, None))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let code = outbox.code(email, nth).await;
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/auth/sign-in")
+        .header(CONTENT_TYPE, "application/json")
+        .header(USER_AGENT, user_agent)
+        .body(Body::from(
+            credentials(email, PASSWORD, Some(&code)).to_string(),
+        ))
+        .unwrap();
+    let (status, _, bytes) = api.send(request).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    body["token"].as_str().unwrap().to_owned()
+}
+
+/// The devices the user `token` signs in is signed in on, as
+/// `(app, system, current)`, in the order they are answered.
+async fn devices(api: &Api, token: &str) -> Vec<(Value, Value, bool)> {
+    let (status, body) = api.get("/v1/account/sessions", Some(token)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|device| {
+            (
+                device["app"].clone(),
+                device["system"].clone(),
+                device["current"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+const FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+const PHONE: &str = "imkitchen-mobile/2.0.0 (Android 15)";
+
+#[tokio::test]
+async fn a_user_sees_their_devices_and_signs_one_out() {
+    let (api, outbox, node, _dir) = start().await;
+    let email = "alice@example.com";
+    // The session of the registration names no device.
+    let (first, _) = register(&api, &outbox, email).await;
+    let laptop = sign_in_from(&api, &outbox, email, 1, FIREFOX).await;
+    let phone = sign_in_from(&api, &outbox, email, 2, PHONE).await;
+    let (bob, _) = register(&api, &outbox, "bob@example.com").await;
+
+    // Each of hers, the one that asks first: read as the sign-ins left
+    // them, whether the subscription is as far or not.
+    let (status, listed) = api.get("/v1/account/sessions", Some(&laptop)).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let sessions = listed["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 3, "{listed}");
+    assert_eq!(
+        (&sessions[0]["app"], &sessions[0]["system"]),
+        (&json!("Firefox"), &json!("Linux"))
+    );
+    assert_eq!(sessions[0]["current"], true);
+    let now = timada_core::unix_now();
+    for session in sessions {
+        let (started, used) = (
+            session["started_at"].as_u64().unwrap(),
+            session["last_used_at"].as_u64().unwrap(),
+        );
+        assert!(started <= used && used <= now, "{session}");
+        assert!(now - started < 60, "{session}");
+    }
+    let mut others = devices(&api, &laptop).await.split_off(1);
+    others.sort_by_key(|(app, _, _)| app.to_string());
+    assert_eq!(
+        others,
+        [
+            (json!("imkitchen"), json!("Android"), false),
+            (Value::Null, Value::Null, false),
+        ]
+    );
+    assert_eq!(
+        devices(&api, &phone).await[0],
+        (json!("imkitchen"), json!("Android"), true)
+    );
+    assert_eq!(devices(&api, &bob).await.len(), 1, "his alone");
+
+    // Someone else's session is none: hers stays.
+    let phone_id = sessions
+        .iter()
+        .find(|session| session["app"] == "imkitchen")
+        .map(|session| session["id"].as_str().unwrap().to_owned())
+        .unwrap();
+    let path = format!("/v1/account/sessions/{phone_id}");
+    let (status, body) = api.call(Method::DELETE, &path, Some(&bob), None).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::NOT_FOUND, refusal("session_not_found"))
+    );
+    let (status, body) = api
+        .call(
+            Method::DELETE,
+            "/v1/account/sessions/none",
+            Some(&laptop),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::NOT_FOUND, refusal("session_not_found"))
+    );
+    let (status, _) = api.get("/v1/account", Some(&phone)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Signed out, the phone is refused at its next request, and gone from
+    // the list read next. Asked again, it stays signed out.
+    for _ in 0..2 {
+        let (status, body) = api.call(Method::DELETE, &path, Some(&laptop), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+    let (status, body) = api.get("/v1/account", Some(&phone)).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::UNAUTHORIZED, refusal("signed_out"))
+    );
+    assert_eq!(
+        devices(&api, &laptop).await,
+        [
+            (json!("Firefox"), json!("Linux"), true),
+            (Value::Null, Value::Null, false),
+        ]
+    );
+    let (status, _) = api.get("/v1/account", Some(&first)).await;
+    assert_eq!(status, StatusCode::OK, "the others stay signed in");
+
+    // Those a "sign out everywhere" ended are listed no more.
+    let (status, _) = api
+        .call(
+            Method::POST,
+            "/v1/account/sign-out-everywhere",
+            Some(&laptop),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        devices(&api, &laptop).await,
+        [(json!("Firefox"), json!("Linux"), true)]
+    );
+
+    // The rows follow: the one of the phone goes.
+    let db = Db::from(node.store.clone());
+    eventually("the row of the session that ended to go", || async {
+        let rows: i64 = db
+            .fetch_scalar("SELECT COUNT(*) FROM sessions WHERE id = ?1", (&*phone_id,))
+            .await
+            .unwrap();
+        (rows == 0).then_some(())
+    })
+    .await;
+
+    // The session that asks may end itself.
+    let (_, listed) = api.get("/v1/account/sessions", Some(&laptop)).await;
+    let own = format!(
+        "/v1/account/sessions/{}",
+        listed["sessions"][0]["id"].as_str().unwrap()
+    );
+    let (status, _) = api.call(Method::DELETE, &own, Some(&laptop), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = api.get("/v1/account/sessions", Some(&laptop)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_user_deletes_their_account() {
+    let (api, outbox, _node, _dir) = start().await;
+    let email = "alice@example.com";
+    let (first, alice_id) = register(&api, &outbox, email).await;
+    let second = sign_in_from(&api, &outbox, email, 1, PHONE).await;
+    let (bob, _) = register(&api, &outbox, "bob@example.com").await;
+    let recipe = json!({ "title": "Soup", "servings": 2, "ingredients": [{ "name": "leek" }] });
+    let (status, soup) = api.post("/v1/recipes", Some(&first), recipe).await;
+    assert_eq!(status, StatusCode::CREATED, "{soup}");
+    let soup = soup["id"].as_str().unwrap().to_owned();
+
+    // Not without the password of the account, nor with someone else's.
+    let delete = |token: &str, body: Value| {
+        let token = token.to_owned();
+        let api = &api;
+        async move { api.post("/v1/account/delete", Some(&token), body).await }
+    };
+    let (status, body) = delete(&first, json!({ "password": "not it" })).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::UNPROCESSABLE_ENTITY, refusal("wrong_password"))
+    );
+    let (status, _) = delete(&first, json!({})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = api.get("/v1/account", Some(&first)).await;
+    assert_eq!(status, StatusCode::OK, "still there");
+
+    let (status, body) = delete(&first, json!({ "password": PASSWORD })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    // Every device of hers is signed out, and she signs in no more.
+    for token in [&first, &second] {
+        let (status, body) = api.get("/v1/account", Some(token)).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::UNAUTHORIZED, refusal("signed_out"))
+        );
+    }
+    let (status, body) = api
+        .post("/v1/auth/sign-in", None, credentials(email, PASSWORD, None))
+        .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            refusal("invalid_credentials")
+        )
+    );
+    let (status, _) = api.get("/v1/account", Some(&bob)).await;
+    assert_eq!(status, StatusCode::OK, "nobody else is");
+
+    // What she kept goes with the account.
+    eventually("her recipe to be deleted", || async {
+        let events = evento::read::<Recipe>(&soup)
+            .decode(&api.state.executor)
+            .await
+            .unwrap();
+        matches!(events.last(), Some(RecipeEvent::Deleted(_))).then_some(())
+    })
+    .await;
+    assert!(
+        api.state
+            .executor
+            .has_event::<identity::Deleted>(&alice_id)
+            .await
+            .unwrap()
+    );
+
+    // The address is let go of: she registers again, as someone new.
+    let again = eventually("the address to be free again", || async {
+        let (status, _) = api
+            .post(
+                "/v1/auth/register",
+                None,
+                credentials(email, PASSWORD, None),
+            )
+            .await;
+        (status == StatusCode::ACCEPTED).then_some(())
+    });
+    again.await;
+    let code = outbox.code(email, 2).await;
+    let (status, body) = api
+        .post(
+            "/v1/auth/register",
+            None,
+            credentials(email, PASSWORD, Some(&code)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_ne!(body["user"]["id"], json!(alice_id));
+
+    // Root is not an account to delete.
+    let root = sign_in_root(&api).await;
+    let (status, body) = delete(&root, json!({ "password": ROOT_PASSWORD })).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::FORBIDDEN, refusal("not_allowed"))
     );
 
     api.shutdown().await;

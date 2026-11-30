@@ -32,6 +32,12 @@ impl Behind {
     pub fn is(&self, id: &str) -> bool {
         self.0.as_ref().is_none_or(|ids| ids.contains(id))
     }
+
+    /// The aggregates known to be behind, in no order: none when the
+    /// subscription is catching up, and which are is not known.
+    pub fn known(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().flatten().map(String::as_str)
+    }
 }
 
 /// The aggregates `A` whose rows, kept by the subscription `key`, are

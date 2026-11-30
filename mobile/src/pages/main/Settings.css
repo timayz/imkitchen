@@ -11,6 +11,13 @@
   color: var(--color-accent);
 }
 
+/* What a device is, in its line: its name over when it was used. */
+.settings__device {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Signing out and the about screen, apart from the parts that are set. */
 .settings__last {
   margin-top: var(--space-2);
