@@ -380,6 +380,9 @@ Messages are worded in the language the request asks for with
 and French (`fr`). The answer says which it used with `Content-Language`.
 Codes are the same in every language.
 
+The mail of a one-time code is written in the language of the request that
+asked for it, as text and as HTML: a mail client shows the one it can.
+
 ## Answers
 
 An answer goes out compressed to a client that says it accepts it

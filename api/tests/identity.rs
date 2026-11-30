@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, USER_AGENT};
+use axum::http::header::{ACCEPT_LANGUAGE, CONTENT_TYPE, USER_AGENT};
 use axum::http::{Method, Request, StatusCode};
 use evento::AggregateExt;
 use helpers::api::{
@@ -966,6 +966,43 @@ async fn a_user_deletes_their_account() {
         (status, body),
         (StatusCode::FORBIDDEN, refusal("not_allowed"))
     );
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_code_is_mailed_in_the_language_it_was_asked_in() {
+    let (api, outbox, _node, _dir) = start().await;
+    let email = "alice@example.com";
+
+    // Asked from a page in French.
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/auth/register")
+        .header(CONTENT_TYPE, "application/json")
+        .header(ACCEPT_LANGUAGE, "fr-FR,fr;q=0.9,en;q=0.8")
+        .body(Body::from(credentials(email, PASSWORD, None).to_string()))
+        .unwrap();
+    let (status, _, _) = api.send(request).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let code = outbox.code(email, 0).await;
+    assert_eq!(outbox.mails_to(email)[0].language.as_deref(), Some("fr"));
+    let (status, body) = api
+        .post(
+            "/v1/auth/register",
+            None,
+            credentials(email, PASSWORD, Some(&code)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // The next one, asked in no language, is not mailed in the last one's.
+    let (status, _) = api
+        .post("/v1/auth/password-reset", None, json!({ "email": email }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    outbox.code(email, 1).await;
+    assert_eq!(outbox.mails_to(email)[1].language.as_deref(), Some("en"));
 
     api.shutdown().await;
 }

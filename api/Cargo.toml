@@ -16,6 +16,8 @@ clap.workspace = true
 config.workspace = true
 evento = { workspace = true, features = ["turso", "cluster", "remote"] }
 imkitchen-aggregates.workspace = true
+# The colours and the fonts of the mails.
+imkitchen-design.workspace = true
 timada-identity.workspace = true
 timada-core.workspace = true
 serde_json.workspace = true
