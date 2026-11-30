@@ -8,6 +8,7 @@ nav_sign_out = Se déconnecter
 
 public_pages = Pages publiques
 public_about = À propos d’imkitchen
+public_help = Aide
 public_terms = Conditions d’utilisation
 public_privacy = Confidentialité
 

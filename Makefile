@@ -1,4 +1,4 @@
-.PHONY: start dev run migrate dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens machete l10n check
+.PHONY: start dev run migrate dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens icons machete l10n check
 
 # Traefik and the mail catcher, then the api: what a bare `make` runs.
 start: up dev
@@ -241,6 +241,11 @@ test.design:
 # (design/reference.html).
 tokens:
 	cargo run -p imkitchen-design
+
+# Draw again what is made from design/icons/icon.svg: the icons a browser
+# takes no drawing for, and the picture of a link to www
+icons:
+	design/icons/render.sh
 
 # Check for unused dependencies
 machete:

@@ -534,16 +534,15 @@ impl App {
     }
 
     /// What a bundle says of the assets: the stylesheet, the scripts of the
-    /// cooking screen and of the groceries, and the fonts of the design.
+    /// cooking screen and of the groceries, and the fonts and the icons of
+    /// the design.
     fn assets() -> Manifest {
-        let fonts = imkitchen_design::web::FONTS
-            .iter()
-            .map(|(file, font)| ManifestEntry {
-                id: font.id(),
-                file: (*file).to_owned(),
-                hash: String::new(),
-                content_type: "font/woff2".to_owned(),
-            });
+        let design = imkitchen_design::web::files().map(|(file, kind, asset)| ManifestEntry {
+            id: asset.id(),
+            file: file.to_owned(),
+            hash: String::new(),
+            content_type: kind.to_owned(),
+        });
         let mut assets = vec![
             ManifestEntry {
                 id: app::STYLESHEET.id(),
@@ -564,7 +563,7 @@ impl App {
                 content_type: "text/javascript".to_owned(),
             },
         ];
-        assets.extend(fonts);
+        assets.extend(design);
         Manifest {
             version: MANIFEST_VERSION,
             assets,
@@ -1044,8 +1043,8 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     std::fs::write(bundle.join("tailwind.css"), "body{}").unwrap();
     std::fs::write(bundle.join("cook.js"), "cook()").unwrap();
     std::fs::write(bundle.join("groceries.js"), "groceries()").unwrap();
-    for (font, _) in imkitchen_design::web::FONTS {
-        std::fs::write(bundle.join(font), font).unwrap();
+    for (file, _, _) in imkitchen_design::web::files() {
+        std::fs::write(bundle.join(file), file).unwrap();
     }
     let router = assets::serve(app.pages(false), AssetBundle::load_dir(&bundle).unwrap()).build();
 
@@ -1200,6 +1199,18 @@ async fn the_home_is_read_from_what_app_followed() {
     // The public pages are www's, where it answers a signed-in user: the
     // main domain is app for them.
     assert!(page.contains(&format!("href=\"{ABOUT}/en\"")), "{page}");
+    // So is the help, which every screen leads to.
+    assert!(
+        page.contains(&format!("href=\"{ABOUT}/en/help\"")),
+        "{page}"
+    );
+    // The tab shows the icon of the design, which app serves itself.
+    for icon in ["icon.svg", "icon-32.png", "touch-icon.png"] {
+        assert!(
+            page.contains(&format!("href=\"https://assets.test/{icon}\"")),
+            "{page}"
+        );
+    }
 
     app.stop().await;
     api.shutdown().await;
@@ -1349,7 +1360,7 @@ async fn nobody_reads_a_page_without_signing_in() {
     );
     assert!(!page.body.contains("data-recipes"), "{}", page.body);
     // And leads back to the public pages, in the language it is read in.
-    for public in ["/en", "/en/terms", "/en/privacy"] {
+    for public in ["/en", "/en/help", "/en/terms", "/en/privacy"] {
         assert!(
             page.body.contains(&format!("href=\"{ABOUT}{public}\"")),
             "{public}: {}",

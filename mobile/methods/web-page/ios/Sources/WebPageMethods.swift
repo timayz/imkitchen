@@ -139,7 +139,10 @@ private final class WebPageViewController: UIViewController, WKNavigationDelegat
         view.backgroundColor = .systemBackground
         navigationItem.title = url.host
         navigationItem.leftBarButtonItem = cancel
-        navigationItem.rightBarButtonItem = done
+        // A page to read has no label for it: nothing is taken.
+        if !(done.title ?? "").isEmpty {
+            navigationItem.rightBarButtonItem = done
+        }
         // Nothing to take until a page is shown.
         done.isEnabled = false
 
@@ -246,7 +249,7 @@ private final class WebPageViewController: UIViewController, WKNavigationDelegat
 public class WebPageOpenParamModel: SPKMethodModel {
     /// The address of the page to show, http or https.
     @objc public var url: String?
-    /// What the button that takes the page says.
+    /// What the button that takes the page says: empty for a page to read.
     @objc public var doneLabel: String?
     /// What the button that leaves without taking it says.
     @objc public var cancelLabel: String?
@@ -255,7 +258,7 @@ public class WebPageOpenParamModel: SPKMethodModel {
     /// The most the page may weigh, in bytes of UTF-8.
     @objc public var maxBytes: Double = 0
 
-    public override class func requiredKeyPaths() -> Set<String>? { ["url", "doneLabel", "cancelLabel", "maxBytes"] }
+    public override class func requiredKeyPaths() -> Set<String>? { ["url", "cancelLabel", "maxBytes"] }
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["url": "url", "doneLabel": "doneLabel", "cancelLabel": "cancelLabel", "hint": "hint", "maxBytes": "maxBytes"]

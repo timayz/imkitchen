@@ -581,14 +581,12 @@ impl Admin {
             content_type: "text/css".to_owned(),
         }];
         assets.extend(
-            imkitchen_design::web::FONTS
-                .iter()
-                .map(|(file, font)| ManifestEntry {
-                    id: font.id(),
-                    file: (*file).to_owned(),
-                    hash: String::new(),
-                    content_type: "font/woff2".to_owned(),
-                }),
+            imkitchen_design::web::files().map(|(file, kind, asset)| ManifestEntry {
+                id: asset.id(),
+                file: file.to_owned(),
+                hash: String::new(),
+                content_type: kind.to_owned(),
+            }),
         );
         let manifest = Manifest {
             version: MANIFEST_VERSION,
@@ -876,6 +874,13 @@ async fn the_dashboard_says_what_admin_followed() {
     for font in ["Inter.woff2", "Fraunces.woff2"] {
         assert!(
             page.contains(&format!("src:url(\"https://assets.test/{font}\")")),
+            "{page}"
+        );
+    }
+    // So is the icon the tab shows.
+    for icon in ["icon.svg", "icon-32.png", "touch-icon.png"] {
+        assert!(
+            page.contains(&format!("href=\"https://assets.test/{icon}\"")),
             "{page}"
         );
     }

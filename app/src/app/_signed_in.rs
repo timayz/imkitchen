@@ -364,7 +364,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     // Who is signed in, and the way out: beside the name on a
                     // phone, under the screens from `md` up.
                     <form
-                        class="px-4 text-sm md:mt-auto md:px-5 md:py-6"
+                        class="flex items-center gap-4 px-4 text-sm md:mt-auto md:block md:px-5 md:py-6"
                         method="post"
                         action=(href!(auth::sign_out))
                     >
@@ -375,9 +375,15 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             (t!(nav_sign_out))
                         </button>
                         // The public pages: www's, where it answers a signed-in
-                        // user too.
+                        // user too. The help is a tap away on a phone as well.
                         <a
-                            class="hidden text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
+                            class="text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
+                            href=(public(cx, "/help"))
+                        >
+                            (t!(public_help))
+                        </a>
+                        <a
+                            class="hidden text-ink-muted hover:text-ink hover:underline md:mt-1 md:block"
                             href=(public(cx, ""))
                         >
                             (t!(public_about))

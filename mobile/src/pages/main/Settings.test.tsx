@@ -1,8 +1,13 @@
 import { render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, store } = vi.hoisted(() => ({ open: vi.fn(), store: new Map<string, string>() }));
+const { open, show, store } = vi.hoisted(() => ({
+  open: vi.fn(),
+  show: vi.fn(),
+  store: new Map<string, string>(),
+}));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('sparkling-web-page', () => ({ open: show }));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
   secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),
@@ -440,6 +445,17 @@ describe('settings', () => {
     await waitFor(() => expect(currentSession()).toBeNull());
     expect(last().url).toBe('http://api.test/v1/auth/sign-out');
     expect(store.size).toBe(0);
+  });
+
+  it('shows the help of www, in the language the app is read in, to read only', async () => {
+    await opened();
+    tap('settings-help');
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show.mock.calls[0]![0]).toMatchObject({
+      url: 'http://www.test/en/help',
+      doneLabel: '',
+      cancelLabel: 'Back',
+    });
   });
 
   it('pushes the about screen', async () => {

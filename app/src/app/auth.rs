@@ -166,6 +166,7 @@ async fn visitor(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 class="small mt-12 flex gap-4 border-t border-line pt-6"
                 aria-label=(t!(public_pages))
             >
+                <a class="hover:underline" href=(public(cx, "/help"))>(t!(public_help))</a>
                 <a class="hover:underline" href=(public(cx, "/terms"))>(t!(public_terms))</a>
                 <a class="hover:underline" href=(public(cx, "/privacy"))>(t!(public_privacy))</a>
             </nav>

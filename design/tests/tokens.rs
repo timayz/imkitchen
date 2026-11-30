@@ -139,3 +139,25 @@ fn the_shells_of_the_mobile_app_show_the_paper_of_the_tokens() {
         }
     }
 }
+
+/// The icons are drawn on the paper, and cannot read it from the tokens
+/// either.
+#[test]
+fn the_icons_are_drawn_on_the_paper_of_the_tokens() {
+    let tokens = Tokens::load();
+    let paper = tokens.color.light.get("paper").expect("paper").to_string();
+    let ink = tokens.color.light.get("ink").expect("ink").to_string();
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
+    for (file, written) in [
+        ("icon.svg", vec![format!("fill=\"{paper}\"")]),
+        (
+            "render.sh",
+            vec![format!("PAPER='{paper}'"), format!("INK='{ink}'")],
+        ),
+    ] {
+        let icon = std::fs::read_to_string(icons.join(file)).unwrap();
+        for color in written {
+            assert!(icon.contains(&color), "{file} does not hold {color}");
+        }
+    }
+}

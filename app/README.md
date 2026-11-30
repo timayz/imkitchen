@@ -132,8 +132,9 @@ each chart), on what the browser sends:
 | anything else | www |
 
 `about.` of the main domain is www whoever asks: it is where app links to
-the public pages (`www.url`), the terms and the privacy page under the forms
-of `/auth` and "About imkitchen" beside the navigation.
+the public pages (`www.url`), the help, the terms and the privacy page under
+the forms of `/auth`, and the help and "About imkitchen" beside the
+navigation.
 
 The gateway only sees that the marker is there, not that the session is one:
 app tells, and takes the marker back when it is not (see below), which

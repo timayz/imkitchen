@@ -19,6 +19,14 @@ import { color } from './src/lib/tokens.ts'
 const apiUrl = (process.env.IMKITCHEN_API_URL ?? 'http://10.0.2.2:3000').replace(/\/+$/, '')
 
 /**
+ * Where www answers, the public pages of imkitchen: the app shows its help
+ * from there. `http://10.0.2.2:3010` by default (the www of `make www.dev`,
+ * seen from the Android emulator); set `IMKITCHEN_WWW_URL` for anything
+ * else.
+ */
+const wwwUrl = (process.env.IMKITCHEN_WWW_URL ?? 'http://10.0.2.2:3010').replace(/\/+$/, '')
+
+/**
  * What only who builds the app uses: the component gallery, its bundle and
  * the way to it from the about screen. In while developing (`npm run dev`),
  * out of a build unless it asks (`IMKITCHEN_DEV_TOOLS=1 npm run build`).
@@ -44,6 +52,7 @@ const lynxConfig = defineConfig({
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),
+      __WWW_URL__: JSON.stringify(wwwUrl),
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
       __DEV_TOOLS__: JSON.stringify(devTools),
     },

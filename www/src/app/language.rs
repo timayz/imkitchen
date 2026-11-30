@@ -1,6 +1,7 @@
 //! The pages of one language, under its code: `/en`, `/fr`.
 
 pub mod contact;
+pub mod help;
 pub mod privacy;
 pub mod terms;
 
@@ -26,7 +27,7 @@ not_found!();
 /// The pages of a language, as what follows its code in their address: the
 /// home, then one per module below. The sitemap lists them, and each names
 /// itself in the other languages.
-pub(crate) const PAGES: [&str; 4] = ["", "/terms", "/privacy", "/contact"];
+pub(crate) const PAGES: [&str; 5] = ["", "/help", "/terms", "/privacy", "/contact"];
 
 /// The address of `page`, one of [`PAGES`], in `language`.
 pub(crate) fn address(language: &Locale, page: &str) -> String {

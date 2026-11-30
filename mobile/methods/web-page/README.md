@@ -23,6 +23,10 @@ buttons. It answers:
 - `taken = true` with `tooLarge = true` and no page when it weighs more than
   `maxBytes` of UTF-8: a page that heavy does not cross the bridge.
 
+An empty `doneLabel` shows a page to read, with no button to take it: the
+help of imkitchen, which is a page of www (`readPage` in
+`src/lib/web-page.ts`). It answers `taken = false` once the person left.
+
 The texts are the caller's, so they are translated where the others are.
 Links that leave the web (`tel:`, `intent:`, another app) go nowhere.
 
