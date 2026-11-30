@@ -428,9 +428,8 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 /// How many of their last recipes the home shows who reads it.
 const LATEST: i64 = 6;
 
-/// The home: what the application is, how many recipes app has followed
-/// (whose they are is for the screens to tell), and the tutorial of who
-/// reads it, until they skip it.
+/// The home: what the application is, the tutorial of who reads it, until
+/// they skip it, and their last recipes.
 #[page]
 pub async fn home(cx: &Cx) -> Result<impl View> {
     Ok(view! { welcome(failure: None) })
@@ -440,9 +439,6 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
 /// was just refused.
 #[component]
 pub(crate) async fn welcome(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
-    let recipes = crate::recipes::count(db(cx))
-        .await
-        .map_err(Error::from_anyhow)?;
     // The last recipes of who reads the page: what the home opens on.
     let latest: Vec<recipes::Card> =
         read(crate::recipes::list_of(db(cx), &account(cx).id, None, None, LATEST).await)?
@@ -478,9 +474,6 @@ pub(crate) async fn welcome(cx: &Cx, failure: Option<Failure>) -> Result<impl Vi
                     </div>
                 }
             </section>
-            <p class="small mt-10" data-recipes=(recipes)>
-                (t!(home_recipes, count: recipes))
-            </p>
         </main>
     })
 }

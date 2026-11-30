@@ -33,8 +33,9 @@ use topcoat::asset::{
     AssetConfig, MANIFEST_VERSION, Manifest, ManifestEntry, RouterBuilderAssetExt,
 };
 use topcoat::context::BaseUrl;
-use topcoat::router::header::{ACCEPT_LANGUAGE, CONTENT_TYPE, HOST, LOCATION, VARY};
+use topcoat::router::header::{ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, HOST, LOCATION, VARY};
 use topcoat::router::request::Request;
+use topcoat::router::response::Response;
 use topcoat::router::{Body, Router, StatusCode, to_bytes};
 
 const WWW_TOKEN: &str = "the token of www in the tests, 32 characters";
@@ -963,6 +964,46 @@ async fn www_answers_the_main_domain_and_about_alike() {
             .collect();
         assert!(varies.contains(&"Cookie"), "{path}: {varies:?}");
     }
+
+    // A page is the same for everyone in its language: a browser may show
+    // it again for a minute without asking. Nothing else is kept: where `/`
+    // leads depends on who asks, the health changes, and neither what
+    // answers a form nor the page of nothing is one to show again.
+    let kept = |response: &Response| {
+        response
+            .headers()
+            .get(CACHE_CONTROL)
+            .map(|value| value.to_str().unwrap().to_owned())
+    };
+    for path in [
+        "/en",
+        "/fr",
+        "/en/help",
+        "/fr/terms",
+        "/en/privacy",
+        "/fr/contact",
+    ] {
+        let request = Request::builder().uri(path).body(Body::empty()).unwrap();
+        let response = router.handle(request).await;
+        assert_eq!(
+            kept(&response).as_deref(),
+            Some("public, max-age=60"),
+            "{path}"
+        );
+    }
+    for path in ["/", "/health", "/en/nowhere", "/nowhere"] {
+        let request = Request::builder().uri(path).body(Body::empty()).unwrap();
+        let response = router.handle(request).await;
+        assert_eq!(kept(&response), None, "{path}");
+    }
+    let request = Request::builder()
+        .method("POST")
+        .uri("/en/contact")
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("name=&email=&message="))
+        .unwrap();
+    let response = router.handle(request).await;
+    assert_eq!(kept(&response), None, "a form that comes back");
 
     // A page has one address for a search engine, on the main domain,
     // whichever of the two hosts it is read at.

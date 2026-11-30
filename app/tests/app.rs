@@ -30,7 +30,7 @@ use imkitchen_app::config::ApiConfig;
 use imkitchen_app::db::{self, Db};
 use imkitchen_app::events::Events;
 use imkitchen_app::session::{MARKER, Sessions};
-use imkitchen_app::{app, assets, config, dishes, recipes, subscriptions};
+use imkitchen_app::{app, assets, config, dishes, subscriptions};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use timada_identity::CodeMail;
@@ -495,7 +495,7 @@ impl App {
     /// Waits until app counts `expected` recipes.
     async fn counts(&self, expected: u64) {
         eventually(&format!("app to count {expected} recipes"), || async {
-            (recipes::count(&self.db).await.unwrap() == expected).then_some(())
+            (followed(&self.db).await == expected).then_some(())
         })
         .await;
     }
@@ -949,7 +949,7 @@ async fn app_that_was_away_catches_up_from_where_it_stopped() {
 
     // The same store: what it counted is there, and its cursor.
     let app = App::start(api.addr, &store).await;
-    assert_eq!(recipes::count(&app.db).await.unwrap(), 1);
+    assert_eq!(followed(&app.db).await, 1);
     app.counts(2).await;
 
     app.stop().await;
@@ -972,7 +972,7 @@ async fn app_starts_without_the_api_and_catches_up_when_it_is_back() {
             .unwrap()
     );
     assert_eq!(app.events.state(), "connecting");
-    assert_eq!(recipes::count(&app.db).await.unwrap(), 0);
+    assert_eq!(followed(&app.db).await, 0);
     let (status, _, _) = get(&app.router(), SIGN_IN, "en").await;
     assert_eq!(status, StatusCode::OK, "the pages are served all the same");
 
@@ -1004,7 +1004,7 @@ async fn app_is_told_when_the_api_does_not_know_its_token() {
     let err = app.events.reached(SETTLE).await.unwrap_err();
     assert!(format!("{err:#}").contains("api.token"), "{err:#}");
     assert_eq!(app.events.state(), "refused");
-    assert_eq!(recipes::count(&app.db).await.unwrap(), 0);
+    assert_eq!(followed(&app.db).await, 0);
 
     app.stop().await;
     api.shutdown().await;
@@ -1186,8 +1186,10 @@ async fn the_home_is_read_from_what_app_followed() {
         "{page}"
     );
     assert!(page.contains("Your kitchen"), "{page}");
-    assert!(page.contains("data-recipes=\"2\""), "{page}");
-    assert!(page.contains("recipes are kept in imkitchen."), "{page}");
+    // The recipes app followed are someone else's: the home shows none of
+    // them, nor how many they are.
+    assert!(page.contains("data-empty=\"recipes\""), "{page}");
+    assert!(!page.contains("kept in imkitchen"), "{page}");
     assert!(
         page.contains("href=\"https://assets.test/tailwind.css\""),
         "{page}"
@@ -1269,10 +1271,7 @@ async fn the_pages_are_read_in_the_language_of_the_browser() {
     let page = reader.get(&router, "/").await.body;
     assert!(page.contains("<html lang=\"fr\""), "{page}");
     assert!(page.contains("Votre cuisine"), "{page}");
-    assert!(
-        page.contains("Les premières recettes sont en train d’être écrites."),
-        "{page}"
-    );
+    assert!(page.contains("Vos dernières recettes"), "{page}");
     for (address, _, name) in SCREENS {
         let link = link(&page, address).unwrap();
         assert!(link.ends_with(&format!(">{name}")), "{link}");
@@ -1358,7 +1357,7 @@ async fn nobody_reads_a_page_without_signing_in() {
         "{}",
         page.body
     );
-    assert!(!page.body.contains("data-recipes"), "{}", page.body);
+    assert!(!page.body.contains("home-latest"), "{}", page.body);
     // And leads back to the public pages, in the language it is read in.
     for public in ["/en", "/en/help", "/en/terms", "/en/privacy"] {
         assert!(
@@ -1730,7 +1729,7 @@ async fn nobody_is_let_through_while_the_api_is_away() {
     let router = app.router();
     let answer = root.get(&router, "/").await;
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(!answer.body.contains("data-recipes"), "{}", answer.body);
+    assert!(!answer.body.contains("home-latest"), "{}", answer.body);
     assert!(
         root.keeps("session") && root.keeps(MARKER),
         "the session is kept for later"
@@ -1941,6 +1940,15 @@ fn recipe_sent_to(answer: &Answer) -> String {
     let id = answer.location.strip_prefix("/recipes/");
     id.unwrap_or_else(|| panic!("sent to {}", answer.location))
         .to_owned()
+}
+
+/// How many recipes app has followed into `db`, whoever's they are.
+async fn followed(db: &Db) -> u64 {
+    let count: i64 = db
+        .fetch_scalar("SELECT count(*) FROM recipes", ())
+        .await
+        .unwrap();
+    count as u64
 }
 
 /// How many times `what` is in `page`.
@@ -2186,7 +2194,7 @@ async fn what_the_api_refuses_of_a_recipe_is_said_on_its_form() {
     // Nothing was written so far.
     let page = cook.get(&router, RECIPES).await.body;
     assert!(page.contains("data-empty"), "{page}");
-    assert_eq!(recipes::count(&app.db).await.unwrap(), 0);
+    assert_eq!(followed(&app.db).await, 0);
 
     // What is not a picture is refused, and the recipe is written without
     // it: the form says both, and rewrites the recipe from then on.
@@ -2441,7 +2449,7 @@ async fn a_recipe_is_its_owners_alone() {
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
     let answer = cook.post(&router, &format!("{at}/delete"), &[]).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
-    assert_eq!(recipes::count(&app.db).await.unwrap(), 1);
+    assert_eq!(followed(&app.db).await, 1);
 
     // Nobody reads anything of the recipes without signing in.
     for path in [RECIPES, NEW_RECIPE, IMPORT, at.as_str()] {
@@ -4587,7 +4595,6 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     );
     let page = cook.get(&router, "/").await.body;
     assert_eq!(tutorial_at(&page), None, "{page}");
-    assert!(page.contains("data-recipes=\"1\""), "{page}");
     let page = cook.get(&router, SETTINGS).await.body;
     let tutorial = part(&page, "tutorial");
     assert!(tutorial.contains("data-state=\"completed\""), "{tutorial}");

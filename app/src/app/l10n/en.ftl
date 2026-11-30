@@ -40,12 +40,6 @@ home_title = Your kitchen
 home_text = Your recipes, the dishes you compose with them, your list for the week and its groceries.
 home_latest = Your latest recipes
 home_all_recipes = All the recipes
-home_recipes =
-    { $count ->
-        [0] The first recipes are being written.
-        [one] { $count } recipe is kept in imkitchen.
-       *[other] { $count } recipes are kept in imkitchen.
-    }
 
 ## The tutorial
 

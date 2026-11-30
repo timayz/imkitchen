@@ -10,7 +10,11 @@ use topcoat::{
     context::Cx,
     l10n::{Locale, Translation},
     router::{
-        Body, Next, error::not_found, href, layer, module_param, not_found, page, request::uri,
+        Body, Method, Next, StatusCode,
+        error::not_found,
+        header::{CACHE_CONTROL, HeaderValue},
+        href, layer, module_param, not_found, page,
+        request::{method, uri},
         response::Response,
     },
     view::{View, component, view},
@@ -40,9 +44,17 @@ pub(crate) fn page(path: &str, language: &Locale) -> Option<&'static str> {
     PAGES.into_iter().find(|page| *page == rest)
 }
 
+/// How long a page that was read may be shown again without asking: it is
+/// the same for everyone in its language, and the count of the home is no
+/// older than this.
+const KEPT: HeaderValue = HeaderValue::from_static("public, max-age=60");
+
 /// The pages below are read in the language of their address. A code www
 /// has no sentences for is the address of nothing, and neither is another
 /// way to write one it has (`/EN`): a page has one address.
+///
+/// A page that is read may be kept a moment ([`KEPT`]); what answers a form,
+/// and what says something went wrong, is not.
 #[layer]
 async fn spoken(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     let language = language(cx)?;
@@ -53,7 +65,11 @@ async fn spoken(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     if !written || !locales().contains(language) {
         return Err(not_found().into());
     }
-    next.run(&cx.with(language.clone()), body).await
+    let mut response = next.run(&cx.with(language.clone()), body).await?;
+    if method(cx) == Method::GET && response.status() == StatusCode::OK {
+        response.headers_mut().insert(CACHE_CONTROL, KEPT);
+    }
+    Ok(response)
 }
 
 #[page]

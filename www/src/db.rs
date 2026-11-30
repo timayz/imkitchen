@@ -21,7 +21,7 @@ use evento::turso::migrate::{Migration, Migrations};
 use evento::turso::turso::Connection;
 /// The read models' side of the store: the tables next to evento's, read by
 /// the pages and written by the subscriptions.
-pub use timada_core::db::Db;
+pub use timada_core::db::{Db, execute};
 
 pub type Store = Turso;
 
@@ -29,12 +29,23 @@ pub type Store = Turso;
 /// migration that was released is never edited.
 pub const MIGRATIONS: Migrations<'static> = Migrations::new(
     "imkitchen-www",
-    &[Migration::up(
-        "0001_recipes",
-        // One row per recipe that is not deleted, and nothing of what it
-        // says: how many there are is all www shows of them.
-        "CREATE TABLE recipes (id TEXT NOT NULL PRIMARY KEY);",
-    )],
+    &[
+        Migration::up(
+            "0001_recipes",
+            // One row per recipe that is not deleted, and nothing of what it
+            // says: how many there are is all www shows of them.
+            "CREATE TABLE recipes (id TEXT NOT NULL PRIMARY KEY);",
+        ),
+        Migration::up(
+            "0002_counts",
+            // How many rows a table holds, in a row of its own: what a page
+            // reads in place of counting them. It starts at what the table
+            // holds, and the subscription that writes the one moves the
+            // other with it.
+            "CREATE TABLE counts (name TEXT NOT NULL PRIMARY KEY, n INTEGER NOT NULL);
+            INSERT INTO counts (name, n) SELECT 'recipes', count(*) FROM recipes;",
+        ),
+    ],
 );
 
 /// Every list of migrations the store's schema is made of.
@@ -145,10 +156,31 @@ mod tests {
         // Again: nothing is pending.
         drop(migrate(&path).await.unwrap());
         let db = Db::from(open(&path).await.unwrap());
-        let recipes: i64 = db
-            .fetch_scalar("SELECT count(*) FROM recipes", ())
+        assert_eq!(crate::recipes::count(&db).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_store_that_held_recipes_starts_their_count_at_how_many_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("www.db");
+        // The store as the first version of www left it: an id per recipe.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let first = Migrations::new("imkitchen-www", &MIGRATIONS_UNTIL_0001);
+        first.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute("INSERT INTO recipes (id) VALUES ('soup'), ('tart')", ())
             .await
             .unwrap();
-        assert_eq!(recipes, 0);
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        assert_eq!(crate::recipes::count(&db).await.unwrap(), 2);
     }
+
+    /// The migrations of www before it kept a count.
+    const MIGRATIONS_UNTIL_0001: [Migration<'static>; 1] = [Migration::up(
+        "0001_recipes",
+        "CREATE TABLE recipes (id TEXT NOT NULL PRIMARY KEY);",
+    )];
 }

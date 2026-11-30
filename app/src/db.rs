@@ -335,7 +335,7 @@ mod tests {
         // Again: nothing is pending.
         drop(migrate(&path).await.unwrap());
         let db = Db::from(open(&path).await.unwrap());
-        assert_eq!(crate::recipes::count(&db).await.unwrap(), 0);
+        assert_eq!(recipes(&db).await, 0);
     }
 
     #[tokio::test]
@@ -364,7 +364,7 @@ mod tests {
         drop((conn, db));
 
         let db = Db::from(migrate(&path).await.unwrap());
-        assert_eq!(crate::recipes::count(&db).await.unwrap(), 0);
+        assert_eq!(recipes(&db).await, 0);
         let cursors: i64 = db
             .fetch_scalar(
                 "SELECT count(*) FROM subscriber WHERE key = ?1",
@@ -431,6 +431,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cursors, [("imkitchen-app/other".to_owned(),)]);
+    }
+
+    /// How many recipes the store holds.
+    async fn recipes(db: &Db) -> i64 {
+        db.fetch_scalar("SELECT count(*) FROM recipes", ())
+            .await
+            .unwrap()
     }
 
     /// The migrations of app before its recipes had owners.
