@@ -151,7 +151,7 @@ async fn serve(config: Config, host: Option<String>, port: Option<u16>) -> Resul
             pages,
             images,
         },
-        config.server.shutdown_timeout(),
+        config.server.timeouts(),
         server::shutdown_signal(),
     )
     .await;

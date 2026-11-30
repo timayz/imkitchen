@@ -263,12 +263,27 @@ pub struct ServerConfig {
     /// How long requests in flight get to finish once the server was asked
     /// to stop, in seconds.
     pub shutdown_timeout_secs: u64,
+    /// How long a request gets to be answered, in seconds. Past it the api
+    /// stops working on it and answers `timed_out`.
+    pub request_timeout_secs: u64,
 }
 
 impl ServerConfig {
-    pub fn shutdown_timeout(&self) -> Duration {
-        Duration::from_secs(self.shutdown_timeout_secs)
+    pub fn timeouts(&self) -> Timeouts {
+        Timeouts {
+            request: Duration::from_secs(self.request_timeout_secs),
+            shutdown: Duration::from_secs(self.shutdown_timeout_secs),
+        }
     }
+}
+
+/// How long the server waits, as [`ServerConfig`] says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timeouts {
+    /// For a request to be answered.
+    pub request: Duration,
+    /// For the requests in flight to finish once asked to stop.
+    pub shutdown: Duration,
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -286,6 +301,7 @@ impl Config {
             .set_default("server.host", "0.0.0.0")?
             .set_default("server.port", 3000)?
             .set_default("server.shutdown_timeout_secs", 30)?
+            .set_default("server.request_timeout_secs", 60)?
             .set_default("database.path", "data/imkitchen.db")?
             .set_default("auth.session_lifetime_secs", 30 * 24 * 3600)?
             .set_default("mail.smtp_url", "smtp://localhost:1025")?

@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use timada_identity::CodeMail;
 use tower::ServiceExt;
 
-use super::{ROOT_EMAIL, ROOT_PASSWORD, TestNode, auth, eventually};
+use super::{REQUEST_TIMEOUT, ROOT_EMAIL, ROOT_PASSWORD, TestNode, auth, eventually};
 
 /// A password that passes the policy.
 pub const PASSWORD: &str = "correct horse battery";
@@ -92,7 +92,7 @@ impl Api {
         .await
         .unwrap();
         Self {
-            router: server::router(state.clone()),
+            router: server::router(state.clone(), REQUEST_TIMEOUT),
             state,
             subscriptions,
         }
@@ -155,7 +155,9 @@ impl Api {
         self.send(request).await
     }
 
-    async fn send(&self, request: Request<Body>) -> (StatusCode, HeaderMap, Bytes) {
+    /// The answer to `request` as it comes: its status, what it says of
+    /// itself and its bytes.
+    pub async fn send(&self, request: Request<Body>) -> (StatusCode, HeaderMap, Bytes) {
         let response = self.router.clone().oneshot(request).await.unwrap();
         let (status, headers) = (response.status(), response.headers().clone());
         let bytes = response.into_body().collect().await.unwrap().to_bytes();

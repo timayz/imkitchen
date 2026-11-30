@@ -17,7 +17,9 @@ use evento::subscription::Subscription;
 use imkitchen_aggregates::recipe::{Created, Deleted, Ingredient, Instruction};
 use imkitchen_api::auth::Auth;
 use imkitchen_api::cluster::{self, Cluster, Executor};
-use imkitchen_api::config::{AuthConfig, RootConfig, Secret, SidecarTokens, SidecarsConfig};
+use imkitchen_api::config::{
+    AuthConfig, RootConfig, Secret, SidecarTokens, SidecarsConfig, Timeouts,
+};
 use imkitchen_api::images::Images;
 use imkitchen_api::mail::{MailError, Mailer, code_mails_subscription};
 use imkitchen_api::recipes::{PageError, Pages};
@@ -304,7 +306,11 @@ impl Api {
             let stopped = async {
                 let _ = stopped.await;
             };
-            server::serve(listener, state, Duration::from_secs(1), stopped)
+            let timeouts = Timeouts {
+                request: Duration::from_secs(60),
+                shutdown: Duration::from_secs(1),
+            };
+            server::serve(listener, state, timeouts, stopped)
                 .await
                 .unwrap();
         });

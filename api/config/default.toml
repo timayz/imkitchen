@@ -9,6 +9,10 @@ port = 3000
 # How long requests in flight get to finish once Ctrl+C or SIGTERM asked the
 # server to stop, in seconds. Past it the process exits anyway.
 shutdown_timeout_secs = 30
+# How long a request gets to be answered, in seconds: the time to send a
+# picture over a slow line, or to fetch a page to import and its picture.
+# Past it the api stops working on the request and answers 503 `timed_out`.
+request_timeout_secs = 60
 
 [database]
 # This node's store: one Turso file holding the events, the subscription

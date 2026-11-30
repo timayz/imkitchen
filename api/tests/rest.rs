@@ -8,7 +8,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{ACCEPT_LANGUAGE, CONTENT_LANGUAGE, CONTENT_TYPE};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use helpers::TestNode;
+use helpers::{REQUEST_TIMEOUT, TestNode};
 use http_body_util::BodyExt;
 use imkitchen_api::server;
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ use tower::ServiceExt;
 /// The api's routes over a node alone.
 async fn start() -> (Router, TestNode, TempDir) {
     let (node, dir) = TestNode::alone().await;
-    (server::router(node.state()), node, dir)
+    (server::router(node.state(), REQUEST_TIMEOUT), node, dir)
 }
 
 /// One request, in `language` when given; the body as it came.

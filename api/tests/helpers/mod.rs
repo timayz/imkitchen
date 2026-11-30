@@ -31,6 +31,9 @@ use tokio::net::TcpListener;
 pub const SETTLE: Duration = Duration::from_secs(30);
 
 /// The root account of the tests' configuration.
+/// How long the api of the tests gives a request: more than any takes.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
 pub const ROOT_EMAIL: &str = "root@example.com";
 pub const ROOT_PASSWORD: &str = "root test password";
 /// The argon2 hash of [`ROOT_PASSWORD`].

@@ -34,6 +34,7 @@ use imkitchen_aggregates::image::RecipeImage;
 use imkitchen_aggregates::recipe::Instruction;
 use imkitchen_aggregates::recipe_import::{Failed, Imported};
 use reqwest::Url;
+use tokio::sync::Semaphore;
 use validator::ValidationError;
 
 pub use self::page::{PageError, Pages, Web};
@@ -248,6 +249,11 @@ pub async fn note(state: &AppState, tried: Try<'_>, outcome: Result<&str, &ApiEr
 /// The most a page may weigh, fetched or sent, in bytes.
 pub const PAGE_MAX: usize = 4 * 1024 * 1024;
 
+/// How many pages this node reads at once: each is megabytes parsed into a
+/// tree several times its weight, and seconds of a processor.
+const READS_AT_ONCE: usize = 4;
+static READS: Semaphore = Semaphore::const_new(READS_AT_ONCE);
+
 /// The recipe of the page at `url`: read on `html` when the client sends
 /// the page as its browser got it, which a site that only answers browsers
 /// leaves no other way to, fetched otherwise.
@@ -264,8 +270,15 @@ pub async fn page(pages: &dyn Pages, url: &str, html: Option<String>) -> ApiResu
             PageError::NotHtml => refused(NO_RECIPE_ON_PAGE),
         })?,
     };
-    // A page may be megabytes: read off the threads that answer requests.
-    tokio::task::spawn_blocking(move || read(&html, &url))
+    // A page may be megabytes: read off the threads that answer requests,
+    // a few at a time. The slot goes with the work, which is not stopped
+    // when its request is ended.
+    let slot = READS.acquire().await.context("the reads are closed")?;
+    let reading = tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        read(&html, &url)
+    });
+    reading
         .await
         .context("reading a page to import failed")?
         .ok_or(refused(NO_RECIPE_ON_PAGE))

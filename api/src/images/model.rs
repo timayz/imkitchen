@@ -146,7 +146,7 @@ pub async fn attach<E: Executor>(
     images: &Images,
     bytes: Bytes,
 ) -> ApiResult<RecipeImage> {
-    let digest = store::digest(&bytes);
+    let digest = store::digest(bytes.clone()).await?;
     let mut rendered: Option<Rendered> = None;
     let mut nth = 0;
     let mut attempts = 0;
