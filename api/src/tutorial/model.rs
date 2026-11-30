@@ -11,11 +11,14 @@
 //! after it. The snapshot is the state as bitcode lays it out: a change to
 //! [`TutorialState`] comes with a `.revision()` on [`projection`], which
 //! has the snapshots taken before it folded again.
+//!
+//! The tutorial of a user whose account was deleted is deleted with it
+//! ([`delete`]): no step is done, and none is noted any more.
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
-use imkitchen_aggregates::tutorial::{Restarted, Skipped, Step, StepCompleted, Tutorial};
+use imkitchen_aggregates::tutorial::{Deleted, Restarted, Skipped, Step, StepCompleted, Tutorial};
 
 use crate::error::{ApiError, ApiResult};
 
@@ -40,6 +43,8 @@ pub struct TutorialState {
     /// Unix seconds of the last `Restarted`, 0 when there is none: what
     /// the user did before does not count.
     pub restarted_at: u64,
+    /// The account of the user was deleted, and the tutorial with it.
+    pub deleted: bool,
 }
 
 impl TutorialState {
@@ -54,6 +59,8 @@ fn projection<E: Executor>() -> Projection<E, TutorialState> {
         .handler(on_step_completed())
         .handler(on_skipped())
         .handler(on_restarted())
+        .handler(on_deleted())
+        .revision(1)
         .strict()
 }
 
@@ -84,6 +91,15 @@ async fn on_restarted(event: Event<Restarted>, tutorial: &mut TutorialState) -> 
     Ok(())
 }
 
+#[evento::handler]
+async fn on_deleted(event: Event<Deleted>, tutorial: &mut TutorialState) -> anyhow::Result<()> {
+    tutorial.id = event.aggregate_id.to_owned();
+    tutorial.done.clear();
+    tutorial.skipped = false;
+    tutorial.deleted = true;
+    Ok(())
+}
+
 /// The tutorial of `user_id` as its stream leaves it, every step ahead for
 /// a user who did nothing yet.
 pub async fn load<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<TutorialState> {
@@ -94,7 +110,7 @@ pub async fn load<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<Tu
 /// Skips the tutorial of `user_id`; one already skipped writes nothing.
 pub async fn skip<E: Executor>(executor: &E, user_id: &str) -> ApiResult<()> {
     let written = write(executor, user_id, |tutorial, write| {
-        if tutorial.skipped {
+        if tutorial.skipped || tutorial.deleted {
             return false;
         }
         write.event(&Skipped);
@@ -108,7 +124,7 @@ pub async fn skip<E: Executor>(executor: &E, user_id: &str) -> ApiResult<()> {
 /// nothing.
 pub async fn restart<E: Executor>(executor: &E, user_id: &str) -> ApiResult<()> {
     let written = write(executor, user_id, |tutorial, write| {
-        if tutorial.done.is_empty() && !tutorial.skipped {
+        if tutorial.deleted || (tutorial.done.is_empty() && !tutorial.skipped) {
             return false;
         }
         write.event(&Restarted);
@@ -120,8 +136,9 @@ pub async fn restart<E: Executor>(executor: &E, user_id: &str) -> ApiResult<()> 
 
 /// Notes that `user_id` did `step`, by a command written at `at` (unix
 /// seconds). Nothing is written for a step already done, for a tutorial
-/// that is skipped, or for a command from before the tutorial was started
-/// over: so the same command seen twice, or by every node, counts once.
+/// that is skipped or deleted, or for a command from before the tutorial
+/// was started over: so the same command seen twice, or by every node,
+/// counts once.
 pub async fn complete<E: Executor>(
     executor: &E,
     user_id: &str,
@@ -129,10 +146,29 @@ pub async fn complete<E: Executor>(
     at: u64,
 ) -> anyhow::Result<()> {
     let written = write(executor, user_id, |tutorial, write| {
-        if tutorial.skipped || tutorial.done.contains(&step) || at < tutorial.restarted_at {
+        let settled = tutorial.skipped || tutorial.deleted || tutorial.done.contains(&step);
+        if settled || at < tutorial.restarted_at {
             return false;
         }
         write.event(&StepCompleted { step });
+        true
+    })
+    .await?;
+    match written {
+        Some(()) => Ok(()),
+        None => anyhow::bail!("the tutorial of {user_id} kept being written by others"),
+    }
+}
+
+/// Deletes the tutorial of `user_id`, whose account was deleted: written
+/// for a user who did nothing yet too, so that no step is noted afterwards.
+/// One deleted already writes nothing.
+pub async fn delete<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    let written = write(executor, user_id, |tutorial, write| {
+        if tutorial.deleted {
+            return false;
+        }
+        write.event(&Deleted);
         true
     })
     .await?;

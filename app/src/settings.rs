@@ -11,12 +11,15 @@
 //! those of who reads it from the row and the events written after it
 //! ([`of`]), so it shows them as the command its user just handed the api
 //! left them.
+//!
+//! The settings of a user whose account was deleted are deleted with it,
+//! and lose their row.
 
 use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::settings::{
-    DEFAULT_MEALS, DEFAULT_SERVINGS, LanguageChanged, ListChanged, ListSources,
+    DEFAULT_MEALS, DEFAULT_SERVINGS, Deleted, LanguageChanged, ListChanged, ListSources,
     Settings as SettingsStream,
 };
 use timada_core::db::FromRow;
@@ -44,12 +47,15 @@ fn sources(sources: ListSources) -> &'static str {
 #[derive(Debug)]
 pub struct SettingsState {
     pub settings: Option<Settings>,
+    /// Gone with the account of their user.
+    pub deleted: bool,
 }
 
 fn projection<E: Executor>(db: Db) -> Projection<E, SettingsState> {
     Projection::new::<SettingsStream>()
         .handler(on_list_changed())
         .handler(on_language_changed())
+        .handler(on_deleted())
         .data(db)
 }
 
@@ -81,6 +87,13 @@ async fn on_language_changed(
 ) -> anyhow::Result<()> {
     let settings = state.settings.get_or_insert_with(Settings::default);
     settings.language = event.data.language.to_owned();
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_deleted(_event: Event<Deleted>, state: &mut SettingsState) -> anyhow::Result<()> {
+    state.settings = None;
+    state.deleted = true;
     Ok(())
 }
 
@@ -119,8 +132,18 @@ impl<E: Executor> Snapshot<E> for SettingsState {
         }))
     }
 
+    /// Deleted settings lose their row: loading them again folds their
+    /// stream from the start, which says they are deleted.
     async fn take_snapshot(&self, context: &Context<'_, E>) -> anyhow::Result<()> {
         let db: Db = context.extract();
+        if self.deleted {
+            db.execute(
+                "DELETE FROM settings WHERE user_id = ?1",
+                (context.id.as_str(),),
+            )
+            .await?;
+            return Ok(());
+        }
         let settings = self.settings.clone().unwrap_or_default();
         db.execute(
             "INSERT INTO settings (user_id, servings, meals, sources, language, cursor,

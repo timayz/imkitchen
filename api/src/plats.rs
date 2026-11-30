@@ -281,6 +281,27 @@ pub async fn composed_by(db: &Db, owner_id: &str) -> anyhow::Result<Vec<(String,
         .collect())
 }
 
+/// Whose the plat `id` is, `None` for one that does not exist or was
+/// deleted; this node's list knows the plat from then on ([`composed_by`]),
+/// without the moment it otherwise takes.
+pub async fn noted<E: evento::Executor>(
+    executor: &E,
+    db: &Db,
+    id: &str,
+) -> anyhow::Result<Option<String>> {
+    read_model::noted(executor, db, id).await
+}
+
+/// Deletes the plat `id` for good when it is one of `owner_id`, whose
+/// account was deleted. Any other writes nothing.
+pub async fn delete_owned<E: evento::Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    model::delete_owned(executor, owner_id, id).await
+}
+
 /// Composes a plat of recipes of the user
 ///
 /// Refused with `validation_failed` when one of `recipe_ids` is not a

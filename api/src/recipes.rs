@@ -215,6 +215,28 @@ pub async fn ids_of(db: &Db, owner_id: &str) -> anyhow::Result<Vec<String>> {
     read_model::ids_of(db, owner_id).await
 }
 
+/// Whose the recipe `id` is, `None` for one that does not exist or was
+/// deleted; this node's list knows the recipe from then on ([`ids_of`]),
+/// without the moment it otherwise takes.
+pub async fn noted<E: evento::Executor>(
+    executor: &E,
+    db: &Db,
+    id: &str,
+) -> anyhow::Result<Option<String>> {
+    read_model::noted(executor, db, id).await
+}
+
+/// Deletes the recipe `id` for good when it is one of `owner_id`, whose
+/// account was deleted: its picture is let go of as when its owner deletes
+/// it. Any other writes nothing.
+pub async fn delete_owned<E: evento::Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    model::delete_owned(executor, owner_id, id).await
+}
+
 /// Deletes the recipe `id` for good, whoever's it is: an administrator's
 /// to do. One that does not exist or was deleted is refused
 /// (`recipe_not_found`).

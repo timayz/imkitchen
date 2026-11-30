@@ -17,6 +17,9 @@ pub enum List {
     /// An entry left the list: taken off by the user, or its recipe or
     /// its plat was deleted.
     EntryRemoved { entry_id: String },
+    /// Gone for good, with the account of its user: it holds no meal, and
+    /// takes none any more.
+    Deleted,
 }
 
 /// One meal of a list. Persisted in events: its fields are frozen as the

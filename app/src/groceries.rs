@@ -23,6 +23,9 @@
 //! starts with what the full one left and has a row of its own, under its
 //! id: what a user says is what the last of their streams says
 //! ([`row_marks`]).
+//!
+//! The groceries of a user whose account was deleted are deleted with it,
+//! on every stream of theirs: each loses its row.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -31,7 +34,7 @@ use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::groceries::items::{Item, Portion, merge, same_amount};
 use imkitchen_aggregates::groceries::{
-    Adjusted, Checked, Continued, Groceries, STREAM_FULL, Unchecked, stream_id,
+    Adjusted, Checked, Continued, Deleted, Groceries, STREAM_FULL, Unchecked, stream_id,
 };
 use imkitchen_aggregates::recipe;
 use serde::{Deserialize, Serialize};
@@ -75,6 +78,8 @@ pub struct GroceriesState {
     /// What they say of each item, by its id: an item that says nothing
     /// any more is forgotten.
     marks: BTreeMap<String, Mark>,
+    /// Gone with the account of their user.
+    deleted: bool,
 }
 
 impl GroceriesState {
@@ -99,6 +104,7 @@ fn projection<E: Executor>(db: Db) -> Projection<E, GroceriesState> {
         .handler(on_unchecked())
         .handler(on_adjusted())
         .handler(on_continued())
+        .handler(on_deleted())
         .data(db)
 }
 
@@ -161,6 +167,13 @@ async fn on_continued(event: Event<Continued>, state: &mut GroceriesState) -> an
     Ok(())
 }
 
+#[evento::handler]
+async fn on_deleted(_event: Event<Deleted>, state: &mut GroceriesState) -> anyhow::Result<()> {
+    state.marks.clear();
+    state.deleted = true;
+    Ok(())
+}
+
 /// The row of what a user said, and how far their stream was folded into
 /// it.
 #[derive(FromRow)]
@@ -187,8 +200,18 @@ impl<E: Executor> Snapshot<E> for GroceriesState {
         }))
     }
 
+    /// Deleted groceries lose their row: loading them again folds their
+    /// stream from the start, which says they are deleted.
     async fn take_snapshot(&self, context: &Context<'_, E>) -> anyhow::Result<()> {
         let db: Db = context.extract();
+        if self.deleted {
+            db.execute(
+                "DELETE FROM groceries WHERE owner_id = ?1",
+                (context.id.as_str(),),
+            )
+            .await?;
+            return Ok(());
+        }
         db.execute(
             "INSERT INTO groceries (owner_id, marks, cursor, aggregate_version)
              VALUES (?1, ?2, ?3, ?4)

@@ -62,6 +62,12 @@ pub async fn entries_of<E: evento::Executor>(
     Ok(model::load(executor, owner_id).await?.entries)
 }
 
+/// Deletes the list of `user_id`, whose account was deleted: it holds
+/// nothing, and takes no meal any more.
+pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    model::delete(executor, user_id).await
+}
+
 /// A meal to plan: a recipe of the user or one of their plats, one of the
 /// two.
 #[derive(Deserialize, Validate, ToSchema)]

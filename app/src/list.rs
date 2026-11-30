@@ -12,12 +12,15 @@
 //! ([`subscription`]). A page loads the list of who reads it from the row
 //! and the events written after it ([`of`]), so it shows the list as the
 //! command its user just handed the api left it.
+//!
+//! The list of a user whose account was deleted is deleted with it, and
+//! loses its row.
 
 use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::list::{
-    self, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
+    self, Deleted, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
 };
 use serde::{Deserialize, Serialize};
 use timada_core::db::{FromRow, Json};
@@ -63,6 +66,8 @@ impl From<&list::Entry> for Entry {
 pub struct ListState {
     /// Its meals, in the order they were planned.
     pub entries: Vec<Entry>,
+    /// Gone with the account of its user.
+    pub deleted: bool,
 }
 
 fn projection<E: Executor>(db: Db) -> Projection<E, ListState> {
@@ -71,6 +76,7 @@ fn projection<E: Executor>(db: Db) -> Projection<E, ListState> {
         .handler(on_entry_added())
         .handler(on_entry_replaced())
         .handler(on_entry_removed())
+        .handler(on_deleted())
         .data(db)
 }
 
@@ -116,6 +122,13 @@ async fn on_entry_removed(event: Event<EntryRemoved>, list: &mut ListState) -> a
     Ok(())
 }
 
+#[evento::handler]
+async fn on_deleted(_event: Event<Deleted>, list: &mut ListState) -> anyhow::Result<()> {
+    list.entries.clear();
+    list.deleted = true;
+    Ok(())
+}
+
 /// The row of a list, and how far its stream was folded into it.
 #[derive(FromRow)]
 struct Row {
@@ -141,8 +154,18 @@ impl<E: Executor> Snapshot<E> for ListState {
         }))
     }
 
+    /// A deleted list loses its row: loading it again folds its stream from
+    /// the start, which says it is deleted.
     async fn take_snapshot(&self, context: &Context<'_, E>) -> anyhow::Result<()> {
         let db: Db = context.extract();
+        if self.deleted {
+            db.execute(
+                "DELETE FROM lists WHERE owner_id = ?1",
+                (context.id.as_str(),),
+            )
+            .await?;
+            return Ok(());
+        }
         db.execute(
             "INSERT INTO lists (owner_id, entries, cursor, aggregate_version)
              VALUES (?1, ?2, ?3, ?4)

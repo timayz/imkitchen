@@ -261,6 +261,31 @@ pub async fn remove<E: Executor>(executor: &E, id: &str) -> ApiResult<()> {
     .await
 }
 
+/// Deletes the recipe `id` for good when it is one of `owner_id`, whose
+/// account was deleted. One that does not exist, was deleted already or is
+/// someone else's writes nothing.
+pub async fn delete_owned<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let recipe = load(executor, id).await?;
+        let Some(recipe) = recipe.filter(|recipe| !recipe.deleted && recipe.owner_id == owner_id)
+        else {
+            return Ok(());
+        };
+        let mut write = recipe.write()?;
+        write.event(&Deleted);
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    anyhow::bail!("the recipe {id} kept being written by others")
+}
+
 /// Shows the recipe `id` without a picture, whoever's it is, when the one
 /// it shows is `image_id`: an administrator's to do. One that shows another
 /// picture or none writes nothing.

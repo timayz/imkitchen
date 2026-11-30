@@ -16,6 +16,9 @@ pub enum Tutorial {
     Skipped,
     /// The user starts over: no step is done, and it is not skipped.
     Restarted,
+    /// Gone for good, with the account of its user: no step is done, and
+    /// none is noted any more.
+    Deleted,
 }
 
 /// What the tutorial walks a user through, each step done by the command

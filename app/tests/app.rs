@@ -281,11 +281,15 @@ impl Api {
                 .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
-            imkitchen_api::list::subscription(db, self.executor.clone())
+            imkitchen_api::list::subscription(db.clone(), self.executor.clone())
                 .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
             imkitchen_api::tutorial::subscription(self.executor.clone())
+                .start(&self.executor.local_reads())
+                .await
+                .unwrap(),
+            imkitchen_api::deletion::saga(db.clone(), self.executor.clone())
                 .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
@@ -4546,6 +4550,113 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
         let answer = Browser::reading("en").post(&router, path, &[]).await;
         assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN), "{path}");
     }
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+/// How many rows app keeps of the user `user_id`, in every table that is
+/// of a user.
+async fn kept_of(app: &App, user_id: &str) -> i64 {
+    let mut kept = 0;
+    for (table, whose) in [
+        ("recipes", "owner_id"),
+        ("dishes", "owner_id"),
+        ("lists", "owner_id"),
+        ("groceries", "owner_id"),
+        ("settings", "user_id"),
+        ("tutorials", "user_id"),
+    ] {
+        let rows: i64 = app
+            .db
+            .fetch_scalar(
+                &format!("SELECT count(*) FROM {table} WHERE {whose} = ?1"),
+                (user_id,),
+            )
+            .await
+            .unwrap();
+        kept += rows;
+    }
+    kept
+}
+
+#[tokio::test]
+async fn app_keeps_nothing_of_a_user_whose_account_was_deleted() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let root = api.root_token().await;
+    let post = reqwest::Method::POST;
+    let put = reqwest::Method::PUT;
+
+    // A user with something of everything app follows.
+    let email = "alice@example.com";
+    let credentials = json!({ "email": email, "password": "correct horse battery" });
+    let (status, body) = api
+        .call(post.clone(), "/v1/auth/register", None, credentials.clone())
+        .await;
+    assert_eq!(status, 202, "{body}");
+    let mut with_code = credentials;
+    with_code["code"] = json!(api.code(email, 0).await);
+    let (status, body) = api
+        .call(post.clone(), "/v1/auth/register", None, with_code)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let token = body["token"].as_str().unwrap().to_owned();
+    let user_id = body["user"]["id"].as_str().unwrap().to_owned();
+    let recipe = json!({
+        "title": "Soup",
+        "servings": 2,
+        "ingredients": [{ "name": "flour", "quantity": 250, "unit": "g" }],
+    });
+    let (status, body) = api
+        .call(post.clone(), "/v1/recipes", Some(&token), recipe)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let soup = body["id"].as_str().unwrap().to_owned();
+    let plat = json!({ "name": "Dinner", "recipe_ids": [soup] });
+    let (status, body) = api
+        .call(post.clone(), "/v1/plats", Some(&token), plat)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let meal = json!({ "recipe_id": soup });
+    let (status, body) = api
+        .call(post.clone(), "/v1/list/entries", Some(&token), meal)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let (_, groceries) = api
+        .call(
+            reqwest::Method::GET,
+            "/v1/groceries",
+            Some(&token),
+            json!({}),
+        )
+        .await;
+    let flour = groceries["items"][0]["id"].as_str().unwrap();
+    let check = format!("/v1/groceries/items/{flour}/check");
+    let (status, body) = api.call(put.clone(), &check, Some(&token), json!({})).await;
+    assert_eq!(status, 204, "{body}");
+    let language = json!({ "language": "fr" });
+    let (status, body) = api
+        .call(put, "/v1/settings/language", Some(&token), language)
+        .await;
+    assert_eq!(status, 204, "{body}");
+    // A recipe, a dish, a list, groceries, settings and a tutorial.
+    eventually("app to follow all of it", || async {
+        (kept_of(&app, &user_id).await == 6).then_some(())
+    })
+    .await;
+
+    let path = format!("/v1/admin/users/{user_id}");
+    let (status, body) = api
+        .call(reqwest::Method::DELETE, &path, Some(&root), json!({}))
+        .await;
+    assert_eq!(status, 204, "{body}");
+    eventually("app to keep nothing of the user", || async {
+        (kept_of(&app, &user_id).await == 0).then_some(())
+    })
+    .await;
 
     app.stop().await;
     api.shutdown().await;

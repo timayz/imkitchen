@@ -18,6 +18,9 @@ pub enum Settings {
     /// The language the user reads, as its tag (`en`, `fr`); `None` for
     /// the one of the device they are on.
     LanguageChanged { language: Option<String> },
+    /// Gone for good, with the account of their user: they say nothing,
+    /// and nothing more is set.
+    Deleted,
 }
 
 /// How many people the list of a user who said nothing is cooked for.

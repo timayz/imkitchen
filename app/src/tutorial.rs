@@ -12,12 +12,15 @@
 //! kept by a projection subscription ([`subscription`]). A page loads the
 //! tutorial of who reads it from the row and the events written after it
 //! ([`of`]).
+//!
+//! The tutorial of a user whose account was deleted is deleted with it, and
+//! loses its row.
 
 use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::tutorial::{
-    Restarted, Skipped, Step, StepCompleted, Tutorial as TutorialStream,
+    Deleted, Restarted, Skipped, Step, StepCompleted, Tutorial as TutorialStream,
 };
 use timada_core::db::{FromRow, Json};
 
@@ -34,6 +37,8 @@ pub struct TutorialState {
     pub done: Vec<Step>,
     /// The user does not want to be walked through.
     pub skipped: bool,
+    /// Gone with the account of its user.
+    pub deleted: bool,
 }
 
 fn projection<E: Executor>(db: Db) -> Projection<E, TutorialState> {
@@ -41,6 +46,7 @@ fn projection<E: Executor>(db: Db) -> Projection<E, TutorialState> {
         .handler(on_step_completed())
         .handler(on_skipped())
         .handler(on_restarted())
+        .handler(on_deleted())
         .data(db)
 }
 
@@ -75,6 +81,14 @@ async fn on_restarted(
 ) -> anyhow::Result<()> {
     tutorial.done.clear();
     tutorial.skipped = false;
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_deleted(_event: Event<Deleted>, tutorial: &mut TutorialState) -> anyhow::Result<()> {
+    tutorial.done.clear();
+    tutorial.skipped = false;
+    tutorial.deleted = true;
     Ok(())
 }
 
@@ -153,8 +167,18 @@ impl<E: Executor> Snapshot<E> for TutorialState {
         }))
     }
 
+    /// A deleted tutorial loses its row: loading it again folds its stream
+    /// from the start, which says it is deleted.
     async fn take_snapshot(&self, context: &Context<'_, E>) -> anyhow::Result<()> {
         let db: Db = context.extract();
+        if self.deleted {
+            db.execute(
+                "DELETE FROM tutorials WHERE user_id = ?1",
+                (context.id.as_str(),),
+            )
+            .await?;
+            return Ok(());
+        }
         let done: Vec<&str> = self.done.iter().map(|step| word(*step)).collect();
         db.execute(
             "INSERT INTO tutorials (user_id, done, skipped, cursor, aggregate_version)
