@@ -458,6 +458,7 @@ mod tests {
             crate::images::IMAGE_TOO_LARGE,
             crate::images::IMAGE_TOO_MANY_PIXELS,
             crate::images::IMAGE_NOT_FOUND,
+            crate::contact::CONTACT_MESSAGE_NOT_FOUND,
             crate::suspension::ACCOUNT_SUSPENDED,
             timada_core::WRITES_PAUSED,
             timada_core::WRITE_NOT_TAKEN,

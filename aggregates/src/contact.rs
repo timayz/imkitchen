@@ -5,6 +5,9 @@
 //! to: by a subscription, which records how it went on the stream
 //! (`MailClaimed`, `MailSent`, `MailUndeliverable`, `MailDeferred`,
 //! `MailFailed`; see `timada_core::Sending`). Times are unix seconds.
+//!
+//! An administrator resolves a message once it needs nothing more, and
+//! reopens one that does after all.
 
 /// One message, under an id of its own.
 #[evento::aggregate(name = "imkitchen/ContactMessage")]
@@ -37,4 +40,8 @@ pub enum ContactMessage {
     /// Given up on after `attempts` tries: the last failed with `reason`
     /// and no retry is left.
     MailFailed { reason: String, attempts: u32 },
+    /// The administrator `by` says the message needs nothing more.
+    Resolved { by: String },
+    /// The administrator `by` says it does after all.
+    Reopened { by: String },
 }

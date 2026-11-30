@@ -1,5 +1,6 @@
 //! Writing to imkitchen, through the api's routes: by anyone, signed in or
-//! not, each message kept as it was written and mailed to who answers them.
+//! not, each message kept as it was written and mailed to who answers them,
+//! then resolved by an administrator.
 
 mod helpers;
 
@@ -8,9 +9,10 @@ use axum::http::{Method, Request, StatusCode};
 use std::sync::Arc;
 use std::time::Duration;
 
-use helpers::api::{Api, CONTACT_TO, Outbox, invalid, start};
+use evento::AggregateEvent;
+use helpers::api::{Api, CONTACT_TO, Outbox, invalid, refusal, register, sign_in_root, start};
 use helpers::{TestCluster, TestNode, eventually};
-use imkitchen_aggregates::contact::{ContactMessage, Sent};
+use imkitchen_aggregates::contact::{ContactMessage, Reopened, Resolved, Sent};
 use imkitchen_api::contact::model;
 use imkitchen_api::mail::{ContactMail, MailError};
 use serde_json::{Value, json};
@@ -219,4 +221,75 @@ async fn a_cluster_mails_a_message_once() {
         api.shutdown().await;
     }
     cluster.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_administrator_resolves_a_message_and_reopens_it() {
+    let (api, outbox, node, _dir) = start().await;
+    let (alice, _) = register(&api, &outbox, "alice@example.com").await;
+    let root = sign_in_root(&api).await;
+    let id = write(&api, "Hello!").await;
+    let path = format!("/v1/admin/contact-messages/{id}/resolution");
+    let resolved = || async {
+        let message = model::load(&api.state.executor, &id).await.unwrap();
+        message.unwrap().resolved
+    };
+    // Who resolved it and who reopened it, each time it was: its mail
+    // writes on the same stream.
+    let asked = || async {
+        let stream = evento::read::<ContactMessage>(&id)
+            .execute(&api.state.executor)
+            .await
+            .unwrap();
+        let by = |name: &str| -> Vec<String> {
+            let said = stream.iter().filter(|event| event.name == name);
+            // Both say who asked, and nothing else.
+            said.map(|event| {
+                let event = evento::metadata::Event::<Resolved>::try_from(event).unwrap();
+                event.data.by
+            })
+            .collect()
+        };
+        (by(Resolved::event_name()), by(Reopened::event_name()))
+    };
+
+    // Nobody but an administrator.
+    for token in [None, Some(alice.as_str())] {
+        let (status, _) = api.call(Method::PUT, &path, token, None).await;
+        assert!(status.is_client_error(), "{status}");
+    }
+    assert_eq!(
+        api.call(Method::PUT, &path, Some(&alice), None).await,
+        (StatusCode::FORBIDDEN, refusal("not_allowed"))
+    );
+    assert!(!resolved().await);
+
+    // Resolved, by who asked; asked again, nothing more is written.
+    for _ in 0..2 {
+        let (status, body) = api.call(Method::PUT, &path, Some(&root), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+    assert!(resolved().await);
+    assert_eq!(asked().await, (vec!["root".to_owned()], vec![]));
+
+    // Reopened the same way.
+    for _ in 0..2 {
+        let (status, body) = api.call(Method::DELETE, &path, Some(&root), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+    assert!(!resolved().await);
+    let root_once = vec!["root".to_owned()];
+    assert_eq!(asked().await, (root_once.clone(), root_once));
+
+    // A message that never was is none to resolve.
+    for method in [Method::PUT, Method::DELETE] {
+        let path = "/v1/admin/contact-messages/nothing/resolution";
+        assert_eq!(
+            api.call(method, path, Some(&root), None).await,
+            (StatusCode::NOT_FOUND, refusal("contact_message_not_found"))
+        );
+    }
+
+    api.shutdown().await;
+    node.cluster.shutdown().await;
 }

@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-admin", &APPLIED);
 
 /// Each migration of admin, in the order they are applied.
-const APPLIED: [Migration<'static>; 4] = [
+const APPLIED: [Migration<'static>; 5] = [
         Migration::up(
             "0001_users",
             // One row per user whose account is not deleted, and nothing of
@@ -197,6 +197,14 @@ const APPLIED: [Migration<'static>; 4] = [
             DELETE FROM dead_letter
                 WHERE subscriber IN ('imkitchen-admin/recipes', 'imkitchen-admin/images');",
         ),
+        Migration::up(
+            "0005_resolved_messages",
+            // A message an administrator resolved says since when and by
+            // whom, and nothing while it is open: every message that was
+            // there is.
+            "ALTER TABLE contact_messages ADD COLUMN resolved_at INTEGER;
+            ALTER TABLE contact_messages ADD COLUMN resolved_by TEXT;",
+        ),
 ];
 
 /// Every list of migrations the store's schema is made of.
@@ -355,5 +363,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cursors, [(crate::users::SUBSCRIPTION.to_owned(),)]);
+    }
+
+    #[tokio::test]
+    async fn the_messages_that_were_there_are_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("admin.db");
+        // The store as admin left it before a message was resolved.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-admin", &APPLIED[..4]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute(
+            "INSERT INTO contact_messages (id, name, email, message, language, sent_at)
+             VALUES ('message', 'Dave', 'dave@example.com', 'Bonjour', 'fr', 7)",
+            (),
+        )
+        .await
+        .unwrap();
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        let message = crate::messages::get(&db, "message").await.unwrap().unwrap();
+        assert_eq!((message.name.as_str(), message.sent_at), ("Dave", 7));
+        assert!(!message.is_resolved());
+        let open = crate::messages::Status::Open;
+        assert_eq!(crate::messages::count(&db, open).await.unwrap(), 1);
     }
 }

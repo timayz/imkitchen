@@ -8,7 +8,8 @@
 //! as a command ([`done`]). One recipe or picture is loaded from its rows
 //! and the events written after them ([`fresh`]), so its page shows what a
 //! command just did; the lists are read from the tables, a moment behind,
-//! and a page waits for what admin follows of the users ([`followed`]).
+//! and a page waits for what admin follows of the users and of the
+//! messages ([`followed`]).
 //!
 //! The module adds nothing to the addresses of its pages (its name starts
 //! with `_`). What it adds is who may read them: whatever is declared here
@@ -312,16 +313,22 @@ pub(crate) async fn pager(
     })
 }
 
-/// The form a list is searched with: `q` is what was searched for.
+/// The form a list is searched with: `q` is what was searched for, and
+/// `kept` what else the address of the list says, which a search leaves as
+/// it is.
 #[component]
 pub(crate) async fn search(
     cx: &Cx,
     action: String,
     q: String,
     label: &'static str,
+    kept: Vec<(&'static str, String)>,
 ) -> Result<impl View> {
     Ok(view! {
         <form class="mt-6 flex gap-2" method="get" action=(action) role="search">
+            for (name, value) in kept {
+                <input type="hidden" name=(name) value=(value)>
+            }
             <input
                 class="input max-w-sm"
                 type="search"
@@ -472,9 +479,9 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
             href!(images::list).query([("shared", "1")]).resolve(cx),
         ),
         (
-            "messages",
-            "Messages",
-            read(crate::messages::count(db).await)?,
+            "open-messages",
+            "Open messages",
+            read(crate::messages::count(db, crate::messages::Status::Open).await)?,
             href!(messages::list).resolve(cx),
         ),
     ];

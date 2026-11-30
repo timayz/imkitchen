@@ -256,6 +256,7 @@ async fn the_reference_describes_what_the_api_serves() {
         operations,
         [
             "DELETE /v1/account/sessions/{id}",
+            "DELETE /v1/admin/contact-messages/{id}/resolution",
             "DELETE /v1/admin/images/{id}",
             "DELETE /v1/admin/recipes/{id}",
             "DELETE /v1/admin/users/{id}",
@@ -297,6 +298,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "POST /v1/tutorial/skip",
             "PUT /v1/account/password",
             "PUT /v1/account/profile",
+            "PUT /v1/admin/contact-messages/{id}/resolution",
             "PUT /v1/admin/users/{id}/role",
             "PUT /v1/admin/users/{id}/suspension",
             "PUT /v1/groceries/items/{id}/check",

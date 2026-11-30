@@ -3,13 +3,16 @@
 //! Anyone writes: a visitor of www, through its contact form, has no
 //! account, so the route takes no [`crate::auth::Session`]. A message is
 //! an aggregate of its own, written once. The api keeps no list of them:
-//! reading them is for admin, from the events.
+//! reading them is for admin, from the events, and so is saying which are
+//! resolved ([`crate::admin`]).
 //!
 //! Who answers them is told by a mail, sent after the request was answered
 //! ([`mail`]).
 
 pub mod mail;
 pub mod model;
+
+pub use self::model::CONTACT_MESSAGE_NOT_FOUND;
 
 use axum::Json;
 use axum::extract::State;

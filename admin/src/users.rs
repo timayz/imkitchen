@@ -204,6 +204,15 @@ impl UserRow {
     pub fn is_suspended(&self) -> bool {
         self.suspended_at.is_some()
     }
+
+    /// Where their account stands: deleted, it is suspended no more.
+    pub fn state(&self) -> State {
+        match (self.deleted, self.is_suspended()) {
+            (true, _) => State::Deleted,
+            (false, true) => State::Suspended,
+            (false, false) => State::Active,
+        }
+    }
 }
 
 const ROW: &str = "SELECT id, account, label, is_admin, deleted, registered_at, last_sign_in_at,
@@ -251,36 +260,87 @@ pub async fn administrators(db: &Db) -> anyhow::Result<u64> {
     Ok(count.max(0) as u64)
 }
 
-fn pattern(q: Option<&str>) -> Option<String> {
-    q.map(|q| like_contains(&search_key(q)))
+/// Where the account of a user stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    /// It signs in.
+    Active,
+    Suspended,
+    Deleted,
 }
 
-/// How many users `q` is found in, deleted or not: everyone without one.
-pub async fn found(db: &Db, q: Option<&str>) -> anyhow::Result<u64> {
+impl State {
+    pub const ALL: [State; 3] = [State::Active, State::Suspended, State::Deleted];
+
+    /// The word of it, in an address and in the store.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Active => "active",
+            State::Suspended => "suspended",
+            State::Deleted => "deleted",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|state| state.as_str() == word)
+    }
+}
+
+/// Which users a list holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Filter<'a> {
+    /// Those it is found in: their address or their name, whatever the
+    /// case and the accents.
+    pub q: Option<&'a str>,
+    /// Only those whose account stands so.
+    pub state: Option<State>,
+    /// Only the administrators (`true`), or only those who are not.
+    pub admin: Option<bool>,
+}
+
+impl Filter<'_> {
+    fn params(&self) -> (Option<String>, Option<&'static str>, Option<bool>) {
+        (
+            self.q.map(|q| like_contains(&search_key(q))),
+            self.state.map(State::as_str),
+            self.admin,
+        )
+    }
+}
+
+const FILTERED: &str = "(?1 IS NULL OR search LIKE ?1 ESCAPE '\\')
+    AND (?2 IS NULL OR ?2 = CASE
+        WHEN deleted THEN 'deleted'
+        WHEN EXISTS (SELECT 1 FROM user_suspensions s WHERE s.user_id = users.id) THEN 'suspended'
+        ELSE 'active' END)
+    AND (?3 IS NULL OR is_admin = ?3)";
+
+/// How many users `filter` holds, deleted or not: everyone without one.
+pub async fn found(db: &Db, filter: Filter<'_>) -> anyhow::Result<u64> {
     let count: i64 = db
         .fetch_scalar(
-            "SELECT count(*) FROM users WHERE ?1 IS NULL OR search LIKE ?1 ESCAPE '\\'",
-            (pattern(q),),
+            &format!("SELECT count(*) FROM users WHERE {FILTERED}"),
+            filter.params(),
         )
         .await?;
     Ok(count.max(0) as u64)
 }
 
-/// The users `q` is found in (their address or their name, whatever the
-/// case and the accents), by name, those whose account is deleted last:
+/// The users `filter` holds, by name, those whose account is deleted last:
 /// `limit` of them from the `offset`th.
 pub async fn list(
     db: &Db,
-    q: Option<&str>,
+    filter: Filter<'_>,
     offset: i64,
     limit: i64,
 ) -> anyhow::Result<Vec<UserRow>> {
+    let (q, state, admin) = filter.params();
     db.fetch_all(
         &format!(
-            "{ROW} WHERE ?1 IS NULL OR search LIKE ?1 ESCAPE '\\'
-             ORDER BY deleted, label COLLATE NOCASE, id LIMIT ?2 OFFSET ?3"
+            "{ROW} WHERE {FILTERED}
+             ORDER BY deleted, label COLLATE NOCASE, id LIMIT ?4 OFFSET ?5"
         ),
-        (pattern(q), limit, offset),
+        (q, state, admin, limit, offset),
     )
     .await
 }
@@ -289,6 +349,19 @@ pub async fn list(
 pub async fn get(db: &Db, id: &str) -> anyhow::Result<Option<UserRow>> {
     db.fetch_optional(&format!("{ROW} WHERE id = ?1"), (id,))
         .await
+}
+
+/// Whether a session of the user `id` still signs them in at `now` (unix
+/// seconds), as far as admin has followed.
+pub async fn is_signed_in(db: &Db, id: &str, now: i64) -> anyhow::Result<bool> {
+    let active: i64 = db
+        .fetch_scalar(
+            "SELECT count(*) FROM user_sessions
+             WHERE user_id = ?1 AND ended = 0 AND expires_at > ?2",
+            (id, now),
+        )
+        .await?;
+    Ok(active > 0)
 }
 
 /// Every session admin knows of the user `id`, the most recent first.
