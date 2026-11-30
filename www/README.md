@@ -146,6 +146,11 @@ www whoever asks: where a signed-in user reads the public pages.
 - Every answer says `Vary: Cookie`: what is at an address of the main
   domain depends on the cookies sent, and no cache is to hand www to a
   signed-in user, or keep it from a visitor.
+- A page that is read says `Cache-Control: public, max-age=60`: it is the
+  same for everyone in its language, and a browser shows it again for a
+  minute without asking. The count of the home is no older than that.
+  Nothing else says it: not `/`, which leads to the language of who asks,
+  nor `/health`, nor what answers a form or says a page is not there.
 - With `app.web` set, the top of every page leads to signing in, and the
   home lists the application in a browser first.
 
@@ -171,7 +176,9 @@ the sentences of a refusal are the api's, so www has none to add.
 www reads the aggregates `imkitchen-aggregates` lists for it
 (`Sidecar::Www`); the api refuses it anything else, and every write. Today
 that is the recipes, of which www keeps how many there are and nothing they
-say.
+say: the count is one row of `counts`, which the subscription moves in the
+transaction that writes or deletes the row of a recipe, so the home reads
+one row however many recipes there are.
 
 To show something else of imkitchen:
 

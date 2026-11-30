@@ -1,8 +1,8 @@
 //! What app knows of the recipes: all each one says, whose it is and the
 //! picture it shows.
 //!
-//! A recipe is its owner's alone: but for how many there are, nothing is
-//! read without saying whose is asked for.
+//! A recipe is its owner's alone: nothing is read without saying whose is
+//! asked for.
 //!
 //! A recipe is a projection of its stream ([`RecipeState`]) whose snapshot
 //! is its row of the `recipes` table: one row per recipe that is not
@@ -350,13 +350,6 @@ impl From<RecipeState> for Recipe {
             updated_at: recipe.updated_at as i64,
         }
     }
-}
-
-/// How many recipes there are, whoever's they are, as far as app has
-/// followed.
-pub async fn count(db: &Db) -> anyhow::Result<u64> {
-    let count: i64 = db.fetch_scalar("SELECT count(*) FROM recipes", ()).await?;
-    Ok(count.max(0) as u64)
 }
 
 /// The recipes of `owner_id`, the most recent first, `limit` at most: those

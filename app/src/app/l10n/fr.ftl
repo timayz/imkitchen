@@ -40,12 +40,6 @@ home_title = Votre cuisine
 home_text = Vos recettes, les plats que vous composez avec, votre liste de la semaine et ses courses.
 home_latest = Vos dernières recettes
 home_all_recipes = Toutes les recettes
-home_recipes =
-    { $count ->
-        [0] Les premières recettes sont en train d’être écrites.
-        [one] { $count } recette est gardée dans imkitchen.
-       *[other] { $count } recettes sont gardées dans imkitchen.
-    }
 
 ## The tutorial
 
