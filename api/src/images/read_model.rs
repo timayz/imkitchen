@@ -7,7 +7,10 @@
 //! the node to what it says, so an event delivered twice, or long after the
 //! fact on a node that was away, leaves the node as it should be: the files
 //! of a picture nobody uses any more are deleted with its row, and those of
-//! a picture this node lacks are asked of a peer. Files are on a node
+//! a picture this node lacks are asked of a peer. A use more of a picture
+//! that is stored (`Used`) changes neither, and is not followed: the files
+//! change when a picture is stored and when its last use is released. Files
+//! are on a node
 //! before the event that names them, and may be let go of before this node
 //! gets to that event: so the files an event names go when the picture no
 //! longer has them, whether this node knew of them or not.
@@ -22,7 +25,7 @@ use std::sync::Arc;
 
 use evento::metadata::Event;
 use evento::subscription::{Context, SubscriptionBuilder};
-use imkitchen_aggregates::image::{Released, Stored, Used};
+use imkitchen_aggregates::image::{Released, Stored};
 use timada_core::db::{FromRow, Json};
 use timada_core::{Picture, Rendition};
 
@@ -41,7 +44,6 @@ pub fn subscription<E: evento::Executor>(db: Db, images: Arc<Images>) -> Subscri
         .data(db)
         .data(images)
         .handler(on_stored())
-        .handler(on_used())
         .handler(on_released())
 }
 
@@ -51,14 +53,6 @@ async fn on_stored<E: evento::Executor>(
     event: Event<Stored>,
 ) -> anyhow::Result<()> {
     settle(context, &event.aggregate_id, Some(&event.data.file_id)).await
-}
-
-#[evento::subscription]
-async fn on_used<E: evento::Executor>(
-    context: &Context<'_, E>,
-    event: Event<Used>,
-) -> anyhow::Result<()> {
-    settle(context, &event.aggregate_id, None).await
 }
 
 #[evento::subscription]

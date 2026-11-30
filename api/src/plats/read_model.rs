@@ -10,20 +10,24 @@
 //! A recipe that is deleted is taken out of the plats it was part of
 //! (`RecipeRemoved`, on each of them): those the table knows of when the
 //! deletion comes by. A plat composed with the recipe while it was being
-//! deleted comes by later; so every event of a plat has its recipes looked
-//! at, and those that are gone taken out. The saga does both, in the order
-//! of the events: whichever of the two comes last finds the other. For the
-//! table to know a plat when the saga reaches the deletion, the saga loads
-//! every plat it sees through [`Listed`], which writes its row, rather
-//! than counting on the projection subscription to be as far as it is.
-//! Taking out what is no longer there writes nothing, so delivery may
-//! repeat.
+//! deleted comes by later; so every event that composes a plat (`Created`,
+//! `Edited`) has its recipes looked at, and those that are gone taken out.
+//! The saga does both, in the order of the events: whichever of the two
+//! comes last finds the other. For the table to know a plat when the saga
+//! reaches the deletion, the saga loads every plat it sees composed through
+//! [`Listed`], which writes its row when the projection subscription is not
+//! as far yet, rather than counting on it to be. Taking out what is no
+//! longer there writes nothing, so delivery may repeat.
+//!
+//! The saga looks at this node's file, which is as far as the event at
+//! hand: a deletion that file holds is one for good. Most events end
+//! there, at no cost to the cluster. It is asked for the plat a recipe is
+//! about to be taken out of alone (`Writes`).
 
 use evento::Executor;
-use evento::metadata::{Event, RawEvent};
+use evento::metadata::Event;
 use evento::projection::{self, Projection, ProjectionSubscription, Snapshot};
 use evento::subscription::{Context, SubscriptionBuilder};
-use futures_util::FutureExt;
 use imkitchen_aggregates::plat::{Created, Deleted, Edited, Plat, RecipeRemoved};
 use imkitchen_aggregates::recipe;
 use timada_core::db::{FromRow, Json, params_from_iter, placeholders, search_key};
@@ -34,7 +38,7 @@ use super::model;
 use crate::db::Db;
 use crate::recipes;
 use crate::rows::{self, Behind};
-use crate::together;
+use crate::subscriptions::Writes;
 
 /// The cursor identity of the subscription that keeps the rows, in the
 /// store.
@@ -188,26 +192,45 @@ impl<E: Executor> Snapshot<E> for Listed {
 }
 
 /// Takes the deleted recipes out of the plats, which `db` names by owner.
-/// It writes: start it over a handle whose reads wait for the writes before
-/// them.
-pub fn saga<E: Executor>(db: Db) -> SubscriptionBuilder<E> {
+/// Start it over a handle that reads this node's file as it stands; it
+/// writes through `writes`, whose reads wait for the writes before them.
+pub fn saga<E: Executor>(db: Db, writes: E) -> SubscriptionBuilder<E> {
     SubscriptionBuilder::new(SAGA)
         .data(db)
-        .handler(on_plat_event())
+        .data(Writes::new(writes))
+        .handler(on_plat_composed())
+        .handler(on_plat_recomposed())
         .handler(on_recipe_deleted())
         .retry(5)
 }
 
-#[evento::subscription_all]
-async fn on_plat_event<E: Executor>(
+// A plat that loses a recipe or is deleted (`RecipeRemoved`, `Deleted`) is
+// made of nothing new: neither is followed.
+
+#[evento::subscription]
+async fn on_plat_composed<E: Executor>(
     context: &Context<'_, E>,
-    event: RawEvent<Plat>,
+    event: Event<Created>,
 ) -> anyhow::Result<()> {
+    composed(context, &event.aggregate_id).await
+}
+
+#[evento::subscription]
+async fn on_plat_recomposed<E: Executor>(
+    context: &Context<'_, E>,
+    event: Event<Edited>,
+) -> anyhow::Result<()> {
+    composed(context, &event.aggregate_id).await
+}
+
+/// Looks at the recipes of the plat `plat_id`, which an event composed:
+/// those deleted before it, or while it was written, are taken out.
+async fn composed<E: Executor>(context: &Context<'_, E>, plat_id: &str) -> anyhow::Result<()> {
     let db: Db = context.extract();
     // Loaded through the projection, which writes the row: the table knows
     // the plat before the saga handles a later event.
-    let plat = projection(db)
-        .load(&event.aggregate_id)
+    let plat = projection(db.clone())
+        .load(plat_id)
         .execute(context.executor)
         .await?;
     let Some(plat) = plat.filter(|plat| !plat.deleted) else {
@@ -215,20 +238,20 @@ async fn on_plat_event<E: Executor>(
     };
 
     // Composed with a recipe that was being deleted: its deletion came by
-    // before the plat was there to take it out of.
-    let mut owned = Vec::new();
-    for id in &plat.recipe_ids {
-        owned.push(recipes::own(context.executor, &plat.owner_id, id).boxed());
-    }
-    let owned = together::all(owned).await?;
+    // before the plat was there to take it out of. Read from the rows, in
+    // one read whatever their number.
+    let owned = recipes::summaries(context.executor, &db, &plat.owner_id, &plat.recipe_ids).await?;
     let gone: Vec<String> = plat
         .recipe_ids
         .iter()
-        .zip(owned)
-        .filter(|(_, recipe)| recipe.is_none())
-        .map(|(id, _)| id.to_owned())
+        .filter(|id| !owned.contains_key(*id))
+        .cloned()
         .collect();
-    model::remove_recipes(context.executor, &plat.id, &gone).await
+    if gone.is_empty() {
+        return Ok(());
+    }
+    let writes: Writes<E> = context.extract();
+    model::remove_recipes(&*writes, &plat.id, &gone).await
 }
 
 #[evento::subscription]
@@ -245,7 +268,8 @@ async fn on_recipe_deleted<E: Executor>(
     // A user has a few dozen plats: all of theirs are looked at.
     for plat in composed_by(&db, &owner_id).await? {
         if plat.recipe_ids.0.contains(recipe_id) {
-            model::remove_recipes(context.executor, &plat.id, &gone).await?;
+            let writes: Writes<E> = context.extract();
+            model::remove_recipes(&*writes, &plat.id, &gone).await?;
         }
     }
     Ok(())

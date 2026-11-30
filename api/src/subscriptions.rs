@@ -11,6 +11,35 @@ use crate::db::Db;
 use crate::images::Images;
 use crate::mail::{Mailer, code_mails_subscription};
 
+/// What a saga writes through: a handle whose reads wait for the writes
+/// before them, each at the cost of a round of the cluster. A saga is
+/// started over this node's file as it stands, which is as far as the event
+/// it handles, and decides there whether it has anything to write: most
+/// often it has not, and that costs the cluster nothing. Only what it is
+/// about to write is read again through this handle, for the version the
+/// write goes out at.
+pub struct Writes<E>(Arc<E>);
+
+impl<E> Writes<E> {
+    pub fn new(executor: E) -> Self {
+        Self(Arc::new(executor))
+    }
+}
+
+impl<E> Clone for Writes<E> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<E> std::ops::Deref for Writes<E> {
+    type Target = E;
+
+    fn deref(&self) -> &E {
+        &self.0
+    }
+}
+
 /// Starts every subscription of the api over `executor`, the read models'
 /// writing to `db` and the pictures' files kept in `images`. `node` names this node among those of the cluster, for
 /// the claims it writes. Keep the handles and hand them to [`shutdown`].
@@ -48,25 +77,27 @@ pub async fn start(
             .start(&executor.local_reads())
             .await
             .context("cannot start the plats subscription")?,
+        // The sagas decide on this node's file too, and go through the
+        // cluster for what they write alone (`Writes`).
+        //
         // The recipes that were deleted taken out of the plats they were
-        // part of: writes, so through the cluster.
-        crate::plats::saga(db.clone())
+        // part of.
+        crate::plats::saga(db.clone(), executor.clone())
             .supervised()
-            .start(executor)
+            .start(&executor.local_reads())
             .await
             .context("cannot start the plats saga")?,
         // The recipes and the plats that were deleted taken off the lists
-        // they were on: writes, so through the cluster.
-        crate::list::subscription()
+        // they were on.
+        crate::list::subscription(db.clone(), executor.clone())
             .supervised()
-            .start(executor)
+            .start(&executor.local_reads())
             .await
             .context("cannot start the list subscription")?,
-        // The steps of the tutorials, noted as the users do them: writes,
-        // so through the cluster.
-        crate::tutorial::subscription()
+        // The steps of the tutorials, noted as the users do them.
+        crate::tutorial::subscription(executor.clone())
             .supervised()
-            .start(executor)
+            .start(&executor.local_reads())
             .await
             .context("cannot start the tutorial subscription")?,
         // This node's copies of the pictures, from its own file too.
@@ -75,11 +106,10 @@ pub async fn start(
             .start(&executor.local_reads())
             .await
             .context("cannot start the images subscription")?,
-        // Gives back the pictures the recipes let go of: writes, so through
-        // the cluster.
-        crate::images::release_subscription()
+        // Gives back the pictures the recipes let go of.
+        crate::images::release_subscription(executor.clone())
             .supervised()
-            .start(executor)
+            .start(&executor.local_reads())
             .await
             .context("cannot start the image release subscription")?,
     ])
