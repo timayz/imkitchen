@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 7] = [
+const APPLIED: [Migration<'static>; 8] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -194,6 +194,18 @@ const APPLIED: [Migration<'static>; 7] = [
             );
             CREATE INDEX sessions_of ON sessions (user_id, expires_at);
             CREATE INDEX sessions_over ON sessions (expires_at);",
+    ),
+    Migration::up(
+        "0008_recipes_item_units",
+        // An item of the groceries is the same thing across the units of
+        // one kind ("g" and "kg"), and its id says the kind, not the unit.
+        //
+        // `recipes.item_ids` of the rows that were there name the items by
+        // their unit: the rows are forgotten and their subscription starts
+        // from the first event.
+        "DELETE FROM recipes;
+            DELETE FROM subscriber WHERE key = 'imkitchen-api/recipes';
+            DELETE FROM dead_letter WHERE subscriber = 'imkitchen-api/recipes';",
     ),
 ];
 
@@ -429,6 +441,52 @@ mod tests {
             }
         };
         assert_eq!((rows("recipes").await, rows("plats").await), (0, 1));
+        // The recipes start again; the plats are where they were.
+        let cursors: Vec<(String,)> = db
+            .fetch_all("SELECT key FROM subscriber", ())
+            .await
+            .unwrap();
+        assert_eq!(cursors, [(crate::plats::SUBSCRIPTION.to_owned(),)]);
+    }
+
+    #[tokio::test]
+    async fn a_store_whose_recipes_named_their_items_by_unit_follows_them_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("imkitchen.db");
+        // The store as the api left it while an item was the same thing
+        // in the same unit: a row whose `item_ids` say so, and the
+        // subscriptions past the events that wrote it.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-api", &APPLIED[..7]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute(
+            "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
+                servings, search, created_at, updated_at, ingredients, item_ids, cursor,
+                aggregate_version)
+             VALUES ('r1', 'u1', 'Soup', '', 0, 0, 4, 'soup', 1, 1, '[]', 'by-unit', 'cursor', 1)",
+            (),
+        )
+        .await
+        .unwrap();
+        for key in [crate::recipes::SUBSCRIPTION, crate::plats::SUBSCRIPTION] {
+            db.execute(
+                "INSERT INTO subscriber (key, worker_id, cursor, lag, created_at)
+                 VALUES (?1, 'worker', 'cursor', 0, 0)",
+                (key,),
+            )
+            .await
+            .unwrap();
+        }
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        let recipes: i64 = db
+            .fetch_scalar("SELECT count(*) FROM recipes", ())
+            .await
+            .unwrap();
+        assert_eq!(recipes, 0);
         // The recipes start again; the plats are where they were.
         let cursors: Vec<(String,)> = db
             .fetch_all("SELECT key FROM subscriber", ())

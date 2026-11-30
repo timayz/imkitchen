@@ -232,16 +232,18 @@ impl<E: Executor> Snapshot<E> for GroceriesState {
 /// One thing to buy, and what its user said of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grocery {
-    /// The same for the same thing in the same unit, whatever the list
-    /// holds: what the api knows the item by.
+    /// The same for the same thing in the same kind of unit, whatever the
+    /// list holds: what the api knows the item by.
     pub id: String,
     /// As the first recipe that takes it spells it.
     pub name: String,
+    /// The unit the amounts are read in: the one what the list calls for
+    /// reads best in ("kg" from 1000 g up), as the api answers it.
     pub unit: Option<String>,
     /// How much the list calls for, in `unit`; `None` when no recipe says
     /// ("salt").
     pub quantity: Option<f64>,
-    /// How much the user buys instead, when they said so.
+    /// How much the user buys instead, in `unit`, when they said so.
     pub adjusted_quantity: Option<f64>,
     /// In the basket.
     pub checked: bool,
@@ -318,13 +320,17 @@ async fn worked_out(
             let mark = marks
                 .get(&item.id)
                 .filter(|mark| same_amount(mark.needed, item.quantity));
+            // What is said of an item is said in the unit it is added up
+            // in, and read in the one the item reads in.
+            let reading = item.reading();
+            let read = |quantity: f64| reading.read(quantity);
             Grocery {
-                adjusted_quantity: mark.and_then(|mark| mark.quantity),
+                adjusted_quantity: mark.and_then(|mark| mark.quantity).map(read),
                 checked: mark.is_some_and(|mark| mark.checked),
+                quantity: item.quantity.map(read),
                 id: item.id,
                 name: item.name,
-                unit: item.unit,
-                quantity: item.quantity,
+                unit: reading.unit.clone(),
             }
         })
         .collect())

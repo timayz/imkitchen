@@ -1,7 +1,7 @@
 //! What there is to buy: the ingredients of every meal of a user's list,
 //! each scaled to the people the meal is cooked for, the same ones merged
-//! (`imkitchen_aggregates::groceries::items`, which app works its own out
-//! with).
+//! across the units of one kind (`imkitchen_aggregates::groceries::items`,
+//! which app works its own out with).
 //!
 //! Nothing of it is kept: it is worked out from the list and from its
 //! recipes as their streams leave them, so it follows whatever changes in
