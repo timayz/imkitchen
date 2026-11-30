@@ -15,17 +15,24 @@
 //!
 //! One recipe is read from its stream, so it is as the last command left
 //! it. The list is read from a table a subscription fills from the streams
-//! ([`subscription`]), a moment behind them.
+//! ([`subscription`]), a moment behind them. What a plat, a list or the
+//! groceries read of many recipes at once ([`summaries`], [`taken`]) is
+//! read from that table too, in one read whatever their number, but for
+//! the recipes it is behind on, which are read from their streams
+//! (`crate::rows`): they are as their last command left them.
 
 mod import;
 mod model;
 mod read_model;
+
+use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_LENGTH;
+use futures_util::FutureExt;
 use imkitchen_aggregates::image::RecipeImage;
 use serde::{Deserialize, Serialize};
 use timada_core::Rendition;
@@ -49,6 +56,7 @@ use crate::error::{
 use crate::images::{self, IMAGE_TOO_LARGE, MAX_IMAGE_BYTES};
 use crate::openapi::RECIPES;
 use crate::server::AppState;
+use crate::together::{self, distinct};
 
 /// How many recipes a page of the list holds when the request does not say.
 const PAGE: u32 = 20;
@@ -98,24 +106,106 @@ pub async fn owner_of<E: evento::Executor>(
     Ok(recipe.map(|recipe| recipe.owner_id))
 }
 
-/// What the recipe `id` takes, and how many people that feeds, when it is
-/// one of `owner_id`'s: `None` for one that does not exist, was deleted or
-/// is someone else's.
-pub async fn ingredients_of<E: evento::Executor>(
+/// Those of the recipes `ids` that are `owner_id`'s, each as a list shows
+/// it, by id, as their streams leave them: read from the rows of `db`, in
+/// one read whatever their number, where the rows are as far as the
+/// streams (`crate::rows`). The others, written within the moment or
+/// without a row, are read from their streams, together. One that does not
+/// exist, was deleted or is someone else's is not among them.
+pub async fn summaries<E: evento::Executor>(
     executor: &E,
+    db: &Db,
     owner_id: &str,
-    id: &str,
-) -> anyhow::Result<Option<(Vec<imkitchen_aggregates::recipe::Ingredient>, u32)>> {
-    let recipe = model::load(executor, id).await?;
-    Ok(recipe
-        .filter(|recipe| !recipe.deleted && recipe.owner_id == owner_id)
-        .map(|recipe| (recipe.content.ingredients, recipe.content.servings)))
+    ids: &[String],
+) -> anyhow::Result<HashMap<String, RecipeSummary>> {
+    let ids = distinct(ids);
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let behind = read_model::behind(executor).await?;
+    let rows = read_model::recipes_in(db, owner_id, &ids).await?;
+    let mut recipes: HashMap<String, RecipeSummary> = rows
+        .into_iter()
+        .filter(|row| !behind.is(&row.id))
+        .map(|row| (row.id.clone(), RecipeSummary::from(row)))
+        .collect();
+    let mut unknown = Vec::new();
+    for id in &ids {
+        if !recipes.contains_key(id) {
+            unknown.push(own(executor, owner_id, id).boxed());
+        }
+    }
+    let loaded = together::all(unknown).await?;
+    recipes.extend(
+        loaded
+            .into_iter()
+            .flatten()
+            .map(|recipe| (recipe.id.clone(), recipe)),
+    );
+    Ok(recipes)
 }
 
-/// Those of the recipes `ids` this node's list knows, in no order: one just
-/// written is there a moment later, one deleted is not.
-pub async fn listed(db: &Db, ids: &[String]) -> anyhow::Result<Vec<RecipeSummary>> {
-    let rows = read_model::recipes_in(db, ids).await?;
+/// What a recipe takes, and how many people that feeds.
+pub struct Taken {
+    pub ingredients: Vec<imkitchen_aggregates::recipe::Ingredient>,
+    pub servings: u32,
+}
+
+/// What those of the recipes `ids` that are `owner_id`'s take, by id, as
+/// their streams leave them: read as [`summaries`] reads them, from the
+/// rows of `db` where they are as far as the streams. Without `db`, every
+/// one is read from its stream.
+///
+/// With `item_id`, only what is part of that item of the groceries is
+/// sure to be answered: the rows are read of the ingredients of the
+/// recipes that take it, and the others are answered as taking nothing.
+pub async fn taken<E: evento::Executor>(
+    executor: &E,
+    db: Option<&Db>,
+    owner_id: &str,
+    ids: &[String],
+    item_id: Option<&str>,
+) -> anyhow::Result<HashMap<String, Taken>> {
+    let ids = distinct(ids);
+    let mut recipes = HashMap::new();
+    if let Some(db) = db.filter(|_| !ids.is_empty()) {
+        let behind = read_model::behind(executor).await?;
+        let rows = read_model::taken_in(db, owner_id, &ids, item_id).await?;
+        recipes.extend(
+            rows.into_iter()
+                .filter(|row| !behind.is(&row.id))
+                .map(|row| {
+                    let taken = Taken {
+                        ingredients: row.ingredients,
+                        servings: row.servings,
+                    };
+                    (row.id, taken)
+                }),
+        );
+    }
+    let mut unknown = Vec::new();
+    for id in &ids {
+        if !recipes.contains_key(id) {
+            unknown.push(model::load(executor, id).boxed());
+        }
+    }
+    let loaded = together::all(unknown).await?.into_iter().flatten();
+    let own = loaded.filter(|recipe| !recipe.deleted && recipe.owner_id == owner_id);
+    recipes.extend(own.map(|recipe| {
+        let taken = Taken {
+            ingredients: recipe.content.ingredients,
+            servings: recipe.content.servings,
+        };
+        (recipe.id, taken)
+    }));
+    Ok(recipes)
+}
+
+/// Those of the recipes `ids` that are `owner_id`'s and this node's list
+/// knows, in no order: one just written is there a moment later, one
+/// deleted is not.
+pub async fn listed(db: &Db, owner_id: &str, ids: &[String]) -> anyhow::Result<Vec<RecipeSummary>> {
+    let rows = read_model::recipes_in(db, owner_id, ids).await?;
     Ok(rows.into_iter().map(RecipeSummary::from).collect())
 }
 
@@ -662,7 +752,7 @@ async fn set_image(
 ) -> ApiResult<StatusCode> {
     let owner_id = &session.user.id;
     // Before anything is read: someone else's recipe takes no picture.
-    model::load_own(&state.executor, owner_id, &id).await?;
+    let recipe = model::load_own(&state.executor, owner_id, &id).await?;
     let too_large = || ApiError::refused(StatusCode::UNPROCESSABLE_ENTITY, IMAGE_TOO_LARGE);
     let announced = headers
         .get(CONTENT_LENGTH)
@@ -674,7 +764,7 @@ async fn set_image(
         .await
         .map_err(|_| too_large())?;
     let image = images::attach(&state.executor, &state.images, bytes).await?;
-    let set = model::set_image(&state.executor, owner_id, &id, image.clone()).await;
+    let set = model::set_image(&state.executor, recipe, image.clone()).await;
     or_give_back(&state, Some(&image), set).await?;
     Ok(StatusCode::NO_CONTENT)
 }

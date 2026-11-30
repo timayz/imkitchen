@@ -14,7 +14,11 @@
 //!
 //! One plat is read from its stream, and its recipes from theirs, so it is
 //! as the last command left it. The list is read from a table a
-//! subscription fills from the streams, a moment behind them.
+//! subscription fills from the streams, a moment behind them. The plats a
+//! list of meals names ([`shown_in`]) and the recipes of a plat
+//! (`recipes::summaries`) are read from the tables too, in one read
+//! whatever their number, but for those a table is behind on, which are
+//! read from their streams (`crate::rows`).
 
 mod model;
 mod read_model;
@@ -24,6 +28,7 @@ use std::collections::{HashMap, HashSet};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use futures_util::FutureExt;
 use serde::{Deserialize, Serialize};
 use timada_core::page::Cursor;
 use utoipa::{IntoParams, ToSchema};
@@ -32,15 +37,17 @@ use utoipa_axum::routes;
 use validator::{Validate, ValidationError};
 
 pub use self::model::PLAT_NOT_FOUND;
-use self::model::{Composition, MAX_RECIPES, PlatState};
+pub use self::model::PlatState;
+use self::model::{Composition, MAX_RECIPES};
+use self::read_model::PlatRow;
 pub use self::read_model::{SAGA, SUBSCRIPTION, saga, subscription};
 use crate::auth::Session;
-use crate::cluster::Executor;
 use crate::db::Db;
 use crate::error::{ApiResult, Body, Params, trimmed, trimmed_opt, valid_cursor};
 use crate::openapi::PLATS;
 use crate::recipes::{self, RecipeSummary};
 use crate::server::AppState;
+use crate::together;
 
 /// How many plats a page of the list holds when the request does not say.
 const PAGE: u32 = 20;
@@ -87,7 +94,7 @@ impl From<PlatBody> for Composition {
 }
 
 /// A plat as its owner is told of it. Moments are unix seconds.
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Serialize, ToSchema)]
 pub struct Plat {
     id: String,
     name: String,
@@ -125,68 +132,133 @@ struct Listing {
     limit: Option<u32>,
 }
 
-/// The plat `id` of `owner_id` with its recipes, each as its stream leaves
-/// it. One that was deleted, and is not taken out of the plat yet, is left
-/// out.
-async fn read(executor: &Executor, owner_id: &str, id: &str) -> ApiResult<Plat> {
-    let plat: PlatState = model::load_own(executor, owner_id, id).await?;
-    Ok(shown(executor, plat).await?)
+impl From<PlatState> for PlatRow {
+    fn from(plat: PlatState) -> Self {
+        Self {
+            id: plat.id,
+            name: plat.composition.name,
+            recipe_ids: timada_core::db::Json(plat.composition.recipe_ids),
+            created_at: plat.created_at as i64,
+            updated_at: plat.updated_at as i64,
+        }
+    }
+}
+
+impl Plat {
+    /// `row` as its owner is told of it, made of those of `recipes` it
+    /// names: one that is not among them, deleted and not taken out of the
+    /// plat yet, is left out.
+    fn of(row: PlatRow, recipes: &HashMap<String, RecipeSummary>) -> Self {
+        Self {
+            id: row.id,
+            name: row.name,
+            recipes: row
+                .recipe_ids
+                .0
+                .iter()
+                .filter_map(|id| recipes.get(id).cloned())
+                .collect(),
+            created_at: row.created_at as u64,
+            updated_at: row.updated_at as u64,
+        }
+    }
 }
 
 /// `plat` as its owner is told of it: with its recipes, each as its stream
-/// leaves it.
-async fn shown<E: evento::Executor>(executor: &E, plat: PlatState) -> anyhow::Result<Plat> {
-    let mut recipes = Vec::new();
-    for recipe_id in &plat.composition.recipe_ids {
-        recipes.extend(recipes::own(executor, &plat.owner_id, recipe_id).await?);
+/// leaves it (`recipes::summaries`).
+pub async fn shown<E: evento::Executor>(
+    executor: &E,
+    db: &Db,
+    plat: PlatState,
+) -> anyhow::Result<Plat> {
+    let recipe_ids = &plat.composition.recipe_ids;
+    let recipes = recipes::summaries(executor, db, &plat.owner_id, recipe_ids).await?;
+    Ok(Plat::of(plat.into(), &recipes))
+}
+
+/// Those of the plats `ids` that are `owner_id`'s, by id, as their streams
+/// leave them: read from the rows of `db`, in one read whatever their
+/// number, where the rows are as far as the streams (`crate::rows`). The
+/// others, composed within the moment or without a row, are read from
+/// their streams, together. One that does not exist, was deleted or is
+/// someone else's is not among them. Without `db`, every one is read from
+/// its stream.
+async fn rows_in<E: evento::Executor>(
+    executor: &E,
+    db: Option<&Db>,
+    owner_id: &str,
+    ids: &[String],
+) -> anyhow::Result<HashMap<String, PlatRow>> {
+    let ids = together::distinct(ids);
+    let mut plats = HashMap::new();
+    if let Some(db) = db.filter(|_| !ids.is_empty()) {
+        let behind = read_model::behind(executor).await?;
+        let rows = read_model::plats_in(db, owner_id, &ids).await?;
+        let rows = rows.into_iter().filter(|row| !behind.is(&row.id));
+        plats.extend(rows.map(|row| (row.id.clone(), row)));
     }
-    Ok(Plat {
-        id: plat.id,
-        name: plat.composition.name,
-        recipes,
-        created_at: plat.created_at,
-        updated_at: plat.updated_at,
-    })
-}
-
-/// The plat `id` as its owner is told of it, when it is one of
-/// `owner_id`'s: `None` for one that does not exist, was deleted or is
-/// someone else's.
-pub async fn own<E: evento::Executor>(
-    executor: &E,
-    owner_id: &str,
-    id: &str,
-) -> anyhow::Result<Option<Plat>> {
-    let plat = model::load(executor, id).await?;
-    match plat.filter(|plat| !plat.deleted && plat.owner_id == owner_id) {
-        Some(plat) => Ok(Some(shown(executor, plat).await?)),
-        None => Ok(None),
+    let mut unknown = Vec::new();
+    for id in &ids {
+        if !plats.contains_key(id) {
+            unknown.push(found(executor, owner_id, id).boxed());
+        }
     }
+    let loaded = together::all(unknown).await?;
+    plats.extend(
+        loaded
+            .into_iter()
+            .flatten()
+            .map(|plat| (plat.id.clone(), PlatRow::from(plat))),
+    );
+    Ok(plats)
 }
 
-/// Whether `id` is a plat of `owner_id`: one that exists and was not
-/// deleted.
-pub async fn is_own<E: evento::Executor>(
+/// Those of the plats `ids` that are `owner_id`'s, each as its owner is
+/// told of it, by id: the plats and their recipes as their streams leave
+/// them, read from the tables of `db` where they are as far.
+pub async fn shown_in<E: evento::Executor>(
+    executor: &E,
+    db: &Db,
+    owner_id: &str,
+    ids: &[String],
+) -> anyhow::Result<HashMap<String, Plat>> {
+    let rows = rows_in(executor, Some(db), owner_id, ids).await?;
+    let recipe_ids: Vec<String> = rows
+        .values()
+        .flat_map(|row| row.recipe_ids.0.iter().cloned())
+        .collect();
+    let recipes = recipes::summaries(executor, db, owner_id, &recipe_ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, row)| (id, Plat::of(row, &recipes)))
+        .collect())
+}
+
+/// The ids of the recipes each of the plats `ids` is made of, in the order
+/// they are served, for those that are `owner_id`'s: read as [`shown_in`]
+/// reads the plats, or from their streams alone without `db`.
+pub async fn recipe_ids_in<E: evento::Executor>(
+    executor: &E,
+    db: Option<&Db>,
+    owner_id: &str,
+    ids: &[String],
+) -> anyhow::Result<HashMap<String, Vec<String>>> {
+    let rows = rows_in(executor, db, owner_id, ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, row)| (id, row.recipe_ids.0))
+        .collect())
+}
+
+/// The plat `id` as its stream leaves it, when it is one of `owner_id`'s:
+/// `None` for one that does not exist, was deleted or is someone else's.
+pub async fn found<E: evento::Executor>(
     executor: &E,
     owner_id: &str,
     id: &str,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<Option<PlatState>> {
     let plat = model::load(executor, id).await?;
-    Ok(plat.is_some_and(|plat| !plat.deleted && plat.owner_id == owner_id))
-}
-
-/// The ids of the recipes the plat `id` is made of, in the order they are
-/// served, when it is one of `owner_id`'s: `None` for one that does not
-/// exist, was deleted or is someone else's.
-pub async fn recipe_ids_of<E: evento::Executor>(
-    executor: &E,
-    owner_id: &str,
-    id: &str,
-) -> anyhow::Result<Option<Vec<String>>> {
-    let plat = model::load(executor, id).await?;
-    Ok(plat
-        .filter(|plat| !plat.deleted && plat.owner_id == owner_id)
-        .map(|plat| plat.composition.recipe_ids))
+    Ok(plat.filter(|plat| !plat.deleted && plat.owner_id == owner_id))
 }
 
 /// Whose the plat `id` is, or was when it was deleted; `None` for one that
@@ -227,9 +299,15 @@ async fn create(
     Body(form): Body<PlatBody>,
 ) -> ApiResult<(StatusCode, Json<Plat>)> {
     let owner_id = &session.user.id;
-    let id = model::create(&state.executor, owner_id, form.into()).await?;
-    let plat = read(&state.executor, owner_id, &id).await?;
-    Ok((StatusCode::CREATED, Json(plat)))
+    let (id, recipes) = model::create(&state.executor, owner_id, form.into()).await?;
+    // Read for its moments alone: its recipes are as the command found
+    // them.
+    let plat = model::load_own(&state.executor, owner_id, &id).await?;
+    let recipes = recipes
+        .into_iter()
+        .map(|recipe| (recipe.id.clone(), recipe))
+        .collect();
+    Ok((StatusCode::CREATED, Json(Plat::of(plat.into(), &recipes))))
 }
 
 /// The plats of the user, the most recent first
@@ -270,25 +348,15 @@ async fn list(
     // knows them.
     let recipe_ids: HashSet<&String> = rows.iter().flat_map(|row| &row.recipe_ids.0).collect();
     let recipe_ids: Vec<String> = recipe_ids.into_iter().cloned().collect();
-    let recipes: HashMap<String, RecipeSummary> = recipes::listed(&state.db, &recipe_ids)
-        .await?
-        .into_iter()
-        .map(|recipe| (recipe.id.clone(), recipe))
-        .collect();
+    let recipes: HashMap<String, RecipeSummary> =
+        recipes::listed(&state.db, &session.user.id, &recipe_ids)
+            .await?
+            .into_iter()
+            .map(|recipe| (recipe.id.clone(), recipe))
+            .collect();
     let plats = rows
         .into_iter()
-        .map(|row| Plat {
-            id: row.id,
-            name: row.name,
-            recipes: row
-                .recipe_ids
-                .0
-                .iter()
-                .filter_map(|id| recipes.get(id).cloned())
-                .collect(),
-            created_at: row.created_at as u64,
-            updated_at: row.updated_at as u64,
-        })
+        .map(|row| Plat::of(row, &recipes))
         .collect();
     Ok(Json(PlatList { plats, next }))
 }
@@ -307,7 +375,9 @@ async fn plat(
     session: Session,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Plat>> {
-    Ok(Json(read(&state.reads(), &session.user.id, &id).await?))
+    let reads = state.reads();
+    let plat = model::load_own(&reads, &session.user.id, &id).await?;
+    Ok(Json(shown(&reads, &state.db, plat).await?))
 }
 
 /// Recomposes a plat of the user

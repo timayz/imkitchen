@@ -14,10 +14,12 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
+use futures_util::FutureExt;
 use imkitchen_aggregates::plat::{Created, Deleted, Edited, Plat, RecipeRemoved};
 
 use crate::error::{ApiError, ApiResult, FieldError};
-use crate::recipes::{self, RECIPE_NOT_FOUND};
+use crate::recipes::{self, RECIPE_NOT_FOUND, RecipeSummary};
+use crate::together;
 
 /// The plat does not exist, was deleted, or is someone else's: all the same
 /// to who asks.
@@ -123,45 +125,60 @@ pub async fn load_own<E: Executor>(executor: &E, owner_id: &str, id: &str) -> Ap
         .ok_or(ApiError::refused(StatusCode::NOT_FOUND, PLAT_NOT_FOUND))
 }
 
-/// Refuses the recipes that are not `owner_id`'s to compose a plat of, each
-/// under its place in the body: one that does not exist, was deleted or is
-/// someone else's, all the same to who asks.
+/// The recipes `recipe_ids` as their streams leave them, read together,
+/// in their order. Refuses those that are not `owner_id`'s to compose a
+/// plat of, each under its place in the body: one that does not exist, was
+/// deleted or is someone else's, all the same to who asks.
 async fn check_recipes<E: Executor>(
     executor: &E,
     owner_id: &str,
     recipe_ids: &[String],
-) -> ApiResult<()> {
+) -> ApiResult<Vec<RecipeSummary>> {
+    let mut loads = Vec::new();
+    for id in recipe_ids {
+        let load = async move {
+            match id.len() <= MAX_ID {
+                true => recipes::own(executor, owner_id, id).await,
+                false => Ok(None),
+            }
+        };
+        loads.push(load.boxed());
+    }
+    let loaded = together::all(loads).await?;
+    let mut found = Vec::new();
     let mut unknown = Vec::new();
-    for (index, id) in recipe_ids.iter().enumerate() {
-        if id.len() > MAX_ID || recipes::own(executor, owner_id, id).await?.is_none() {
-            unknown.push(FieldError {
+    for (index, recipe) in loaded.into_iter().enumerate() {
+        match recipe {
+            Some(recipe) => found.push(recipe),
+            None => unknown.push(FieldError {
                 field: format!("recipe_ids[{index}]"),
                 code: RECIPE_NOT_FOUND.into(),
                 params: BTreeMap::new(),
-            });
+            }),
         }
     }
     if unknown.is_empty() {
-        Ok(())
+        Ok(found)
     } else {
         Err(ApiError::Invalid(unknown))
     }
 }
 
-/// Composes a plat of `owner_id` under a fresh id, which it answers.
+/// Composes a plat of `owner_id` under a fresh id, which it answers with
+/// the recipes it is made of, as they were found.
 pub async fn create<E: Executor>(
     executor: &E,
     owner_id: &str,
     composition: Composition,
-) -> ApiResult<String> {
-    check_recipes(executor, owner_id, &composition.recipe_ids).await?;
+) -> ApiResult<(String, Vec<RecipeSummary>)> {
+    let recipes = check_recipes(executor, owner_id, &composition.recipe_ids).await?;
     let mut write = evento::create();
     write.event(&Created {
         owner_id: owner_id.to_owned(),
         name: composition.name,
         recipe_ids: composition.recipe_ids,
     });
-    Ok(write.commit(executor).await?)
+    Ok((write.commit(executor).await?, recipes))
 }
 
 /// Recomposes the plat `id` of `owner_id` as `composition`; the same as it
@@ -174,9 +191,9 @@ pub async fn edit<E: Executor>(
 ) -> ApiResult<()> {
     // Before its recipes are looked at: someone else's plat says nothing
     // of them.
-    load_own(executor, owner_id, id).await?;
+    let plat = load_own(executor, owner_id, id).await?;
     check_recipes(executor, owner_id, &composition.recipe_ids).await?;
-    write(executor, owner_id, id, |plat, write| {
+    write(executor, owner_id, id, Some(plat), |plat, write| {
         if plat.composition == composition {
             return false;
         }
@@ -192,7 +209,7 @@ pub async fn edit<E: Executor>(
 
 /// Deletes the plat `id` of `owner_id` for good.
 pub async fn delete<E: Executor>(executor: &E, owner_id: &str, id: &str) -> ApiResult<()> {
-    write(executor, owner_id, id, |_, write| {
+    write(executor, owner_id, id, None, |_, write| {
         write.event(&Deleted);
         true
     })
@@ -202,15 +219,20 @@ pub async fn delete<E: Executor>(executor: &E, owner_id: &str, id: &str) -> ApiR
 /// Appends what `change` adds to the plat `id` of `owner_id`, at the
 /// version it was loaded at; `change` answers `false` when there is nothing
 /// to write. A write another one got ahead of is made again over the plat
-/// as it now stands.
+/// as it now stands. A command that already loaded the plat hands it over
+/// (`loaded`): it is loaded again only for a write that lost.
 async fn write<E: Executor>(
     executor: &E,
     owner_id: &str,
     id: &str,
+    mut loaded: Option<PlatState>,
     change: impl Fn(&PlatState, &mut WriteBuilder) -> bool,
 ) -> ApiResult<()> {
     for _ in 0..WRITE_ATTEMPTS {
-        let plat = load_own(executor, owner_id, id).await?;
+        let plat = match loaded.take() {
+            Some(plat) => plat,
+            None => load_own(executor, owner_id, id).await?,
+        };
         let mut write = plat.write()?;
         if !change(&plat, &mut write) {
             return Ok(());

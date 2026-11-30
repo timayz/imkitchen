@@ -14,13 +14,15 @@
 //! The list names its meals and holds nothing of them: it answers each as
 //! the recipe or the plat now stands. One that is deleted leaves the list
 //! ([`subscription`]), a moment after the fact. The list is read from its
-//! stream, and its meals from theirs, so it is as the last command left
-//! it.
+//! stream, and its meals as theirs leave them, so it is as the last
+//! command left it: the meals are read from the tables of the recipes and
+//! of the plats ([`shown`]), a read each however many the list holds, but
+//! for those a table is behind on (`crate::rows`).
 
 mod model;
 mod read_model;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -32,11 +34,11 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use validator::Validate;
 
-use self::model::Pick;
 pub use self::model::{LIST_ENTRY_NOT_FOUND, LIST_FULL, NOTHING_TO_GENERATE};
+use self::model::{Pick, Planned};
 pub use self::read_model::{SUBSCRIPTION, subscription};
 use crate::auth::Session;
-use crate::cluster::Executor;
+use crate::db::Db;
 use crate::error::{ApiError, ApiResult, Body, FieldError};
 use crate::openapi::LIST;
 use crate::plats::{self, Plat};
@@ -122,36 +124,40 @@ struct List {
     entries: Vec<Entry>,
 }
 
-/// `entry` of the list of `owner_id` as it is answered, its meal as its
-/// stream leaves it. `None` when the meal was deleted and is not taken off
-/// the list yet.
+/// `entries` of the list of `owner_id` as they are answered, each with
+/// its meal as its stream leaves it: the recipes in one read of the rows
+/// of `db` and the plats in another, with their recipes in a third; those
+/// a table is behind on are read from their streams. A meal that was
+/// deleted and is not taken off the list yet is left out.
 async fn shown<E: evento::Executor>(
     executor: &E,
+    db: &Db,
     owner_id: &str,
-    entry: imkitchen_aggregates::list::Entry,
-) -> anyhow::Result<Option<Entry>> {
-    let (recipe, plat) = match &entry.meal {
-        Meal::Recipe(id) => (recipes::own(executor, owner_id, id).await?, None),
-        Meal::Plat(id) => (None, plats::own(executor, owner_id, id).await?),
-    };
-    Ok((recipe.is_some() || plat.is_some()).then_some(Entry {
-        id: entry.id,
-        servings: entry.servings,
-        recipe,
-        plat,
-    }))
-}
-
-/// The list of `owner_id` as `executor` reads it: as their last command
-/// left it through the cluster, as this node holds it through
-/// [`AppState::reads`].
-async fn read(executor: &Executor, owner_id: &str) -> ApiResult<List> {
-    let list = model::load(executor, owner_id).await?;
-    let mut entries = Vec::new();
-    for entry in list.entries {
-        entries.extend(shown(executor, owner_id, entry).await?);
+    entries: Vec<imkitchen_aggregates::list::Entry>,
+) -> anyhow::Result<Vec<Entry>> {
+    let (mut recipe_ids, mut plat_ids) = (Vec::new(), Vec::new());
+    for entry in &entries {
+        match &entry.meal {
+            Meal::Recipe(id) => recipe_ids.push(id.clone()),
+            Meal::Plat(id) => plat_ids.push(id.clone()),
+        }
     }
-    Ok(List { entries })
+    let recipes: HashMap<String, RecipeSummary> =
+        recipes::summaries(executor, db, owner_id, &recipe_ids).await?;
+    let plats: HashMap<String, Plat> = plats::shown_in(executor, db, owner_id, &plat_ids).await?;
+    let shown = entries.into_iter().filter_map(|entry| {
+        let (recipe, plat) = match &entry.meal {
+            Meal::Recipe(id) => (Some(recipes.get(id)?.clone()), None),
+            Meal::Plat(id) => (None, Some(plats.get(id)?.clone())),
+        };
+        Some(Entry {
+            id: entry.id,
+            servings: entry.servings,
+            recipe,
+            plat,
+        })
+    });
+    Ok(shown.collect())
 }
 
 /// The list of the user
@@ -166,7 +172,10 @@ async fn read(executor: &Executor, owner_id: &str) -> ApiResult<List> {
     responses((status = OK, body = List))
 )]
 async fn list(State(state): State<AppState>, session: Session) -> ApiResult<Json<List>> {
-    Ok(Json(read(&state.reads(), &session.user.id).await?))
+    let (reads, owner_id) = (state.reads(), &session.user.id);
+    let list = model::load(&reads, owner_id).await?;
+    let entries = shown(&reads, &state.db, owner_id, list.entries).await?;
+    Ok(Json(List { entries }))
 }
 
 /// Generates the list of the user
@@ -189,11 +198,9 @@ async fn generate(
     session: Session,
 ) -> ApiResult<(StatusCode, Json<List>)> {
     let owner_id = &session.user.id;
-    model::generate(&state.executor, &state.db, owner_id).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(read(&state.executor, owner_id).await?),
-    ))
+    let entries = model::generate(&state.executor, &state.db, owner_id).await?;
+    let entries = shown(&state.executor, &state.db, owner_id, entries).await?;
+    Ok((StatusCode::CREATED, Json(List { entries })))
 }
 
 /// Puts a meal on the list of the user
@@ -216,14 +223,22 @@ async fn add(
     Body(form): Body<EntryBody>,
 ) -> ApiResult<(StatusCode, Json<Entry>)> {
     let owner_id = &session.user.id;
-    let entry = model::add(&state.executor, owner_id, form.try_into()?).await?;
-    // Deleted since: it is not on the list for long.
-    let entry = shown(&state.executor, owner_id, entry)
-        .await?
-        .ok_or(ApiError::refused(
-            StatusCode::NOT_FOUND,
-            LIST_ENTRY_NOT_FOUND,
-        ))?;
+    let (entry, planned) = model::add(&state.executor, owner_id, form.try_into()?).await?;
+    // The meal as the command found it: nothing is read of it again but
+    // the recipes of a plat.
+    let (recipe, plat) = match planned {
+        Planned::Recipe(recipe) => (Some(recipe), None),
+        Planned::Plat(plat) => {
+            let plat = plats::shown(&state.executor, &state.db, plat).await?;
+            (None, Some(plat))
+        }
+    };
+    let entry = Entry {
+        id: entry.id,
+        servings: entry.servings,
+        recipe,
+        plat,
+    };
     Ok((StatusCode::CREATED, Json(entry)))
 }
 

@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, HashSet};
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
+use futures_util::FutureExt;
 use imkitchen_aggregates::list::{
     Entry, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
 };
@@ -30,9 +31,10 @@ use ulid::Ulid;
 
 use crate::db::Db;
 use crate::error::{ApiError, ApiResult, FieldError};
-use crate::plats::{self, PLAT_NOT_FOUND};
-use crate::recipes::{self, RECIPE_NOT_FOUND};
+use crate::plats::{self, PLAT_NOT_FOUND, PlatState};
+use crate::recipes::{self, RECIPE_NOT_FOUND, RecipeSummary};
 use crate::settings::{self, ListSettings};
+use crate::together;
 
 /// The list holds no such entry: it never did, or it was taken off.
 pub const LIST_ENTRY_NOT_FOUND: &str = "list_entry_not_found";
@@ -125,28 +127,41 @@ pub struct Pick {
     pub servings: Option<u32>,
 }
 
-/// Whether `meal` is `owner_id`'s to plan: a recipe or a plat of theirs
-/// that was not deleted.
-async fn is_own<E: Executor>(executor: &E, owner_id: &str, meal: &Meal) -> anyhow::Result<bool> {
-    match meal {
-        Meal::Recipe(id) if id.len() <= MAX_ID => {
-            Ok(recipes::own(executor, owner_id, id).await?.is_some())
-        }
-        Meal::Plat(id) if id.len() <= MAX_ID => plats::is_own(executor, owner_id, id).await,
-        _ => Ok(false),
-    }
+/// A meal as its stream leaves it, found to be its owner's to plan.
+pub enum Planned {
+    Recipe(RecipeSummary),
+    Plat(PlatState),
 }
 
-/// `pick` as the entry `id` of the list of `owner_id`. Refused under its
-/// field when the meal is not theirs to plan: one that does not exist, was
-/// deleted or is someone else's, all the same to who asks.
+/// `meal` as its stream leaves it, when it is `owner_id`'s to plan: a
+/// recipe or a plat of theirs that was not deleted.
+async fn planned<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    meal: &Meal,
+) -> anyhow::Result<Option<Planned>> {
+    Ok(match meal {
+        Meal::Recipe(id) if id.len() <= MAX_ID => recipes::own(executor, owner_id, id)
+            .await?
+            .map(Planned::Recipe),
+        Meal::Plat(id) if id.len() <= MAX_ID => plats::found(executor, owner_id, id)
+            .await?
+            .map(Planned::Plat),
+        _ => None,
+    })
+}
+
+/// `pick` as the entry `id` of the list of `owner_id`, and its meal as it
+/// was found. Refused under its field when the meal is not theirs to
+/// plan: one that does not exist, was deleted or is someone else's, all
+/// the same to who asks.
 async fn entry<E: Executor>(
     executor: &E,
     owner_id: &str,
     id: &str,
     pick: Pick,
-) -> ApiResult<Entry> {
-    if !is_own(executor, owner_id, &pick.meal).await? {
+) -> ApiResult<(Entry, Planned)> {
+    let Some(planned) = planned(executor, owner_id, &pick.meal).await? else {
         let (field, code) = match pick.meal {
             Meal::Recipe(_) => ("recipe_id", RECIPE_NOT_FOUND),
             Meal::Plat(_) => ("plat_id", PLAT_NOT_FOUND),
@@ -156,23 +171,28 @@ async fn entry<E: Executor>(
             code: code.into(),
             params: BTreeMap::new(),
         }]));
-    }
+    };
     let servings = match pick.servings {
         Some(servings) => servings,
         None => settings::of(executor, owner_id).await?.servings,
     };
-    Ok(Entry {
+    let entry = Entry {
         id: id.to_owned(),
         meal: pick.meal,
         servings,
-    })
+    };
+    Ok((entry, planned))
 }
 
 /// Puts `pick` on the list of `owner_id`, after what it holds, and answers
-/// the entry it is.
-pub async fn add<E: Executor>(executor: &E, owner_id: &str, pick: Pick) -> ApiResult<Entry> {
-    let entry = entry(executor, owner_id, &Ulid::generate().to_string(), pick).await?;
-    write(executor, owner_id, |list, write| {
+/// the entry it is, with its meal as it was found.
+pub async fn add<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    pick: Pick,
+) -> ApiResult<(Entry, Planned)> {
+    let (entry, planned) = entry(executor, owner_id, &Ulid::generate().to_string(), pick).await?;
+    write(executor, owner_id, None, |list, write| {
         if list.entries.len() >= MAX_ENTRIES {
             return Err(ApiError::refused(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -182,10 +202,10 @@ pub async fn add<E: Executor>(executor: &E, owner_id: &str, pick: Pick) -> ApiRe
         write.event(&EntryAdded {
             entry: entry.clone(),
         });
-        Ok(true)
+        Ok(Some(()))
     })
     .await?;
-    Ok(entry)
+    Ok((entry, planned))
 }
 
 fn entry_not_found() -> ApiError {
@@ -206,33 +226,35 @@ pub async fn replace<E: Executor>(
     if !list.entries.iter().any(|entry| entry.id == entry_id) {
         return Err(entry_not_found());
     }
-    let entry = entry(executor, owner_id, entry_id, pick).await?;
-    write(executor, owner_id, |list, write| {
+    let (entry, _) = entry(executor, owner_id, entry_id, pick).await?;
+    write(executor, owner_id, Some(list), |list, write| {
         let held = list.entries.iter().find(|held| held.id == entry.id);
         let held = held.ok_or_else(entry_not_found)?;
         if *held == entry {
-            return Ok(false);
+            return Ok(None);
         }
         write.event(&EntryReplaced {
             entry: entry.clone(),
         });
-        Ok(true)
+        Ok(Some(()))
     })
-    .await
+    .await?;
+    Ok(())
 }
 
 /// Takes the entry `entry_id` off the list of `owner_id`.
 pub async fn remove<E: Executor>(executor: &E, owner_id: &str, entry_id: &str) -> ApiResult<()> {
-    write(executor, owner_id, |list, write| {
+    write(executor, owner_id, None, |list, write| {
         if !list.entries.iter().any(|entry| entry.id == entry_id) {
             return Err(entry_not_found());
         }
         write.event(&EntryRemoved {
             entry_id: entry_id.to_owned(),
         });
-        Ok(true)
+        Ok(Some(()))
     })
-    .await
+    .await?;
+    Ok(())
 }
 
 /// What a list may be drawn from, going by `sources`: the plats that are
@@ -268,9 +290,10 @@ fn draw(mut pool: Vec<Meal>, meals: usize, held: &[Entry], rng: &mut impl Rng) -
 }
 
 /// Generates the list of `owner_id` as their settings say, from the
-/// recipes and the plats `db` lists of them, in place of what it held.
-/// It holds fewer meals than asked when there are not as many to draw.
-pub async fn generate<E: Executor>(executor: &E, db: &Db, owner_id: &str) -> ApiResult<()> {
+/// recipes and the plats `db` lists of them, in place of what it held, and
+/// answers the meals it now holds. It holds fewer meals than asked when
+/// there are not as many to draw.
+pub async fn generate<E: Executor>(executor: &E, db: &Db, owner_id: &str) -> ApiResult<Vec<Entry>> {
     let ListSettings {
         servings,
         meals,
@@ -285,14 +308,14 @@ pub async fn generate<E: Executor>(executor: &E, db: &Db, owner_id: &str) -> Api
             NOTHING_TO_GENERATE,
         ));
     }
-    write(executor, owner_id, |list, write| {
+    let generated = write(executor, owner_id, None, |list, write| {
         let drawn = draw(
             pool.clone(),
             meals as usize,
             &list.entries,
             &mut rand::rng(),
         );
-        let entries = drawn
+        let entries: Vec<Entry> = drawn
             .into_iter()
             .map(|meal| Entry {
                 id: Ulid::generate().to_string(),
@@ -300,30 +323,39 @@ pub async fn generate<E: Executor>(executor: &E, db: &Db, owner_id: &str) -> Api
                 servings,
             })
             .collect();
-        write.event(&Generated { entries });
-        Ok(true)
+        write.event(&Generated {
+            entries: entries.clone(),
+        });
+        Ok(Some(entries))
     })
-    .await
+    .await?;
+    Ok(generated.unwrap_or_default())
 }
 
 /// Appends what `change` adds to the list of `user_id`, at the version it
-/// was loaded at, 0 for a list never filled; `change` answers `false` when
-/// there is nothing to write. A write another one got ahead of is made
-/// again over the list as it now stands.
-async fn write<E: Executor>(
+/// was loaded at, 0 for a list never filled, and answers what `change`
+/// does of what it wrote; `change` answers `None` when there is nothing to
+/// write. A write another one got ahead of is made again over the list as
+/// it now stands. A command that already loaded the list hands it over
+/// (`loaded`): it is loaded again only for a write that lost.
+async fn write<E: Executor, T>(
     executor: &E,
     user_id: &str,
-    change: impl Fn(&ListState, &mut WriteBuilder) -> ApiResult<bool>,
-) -> ApiResult<()> {
+    mut loaded: Option<ListState>,
+    change: impl Fn(&ListState, &mut WriteBuilder) -> ApiResult<Option<T>>,
+) -> ApiResult<Option<T>> {
     for _ in 0..WRITE_ATTEMPTS {
-        let list = load(executor, user_id).await?;
+        let list = match loaded.take() {
+            Some(list) => list,
+            None => load(executor, user_id).await?,
+        };
         let mut write = evento::append(user_id);
         write.original_version(list.aggregate_version()?);
-        if !change(&list, &mut write)? {
-            return Ok(());
-        }
+        let Some(written) = change(&list, &mut write)? else {
+            return Ok(None);
+        };
         match write.commit(executor).await {
-            Ok(_) => return Ok(()),
+            Ok(_) => return Ok(Some(written)),
             Err(WriteError::InvalidOriginalVersion) => continue,
             Err(err) => return Err(err.into()),
         }
@@ -335,16 +367,21 @@ async fn write<E: Executor>(
 }
 
 /// Takes off the list of `user_id` the meals that are no longer theirs to
-/// plan: those whose recipe or plat was deleted. A list that holds none
-/// writes nothing.
+/// plan: those whose recipe or plat was deleted, looked for together. A
+/// list that holds none writes nothing.
 pub async fn sweep<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
     for _ in 0..WRITE_ATTEMPTS {
         let list = load(executor, user_id).await?;
         let mut write = evento::append(user_id);
         write.original_version(list.aggregate_version()?);
-        let mut removed = false;
+        let mut found = Vec::new();
         for entry in &list.entries {
-            if !is_own(executor, user_id, &entry.meal).await? {
+            found.push(planned(executor, user_id, &entry.meal).boxed());
+        }
+        let found = together::all(found).await?;
+        let mut removed = false;
+        for (entry, found) in list.entries.iter().zip(found) {
+            if found.is_none() {
                 write.event(&EntryRemoved {
                     entry_id: entry.id.to_owned(),
                 });

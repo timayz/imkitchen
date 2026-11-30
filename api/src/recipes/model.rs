@@ -212,15 +212,15 @@ pub async fn edit<E: Executor>(
     .await
 }
 
-/// Shows the recipe `id` of `owner_id` with `image`, in place of the picture
-/// it had.
+/// Shows `recipe`, as its owner's command loaded it, with `image`, in
+/// place of the picture it had.
 pub async fn set_image<E: Executor>(
     executor: &E,
-    owner_id: &str,
-    id: &str,
+    recipe: RecipeState,
     image: RecipeImage,
 ) -> ApiResult<()> {
-    write(executor, Some(owner_id), id, |_, write| {
+    let (owner_id, id) = (recipe.owner_id.clone(), recipe.id.clone());
+    write_from(executor, Some(&owner_id), &id, Some(recipe), |_, write| {
         write.event(&ImageSet {
             image: image.clone(),
         });
@@ -290,10 +290,23 @@ async fn write<E: Executor>(
     id: &str,
     change: impl Fn(&RecipeState, &mut WriteBuilder) -> bool,
 ) -> ApiResult<()> {
+    write_from(executor, owner_id, id, None, change).await
+}
+
+/// [`write`], over the recipe as the command already loaded it when it
+/// did: it is loaded again only for a write that lost.
+async fn write_from<E: Executor>(
+    executor: &E,
+    owner_id: Option<&str>,
+    id: &str,
+    mut loaded: Option<RecipeState>,
+    change: impl Fn(&RecipeState, &mut WriteBuilder) -> bool,
+) -> ApiResult<()> {
     for _ in 0..WRITE_ATTEMPTS {
-        let recipe = match owner_id {
-            Some(owner_id) => load_own(executor, owner_id, id).await?,
-            None => load_live(executor, id).await?,
+        let recipe = match (loaded.take(), owner_id) {
+            (Some(recipe), _) => recipe,
+            (None, Some(owner_id)) => load_own(executor, owner_id, id).await?,
+            (None, None) => load_live(executor, id).await?,
         };
         let mut write = recipe.write()?;
         if !change(&recipe, &mut write) {

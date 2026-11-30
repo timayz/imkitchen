@@ -86,17 +86,20 @@ struct QuantityBody {
 /// The item `id` of the groceries of `owner_id`, as the list now calls for
 /// it.
 ///
-/// The list and its recipes are read as this node holds them, a round of
-/// the cluster for each being much to pay at every tap: what is said of an
+/// It costs the same whatever the list holds: the list is read as this
+/// node holds it, and of its meals the ingredients of the recipes that
+/// take the item, in one read of the node's tables. A round of the cluster
+/// for each recipe would be much to pay at every tap: what is said of an
 /// item is said of the amount it is read at, and is nothing once the list
 /// calls for another, so an item read a moment late decides nothing. One
-/// the node does not know is asked of the cluster before it is refused.
+/// the node does not know is worked out from the streams, through the
+/// cluster, before it is refused.
 async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::Item> {
-    let held = items::of(&state.reads(), owner_id).await?;
+    let held = items::of(&state.reads(), Some(&state.db), owner_id, Some(id)).await?;
     if let Some(item) = held.into_iter().find(|item| item.id == id) {
         return Ok(item);
     }
-    let items = items::of(&state.executor, owner_id).await?;
+    let items = items::of(&state.executor, None, owner_id, Some(id)).await?;
     items
         .into_iter()
         .find(|item| item.id == id)
@@ -121,7 +124,7 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult<Json<Groceries>> {
     let owner_id = &session.user.id;
     let reads = state.reads();
-    let items = items::of(&reads, owner_id).await?;
+    let items = items::of(&reads, Some(&state.db), owner_id, None).await?;
     let said = model::load(&reads, owner_id).await?;
     let items = items
         .into_iter()
