@@ -113,6 +113,17 @@ pub async fn load<E: Executor>(executor: &E, id: &str) -> anyhow::Result<Option<
     projection().load(id).execute(executor).await
 }
 
+/// Whether the picture `image_id` holds the use `use_id`, as `executor`
+/// reads it: written and not given back.
+pub async fn is_used<E: Executor>(
+    executor: &E,
+    image_id: &str,
+    use_id: &str,
+) -> anyhow::Result<bool> {
+    let image = load(executor, image_id).await?;
+    Ok(image.is_some_and(|image| image.uses.contains(use_id)))
+}
+
 /// The stream of the picture whose bytes have `digest`: the digest itself,
 /// then one stream after another as they fill.
 fn stream_id(digest: &str, nth: u32) -> String {

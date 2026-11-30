@@ -12,15 +12,14 @@
 //! the snapshots taken before it folded again.
 //!
 //! A meal is a recipe or a plat of the user, checked when it is put on the
-//! list. One deleted since is taken off by a subscription ([`sweep`]), a
-//! moment after the fact.
+//! list. One deleted since is taken off by a subscription ([`take_off`]),
+//! a moment after the fact.
 
 use std::collections::{BTreeMap, HashSet};
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
-use futures_util::FutureExt;
 use imkitchen_aggregates::list::{
     Entry, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
 };
@@ -34,7 +33,6 @@ use crate::error::{ApiError, ApiResult, FieldError};
 use crate::plats::{self, PLAT_NOT_FOUND, PlatState};
 use crate::recipes::{self, RECIPE_NOT_FOUND, RecipeSummary};
 use crate::settings::{self, ListSettings};
-use crate::together;
 
 /// The list holds no such entry: it never did, or it was taken off.
 pub const LIST_ENTRY_NOT_FOUND: &str = "list_entry_not_found";
@@ -366,22 +364,63 @@ async fn write<E: Executor, T>(
     ))
 }
 
-/// Takes off the list of `user_id` the meals that are no longer theirs to
-/// plan: those whose recipe or plat was deleted, looked for together. A
-/// list that holds none writes nothing.
-pub async fn sweep<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+/// Those of `meals` the list of `user_id` holds, as `executor` reads it,
+/// each once.
+pub async fn held<E: Executor>(
+    executor: &E,
+    user_id: &str,
+    meals: &[Meal],
+) -> anyhow::Result<Vec<Meal>> {
+    let list = load(executor, user_id).await?;
+    let mut held: Vec<Meal> = Vec::new();
+    for meal in meals {
+        if !held.contains(meal) && list.entries.iter().any(|entry| entry.meal == *meal) {
+            held.push(meal.clone());
+        }
+    }
+    Ok(held)
+}
+
+/// Those of `meals` that are not `user_id`'s to plan, as `executor` reads
+/// them: the recipes in one read of the rows of `db` and the plats in
+/// another, those a table is behind on from their streams.
+pub async fn gone<E: Executor>(
+    executor: &E,
+    db: &Db,
+    user_id: &str,
+    meals: &[Meal],
+) -> anyhow::Result<Vec<Meal>> {
+    let mut recipe_ids = Vec::new();
+    let mut plat_ids = Vec::new();
+    for meal in meals {
+        match meal {
+            Meal::Recipe(id) => recipe_ids.push(id.to_owned()),
+            Meal::Plat(id) => plat_ids.push(id.to_owned()),
+        }
+    }
+    let recipes = recipes::summaries(executor, db, user_id, &recipe_ids).await?;
+    let plats = plats::recipe_ids_in(executor, Some(db), user_id, &plat_ids).await?;
+    let gone = meals.iter().filter(|meal| match meal {
+        Meal::Recipe(id) => !recipes.contains_key(id),
+        Meal::Plat(id) => !plats.contains_key(id),
+    });
+    Ok(gone.cloned().collect())
+}
+
+/// Takes the meals `gone`, which were deleted, off the list of `user_id`:
+/// every entry that is one of them. A list that holds none writes nothing.
+pub async fn take_off<E: Executor>(
+    executor: &E,
+    user_id: &str,
+    gone: &[Meal],
+) -> anyhow::Result<()> {
     for _ in 0..WRITE_ATTEMPTS {
         let list = load(executor, user_id).await?;
         let mut write = evento::append(user_id);
         write.original_version(list.aggregate_version()?);
-        let mut found = Vec::new();
-        for entry in &list.entries {
-            found.push(planned(executor, user_id, &entry.meal).boxed());
-        }
-        let found = together::all(found).await?;
         let mut removed = false;
-        for (entry, found) in list.entries.iter().zip(found) {
-            if found.is_none() {
+        for entry in &list.entries {
+            if gone.contains(&entry.meal) {
                 write.event(&EntryRemoved {
                     entry_id: entry.id.to_owned(),
                 });

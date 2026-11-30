@@ -11,6 +11,12 @@
 //! which changes nothing for those released already. So delivery may
 //! repeat, and every node runs the subscription at its own pace, a node
 //! that was away long after the fact.
+//!
+//! What is left to release is read on this node's file: a use is written
+//! before the recipe that names it, so the file holds it by the time the
+//! recipe lets go of it, and a use the file no longer holds was released.
+//! The cluster is asked for the uses that are about to be released alone
+//! (`Writes`).
 
 use evento::metadata::Event;
 use evento::subscription::{Context, SubscriptionBuilder};
@@ -18,12 +24,17 @@ use imkitchen_aggregates::recipe::{Deleted, ImageRemoved, ImageSet};
 
 use super::model;
 use crate::recipes;
+use crate::subscriptions::Writes;
 
 /// The cursor identity of the subscription, in the store. One per node.
 pub const SUBSCRIPTION: &str = "imkitchen-api/image-release";
 
-pub fn subscription<E: evento::Executor>() -> SubscriptionBuilder<E> {
+/// Follows the recipes that let go of a picture. Start it over a handle
+/// that reads this node's file as it stands; it writes through `writes`,
+/// whose reads wait for the writes before them.
+pub fn subscription<E: evento::Executor>(writes: E) -> SubscriptionBuilder<E> {
     SubscriptionBuilder::new(SUBSCRIPTION)
+        .data(Writes::new(writes))
         .handler(on_image_set())
         .handler(on_image_removed())
         .handler(on_deleted())
@@ -35,7 +46,7 @@ async fn on_image_set<E: evento::Executor>(
     context: &Context<'_, E>,
     event: Event<ImageSet>,
 ) -> anyhow::Result<()> {
-    release_let_go(context.executor, &event.aggregate_id).await
+    release_let_go(context, &event.aggregate_id).await
 }
 
 #[evento::subscription]
@@ -43,7 +54,7 @@ async fn on_image_removed<E: evento::Executor>(
     context: &Context<'_, E>,
     event: Event<ImageRemoved>,
 ) -> anyhow::Result<()> {
-    release_let_go(context.executor, &event.aggregate_id).await
+    release_let_go(context, &event.aggregate_id).await
 }
 
 #[evento::subscription]
@@ -51,13 +62,20 @@ async fn on_deleted<E: evento::Executor>(
     context: &Context<'_, E>,
     event: Event<Deleted>,
 ) -> anyhow::Result<()> {
-    release_let_go(context.executor, &event.aggregate_id).await
+    release_let_go(context, &event.aggregate_id).await
 }
 
-/// Releases every use the recipe `recipe_id` let go of.
-async fn release_let_go<E: evento::Executor>(executor: &E, recipe_id: &str) -> anyhow::Result<()> {
-    for image in recipes::images_let_go(executor, recipe_id).await? {
-        model::release(executor, &image.image_id, &image.use_id).await?;
+/// Releases every use the recipe `recipe_id` let go of and that is not
+/// released yet.
+async fn release_let_go<E: evento::Executor>(
+    context: &Context<'_, E>,
+    recipe_id: &str,
+) -> anyhow::Result<()> {
+    let writes: Writes<E> = context.extract();
+    for image in recipes::images_let_go(context.executor, recipe_id).await? {
+        if model::is_used(context.executor, &image.image_id, &image.use_id).await? {
+            model::release(&*writes, &image.image_id, &image.use_id).await?;
+        }
     }
     Ok(())
 }

@@ -275,16 +275,16 @@ impl Api {
                 .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
-            imkitchen_api::plats::saga(db)
-                .start(&self.executor)
+            imkitchen_api::plats::saga(db.clone(), self.executor.clone())
+                .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
-            imkitchen_api::list::subscription()
-                .start(&self.executor)
+            imkitchen_api::list::subscription(db, self.executor.clone())
+                .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
-            imkitchen_api::tutorial::subscription()
-                .start(&self.executor)
+            imkitchen_api::tutorial::subscription(self.executor.clone())
+                .start(&self.executor.local_reads())
                 .await
                 .unwrap(),
         ];

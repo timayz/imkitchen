@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use helpers::api::{Api, Outbox, refusal, register, start};
-use helpers::{TestCluster, eventually};
-use imkitchen_aggregates::tutorial::Tutorial;
+use helpers::{TestCluster, TestNode, eventually};
+use imkitchen_aggregates::list::{Entry, EntryAdded, Meal};
+use imkitchen_aggregates::tutorial::{Step, StepCompleted, Tutorial};
 use serde_json::{Value, json};
 
 const TUTORIAL: &str = "/v1/tutorial";
@@ -228,4 +229,52 @@ async fn a_step_done_on_a_node_is_noted_once_and_read_on_the_others() {
         api.shutdown().await;
     }
     cluster.shutdown().await;
+}
+
+/// A meal picked by `user_id`, written to `node` as the command writes it.
+async fn picked(node: &TestNode, user_id: &str) {
+    let entry = Entry {
+        id: "entry".to_owned(),
+        meal: Meal::Recipe("soup".to_owned()),
+        servings: 4,
+    };
+    let mut write = evento::append(user_id);
+    write.original_version(0).event(&EntryAdded { entry });
+    write.commit(&node.executor).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_step_already_done_is_decided_on_the_node_s_own_file() {
+    // What the subscription writes goes to a store of its own here: a step
+    // it reads there as not done, where no tutorial is, would be written.
+    let (node, _dir) = TestNode::alone().await;
+    let (writes, _writes_dir) = TestNode::alone().await;
+
+    // Alice picked a meal before, and the step is noted; Bob never did.
+    let mut write = evento::append("alice");
+    let done = StepCompleted { step: Step::List };
+    write.original_version(0).event(&done);
+    write.commit(&node.executor).await.unwrap();
+    picked(&node, "alice").await;
+    picked(&node, "bob").await;
+
+    let noted = |user_id: &'static str| {
+        let executor = writes.executor.clone();
+        async move {
+            let stream = evento::read::<Tutorial>(user_id).execute(&executor).await;
+            stream.unwrap().len()
+        }
+    };
+    let subscription = imkitchen_api::tutorial::subscription(writes.executor.clone())
+        .start(&node.executor.local_reads())
+        .await
+        .unwrap();
+    // Bob's pick comes after Alice's: hers was handled by then.
+    eventually("the step of Bob to be noted", || async {
+        (noted("bob").await == 1).then_some(())
+    })
+    .await;
+    assert_eq!(noted("alice").await, 0, "nothing was left to note of hers");
+
+    subscription.shutdown().await.unwrap();
 }
