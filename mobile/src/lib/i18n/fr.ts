@@ -255,6 +255,7 @@ export const fr: Record<MessageKey, string> = {
   'settings.deletion.password': 'Votre mot de passe',
   'settings.deletion.confirm': 'Supprimer mon compte',
   'settings.sign_out': 'Se déconnecter',
+  'settings.help': 'Aide',
   'settings.about': 'À propos',
 
   'about.title': 'À propos',

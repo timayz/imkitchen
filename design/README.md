@@ -40,6 +40,25 @@ cannot read a generated file (`HostPages.kt`, `SparklingSwiftVC.swift`, the
 background of the launcher icon): they write the colour themselves, and the
 same test fails when it is no longer the token.
 
+## Icons
+
+[`icons/icon.svg`](icons/icon.svg) is the icon of imkitchen in a browser:
+the pot of the mobile app (`mobile/resource/icon.svg`), drawn closer, on a
+tile of the paper. From it are drawn, by `make icons` (ImageMagick, which
+the Nix shell provides):
+
+| File | For |
+| --- | --- |
+| `icons/icon-32.png` | the tab of a browser that takes no SVG |
+| `icons/touch-icon.png` | the home screen of a phone or a tablet |
+| `icons/preview.png` | the picture a link to www is shown with (`og:image`), where a link is shown with one |
+
+They are kept in the repository, and are assets of each application like
+the fonts: `imkitchen_design::web::icons()` in the `<head>` of a page names
+the icons, and the `theme-color` of the page, the paper in light and in
+dark. `make test.design` fails when the tile is no longer the paper of the
+tokens.
+
 ## The pages of www, admin and app
 
 The three are styled by the same two files, which the `styles.css` of each

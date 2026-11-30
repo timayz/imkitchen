@@ -4,8 +4,10 @@ languages = Langues
 site_title = imkitchen
 site_description = Vos propres recettes, les plats que vous composez avec, votre liste de la semaine et ses courses.
 
+preview_alt = imkitchen : votre livre de cuisine, de la recette aux courses.
 nav_pages = Pages
 nav_get = Obtenir l’application
+nav_help = Aide
 nav_contact = Contact
 nav_sign_in = Se connecter
 footer_pages = À propos de ce site
@@ -133,6 +135,44 @@ privacy_children_title = Enfants
 privacy_children_1 = imkitchen n’est pas destiné aux enfants de moins de 13 ans, et nous ne gardons sciemment aucune donnée à leur sujet.
 privacy_changes_title = Modifications
 privacy_changes_1 = Cette page peut changer. Quand un changement compte, nous vous en informons par e-mail avant qu’il ne s’applique.
+
+## Help
+
+help_meta_title = Aide — imkitchen
+help_description = Comment fonctionne imkitchen : importer une recette, composer un plat, remplir votre liste, faire les courses, cuisiner, et votre compte.
+help_title = Aide
+help_intro = Le tutoriel de l’application vous accompagne dans les premières étapes. Cette page dit le reste.
+help_contents = Sur cette page
+help_more = Une question à laquelle cette page ne répond pas ? Écrivez-nous.
+
+help_import_title = Importer une recette
+help_import_1 = Donnez à imkitchen l’adresse d’une page qui contient une recette : il lit la page et garde la recette, avec ses ingrédients, ses étapes et sa photo. La recette devient l’une des vôtres, à modifier comme une recette que vous avez écrite.
+help_import_2 = Certains sites ne répondent qu’au navigateur d’une personne. Sur un téléphone, l’application propose alors d’ouvrir la page : passez ce que le site demande, puis touchez Importer une fois la recette affichée. Dans un navigateur, collez le code source de la page, ou choisissez la page enregistrée dans un fichier.
+help_import_3 = Une page de plus de 4 Mo ne peut pas être importée.
+
+help_dishes_title = Composer un plat
+help_dishes_1 = Un plat réunit plusieurs de vos recettes, dans l’ordre où elles sont servies : une viande et son accompagnement, ou tout un menu de l’entrée au dessert.
+help_dishes_2 = Un plat se prévoit comme un tout : sur votre liste, c’est un seul repas, et les ingrédients de toutes ses recettes vont aux courses. Pour le cuisiner, choisissez laquelle de ses recettes vous faites.
+help_dishes_3 = Supprimer un plat garde ses recettes. Supprimer une recette la retire des plats et de la liste dont elle fait partie.
+
+help_list_title = Remplir votre liste
+help_list_1 = Votre liste contient les repas que vous prévoyez de cuisiner. Faites-la générer, et imkitchen les tire de vos plats et de vos recettes ; ou ajoutez chaque repas vous-même.
+help_list_2 = Les réglages disent comment une liste est générée : pour combien de personnes vous cuisinez, combien de repas elle contient, et s’ils sont tirés de vos plats, de vos recettes ou des deux. Un changement s’applique à la prochaine liste générée.
+help_list_3 = Générer remplace ce que la liste contient. Un repas peut être remplacé ou retiré à tout moment, et cuisiné depuis la liste.
+
+help_groceries_title = Faire les courses
+help_groceries_1 = Les courses sont les ingrédients de tous les repas de votre liste, pour le nombre de personnes pour lesquelles vous cuisinez. Le même ingrédient est additionné d’une recette à l’autre, même quand elles le comptent dans des unités différentes : 500 g et 1 kg font 1,5 kg.
+help_groceries_2 = Cochez un article une fois qu’il est dans votre panier : il est coché sur tous les appareils où vous êtes connecté. Décochez-le pour l’acheter à nouveau.
+help_groceries_3 = Les courses suivent votre liste : quand un repas change, elles sont calculées à nouveau.
+
+help_cooking_title = Cuisiner
+help_cooking_1 = Une recette se cuisine une étape à la fois : chaque étape dit ce qu’elle prend, et combien de temps attendre quand il y a quelque chose à attendre. Lancez le minuteur d’une étape et passez à la suivante : imkitchen vous prévient quand il est terminé.
+help_cooking_2 = L’écran reste allumé pendant que vous cuisinez, là où l’appareil le permet.
+
+help_account_title = Votre compte
+help_account_1 = Vous vous connectez avec votre adresse e-mail et votre mot de passe, sur autant d’appareils que vous voulez : vos recettes, vos plats, votre liste et vos courses sont les mêmes sur chacun. imkitchen peut envoyer un code à votre adresse, pour s’assurer que c’est bien vous.
+help_account_2 = Les réglages contiennent votre nom, votre mot de passe, la langue dans laquelle imkitchen est lu et les appareils où votre compte est connecté. Déconnectez-y un appareil que vous n’utilisez plus. Changer votre mot de passe déconnecte tous les autres appareils.
+help_account_3 = Vous supprimez votre compte vous-même, depuis les réglages : il disparaît pour de bon, avec tout ce qu’il contient.
 
 not_found_title = Cette page n’existe pas
 not_found_text = Son adresse a peut-être changé, ou n’en a jamais été une.

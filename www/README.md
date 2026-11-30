@@ -86,7 +86,7 @@ when topcoat moves its own.
 | Path | Contents |
 | --- | --- |
 | `src/app.rs`, `src/app/` | The pages: the router, the layout, each page at the address of its module. |
-| `src/app/language.rs`, `src/app/language/` | The pages of a language: the home, the terms, the privacy page, the contact. |
+| `src/app/language.rs`, `src/app/language/` | The pages of a language: the home, the help, the terms, the privacy page, the contact. |
 | `src/app/l10n/` | The sentences of the pages, one Fluent file per language. |
 | `src/api.rs` | The commands www sends to the api, and what it refuses of them. |
 | `src/events.rs` | The connection to the api's events. |
@@ -111,7 +111,14 @@ A page added under `src/app/language/` is also added to `language::PAGES`:
 the sitemap (`/sitemap.xml`, which `/robots.txt` points to) lists it in every
 language, and the layout names it in the other languages (`hreflang`) next
 to its canonical address. Its title and description are the `Metadata` of
-its `#[page]`.
+its `#[page]`: they are also what a link to the page is shown with where a
+link is shown with a title, a sentence and a picture (`og:title`,
+`og:description`, the card of X). The picture is the same for every page:
+`design/icons/preview.png`.
+
+The help (`/en/help`) says what the tutorial of the application does not.
+app and the mobile app link to it: a part added there keeps its `id`, which
+an address may end with (`/en/help#groceries`).
 
 No page loads a script, a picture or anything from another site, and none
 reports a visit: the tests read every page for it, and for the words of what

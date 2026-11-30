@@ -121,6 +121,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         <html lang=(current.id()) dir=(current.id().direction())>
             <head>
                 topcoat::metadata::tags()
+                imkitchen_design::web::icons()
                 imkitchen_design::web::fonts()
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()

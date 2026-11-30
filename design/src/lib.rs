@@ -18,8 +18,9 @@
 //! The colours a text or a control is drawn in are held to WCAG AA against
 //! what they are drawn over ([`contrast`]), in light and in dark.
 //!
-//! With the `web` feature, [`web`] gives a topcoat application the fonts as
-//! assets of its own: none is loaded from a third party.
+//! With the `web` feature, [`web`] gives a topcoat application the fonts and
+//! the icons (`design/icons`) as assets of its own: none is loaded from a
+//! third party.
 
 pub mod contrast;
 mod lynx;

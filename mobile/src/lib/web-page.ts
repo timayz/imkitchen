@@ -1,6 +1,7 @@
 import { type WebPage, open } from 'sparkling-web-page';
 
-import { t } from './i18n/index.js';
+import { WWW_URL } from './config.js';
+import { locale, t } from './i18n/index.js';
 
 export type { WebPage };
 
@@ -41,4 +42,25 @@ export function showPage(url: string): Promise<WebPage | null> {
       }
     );
   });
+}
+
+/**
+ * Shows the page at `url` to the person, to read: they leave it when they
+ * are done, and nothing is taken from it.
+ */
+export function readPage(url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    open({ url, doneLabel: '', cancelLabel: t('common.back'), maxBytes: PAGE_MAX_BYTES }, (res) => {
+      if (res.code !== 1) reject(new Error(`web page, showing: ${res.msg}`));
+      else resolve();
+    });
+  });
+}
+
+/**
+ * The address of the help: a page of www, which has its pages under the
+ * language they are in and speaks those the app does.
+ */
+export function helpUrl(): string {
+  return `${WWW_URL}/${locale()}/help`;
 }

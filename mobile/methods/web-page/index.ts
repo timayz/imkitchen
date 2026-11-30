@@ -11,7 +11,7 @@ const pipe: Pipe = (sparklingMethod as unknown as { default?: Pipe }).default ??
 export interface OpenRequest {
   /** The address of the page to show, http or https. */
   url: string
-  /** What the button that takes the page says. */
+  /** What the button that takes the page says. Empty for a page to read: there is no such button. */
   doneLabel: string
   /** What the button that leaves without taking it says. */
   cancelLabel: string

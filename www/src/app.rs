@@ -1,5 +1,5 @@
 //! The pages: `/` sends a visitor to the home of their language, `/en` and
-//! `/fr` are that home, with the legal and contact pages under them, and
+//! `/fr` are that home, with the help, legal and contact pages under them, and
 //! `/health` is for the probes.
 //!
 //! Every page is under its language, the first part of its address
@@ -10,7 +10,9 @@
 //! language is spoken once its file is there.
 //!
 //! No page loads a script or anything from another site: nothing tells
-//! anyone a page was read.
+//! anyone a page was read. Where a link to a page is shown with a title, a
+//! sentence and a picture (a messaging application, a social network), they
+//! are the page's own and the picture of the design.
 //!
 //! www answers at two addresses. The main domain, which the gateway in
 //! front of imkitchen shares with app: a browser that keeps the marker of a
@@ -28,7 +30,7 @@ use topcoat::{
     asset::Asset,
     context::{BaseUrl, Cx, base_url, context},
     l10n::{Locale, accept_language, locale, negotiate},
-    metadata::{Metadata, OpenGraph, Url},
+    metadata::{Image, Metadata, OpenGraph, Url},
     router::{
         Body, Layer, LayerFuture, Next, Path, RouterBuilder, Slot,
         content::sitemap::{Sitemap, SitemapUrl},
@@ -101,6 +103,14 @@ pub(crate) fn locales() -> &'static [Locale] {
     t::locales()
 }
 
+/// The picture a link to a page is shown with.
+fn preview() -> Image {
+    let (width, height) = imkitchen_design::web::PREVIEW_SIZE;
+    Image::new(imkitchen_design::web::PREVIEW.1)
+        .size(width, height)
+        .alt(t!(preview_alt))
+}
+
 /// On the main domain, what is at an address depends on the cookies the
 /// browser sends: www without the marker of a session, app with it. Every
 /// answer of www says so, the one of an address of nothing too, for no
@@ -165,7 +175,7 @@ async fn sitemap(cx: &Cx) -> Result<Sitemap> {
         .title(t!(site_title))
         .description(t!(site_description))
         .canonical(Url::Current)
-        .open_graph(OpenGraph::new().site_name("imkitchen"))
+        .open_graph(OpenGraph::new().site_name("imkitchen").image(preview()))
 ))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let current = locale(cx);
@@ -192,6 +202,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         <link rel="alternate" hreflang="x-default" href=(base_url(cx).join("/"))>
                     }
                 }
+                imkitchen_design::web::icons()
                 imkitchen_design::web::fonts()
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
@@ -213,6 +224,12 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 href=(href!(language::home, language: current).fragment("get"))
                             >
                                 (t!(nav_get))
+                            </a>
+                            <a
+                                class="hover:underline"
+                                href=(href!(language::help::help, language: current))
+                            >
+                                (t!(nav_help))
                             </a>
                             <a
                                 class="hover:underline"
@@ -267,6 +284,12 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     >
                         <p>"© 2026 imkitchen · " (t!(footer_tagline))</p>
                         <nav class="flex flex-wrap gap-4" aria-label=(t!(footer_pages))>
+                            <a
+                                class="hover:underline"
+                                href=(href!(language::help::help, language: current))
+                            >
+                                (t!(help_title))
+                            </a>
                             <a
                                 class="hover:underline"
                                 href=(href!(language::terms::terms, language: current))

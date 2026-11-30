@@ -47,7 +47,7 @@ const CONTACT: &str = "hello@www.test";
 const NOWHERE: &str = "http://127.0.0.1:1";
 
 /// The pages of a language, as what follows its code in their address.
-const PAGES: [&str; 4] = ["", "/terms", "/privacy", "/contact"];
+const PAGES: [&str; 5] = ["", "/help", "/terms", "/privacy", "/contact"];
 
 /// How long a test waits for what www does on its own time.
 const SETTLE: Duration = Duration::from_secs(30);
@@ -320,7 +320,8 @@ impl Www {
 
     /// The pages, the application got at `app`.
     fn router_with(&self, app: AppConfig) -> Router {
-        // The stylesheet, and the fonts of the design.
+        // The stylesheet, the fonts and the icons of the design, and the
+        // picture of a link to a page.
         let mut assets = vec![ManifestEntry {
             id: app::STYLESHEET.id(),
             file: "tailwind.css".to_owned(),
@@ -328,15 +329,20 @@ impl Www {
             content_type: "text/css".to_owned(),
         }];
         assets.extend(
-            imkitchen_design::web::FONTS
-                .iter()
-                .map(|(file, font)| ManifestEntry {
-                    id: font.id(),
-                    file: (*file).to_owned(),
-                    hash: String::new(),
-                    content_type: "font/woff2".to_owned(),
-                }),
+            imkitchen_design::web::files().map(|(file, kind, asset)| ManifestEntry {
+                id: asset.id(),
+                file: file.to_owned(),
+                hash: String::new(),
+                content_type: kind.to_owned(),
+            }),
         );
+        let (preview, picture) = imkitchen_design::web::PREVIEW;
+        assets.push(ManifestEntry {
+            id: picture.id(),
+            file: preview.to_owned(),
+            hash: String::new(),
+            content_type: "image/png".to_owned(),
+        });
         let manifest = Manifest {
             version: MANIFEST_VERSION,
             assets,
@@ -716,8 +722,8 @@ async fn every_page_is_there_in_every_language() {
             assert!(!html.contains("noindex"), "{path}");
 
             // Nothing tells anyone the page was read: no script, and
-            // nothing fetched but the stylesheet and the fonts, which www
-            // serves itself.
+            // nothing fetched but the stylesheet, the fonts and the icons,
+            // which www serves itself.
             for fetching in [
                 "<script",
                 "<img",
@@ -737,14 +743,71 @@ async fn every_page_is_there_in_every_language() {
                 1,
                 "{path}"
             );
-            // The stylesheet, the font of the text fetched at once, and
-            // the two fonts where the page says what they are.
-            assert_eq!(html.matches("https://assets.test").count(), 4, "{path}");
+            // The stylesheet, the font of the text fetched at once, the
+            // two fonts where the page says what they are, the three
+            // icons, and the picture of a link, which who shows the link
+            // fetches, never the page.
+            assert_eq!(html.matches("https://assets.test").count(), 8, "{path}");
             assert_eq!(
                 html.matches("https://").count() - html.matches(SITE).count(),
-                4,
+                8,
                 "{path}"
             );
+
+            // The tab shows the icon of the design, and the browser draws
+            // the paper around the page.
+            for icon in [
+                "<link rel=\"icon\" href=\"https://assets.test/icon-32.png\" type=\"image/png\" sizes=\"32x32\">",
+                "<link rel=\"icon\" href=\"https://assets.test/icon.svg\" type=\"image/svg+xml\">",
+                "<link rel=\"apple-touch-icon\" href=\"https://assets.test/touch-icon.png\">",
+                "<meta name=\"theme-color\" content=\"#fbf5e9\" media=\"(prefers-color-scheme: light)\">",
+                "<meta name=\"theme-color\" content=\"#1b140c\" media=\"(prefers-color-scheme: dark)\">",
+            ] {
+                assert!(html.contains(icon), "{path} lacks {icon}: {html}");
+            }
+
+            // A link to the page is shown with its title, its sentence and
+            // the picture of the design, wherever a link is shown with
+            // them.
+            let said = |tag: &str| {
+                let rest = html
+                    .split_once(tag)
+                    .unwrap_or_else(|| panic!("{path} lacks {tag}"))
+                    .1;
+                rest.split_once("\">").unwrap().0.to_owned()
+            };
+            let title = html
+                .split_once("<title>")
+                .unwrap()
+                .1
+                .split_once("</title>")
+                .unwrap()
+                .0;
+            assert_eq!(
+                said("<meta property=\"og:title\" content=\""),
+                title,
+                "{path}"
+            );
+            assert_eq!(
+                said("<meta property=\"og:description\" content=\""),
+                said("<meta name=\"description\" content=\""),
+                "{path}"
+            );
+            assert!(
+                said("<meta name=\"description\" content=\"").len() > 40,
+                "{path}"
+            );
+            for tag in [
+                format!("<meta property=\"og:url\" content=\"{SITE}{path}\">"),
+                "<meta property=\"og:image\" content=\"https://assets.test/preview.png\">"
+                    .to_owned(),
+                "<meta property=\"og:image:width\" content=\"1200\">".to_owned(),
+                "<meta property=\"og:image:height\" content=\"630\">".to_owned(),
+                "<meta property=\"og:image:alt\" content=\"imkitchen".to_owned(),
+                "<meta name=\"twitter:card\" content=\"summary_large_image\">".to_owned(),
+            ] {
+                assert!(html.contains(&tag), "{path} lacks {tag}: {html}");
+            }
 
             let words = words(&html);
             for word in dropped {
@@ -769,19 +832,43 @@ async fn every_page_is_there_in_every_language() {
         assert!(read[0].contains(&default), "{}", read[0]);
         assert!(!read[1].contains(&default), "{}", read[1]);
 
+        // The help says what the tutorial does not, part by part, and
+        // every page leads to it.
+        for part in [
+            "import",
+            "dishes",
+            "list",
+            "groceries",
+            "cooking",
+            "account",
+        ] {
+            assert!(
+                read[1].contains(&format!("href=\"#{part}\""))
+                    && read[1].contains(&format!("<h2 id=\"{part}\" class=\"h2\">")),
+                "{part}: {}",
+                read[1]
+            );
+        }
+        for page in &read {
+            assert!(
+                page.contains(&format!("href=\"/{language}/help\"")),
+                "{page}"
+            );
+        }
+
         assert!(
-            read[1].contains(&format!("<h1 class=\"h1\">{title}</h1>")),
+            read[2].contains(&format!("<h1 class=\"h1\">{title}</h1>")),
             "{}",
-            read[1]
+            read[2]
         );
         // Who publishes imkitchen, and where they are written to.
-        assert!(read[1].contains("SIRET"), "{}", read[1]);
-        assert!(read[1].contains(CONTACT), "{}", read[1]);
+        assert!(read[2].contains("SIRET"), "{}", read[2]);
         assert!(read[2].contains(CONTACT), "{}", read[2]);
+        assert!(read[3].contains(CONTACT), "{}", read[3]);
         assert!(
-            read[3].contains(&format!("href=\"mailto:{CONTACT}\"")),
+            read[4].contains(&format!("href=\"mailto:{CONTACT}\"")),
             "{}",
-            read[3]
+            read[4]
         );
     }
 

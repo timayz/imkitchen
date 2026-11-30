@@ -34,7 +34,8 @@ import org.json.JSONTokener
  * says whose page it is and holds the two ways out: leaving, and taking the
  * page as it is shown. The page is fetched by this device, as a browser of
  * the person does: what its site asks of one (a consent, a check that a
- * person is there) is theirs to pass, here.
+ * person is there) is theirs to pass, here. A page asked for without a
+ * `doneLabel` is one to read: leaving is the only way out.
  */
 class WebPageActivity : Activity() {
 
@@ -45,10 +46,16 @@ class WebPageActivity : Activity() {
     private var taking = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val colors = Colors.of(resources.configuration)
+        // The web view tells a page which theme the person prefers by the
+        // one of its activity: the light one unless the system is dark.
+        setTheme(
+            if (colors.dark) android.R.style.Theme_DeviceDefault_NoActionBar
+            else android.R.style.Theme_DeviceDefault_Light_NoActionBar
+        )
         super.onCreate(savedInstanceState)
         // Recreated in a process that no longer knows who asked.
         val question = WebPages.peek() ?: return finish()
-        val colors = Colors.of(resources.configuration)
         paintSystemBars(colors)
         setContentView(layout(question, colors))
         web.loadUrl(question.url)
@@ -127,6 +134,8 @@ class WebPageActivity : Activity() {
             isEnabled = false
             alpha = DISABLED
             setOnClickListener { take() }
+            // A page to read: nothing is taken.
+            if (question.doneLabel.isBlank()) visibility = View.GONE
         }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

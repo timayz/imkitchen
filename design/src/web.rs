@@ -1,6 +1,6 @@
-//! The fonts of the design in a topcoat application: assets of its own,
-//! bundled with it and served by it, so that no page loads a font from a
-//! third party.
+//! The fonts and the icons of the design in a topcoat application: assets
+//! of its own, bundled with it and served by it, so that no page loads
+//! either from a third party.
 
 use std::fmt::Write;
 use std::sync::LazyLock;
@@ -20,6 +20,45 @@ pub const FONTS: [(&str, Asset); 2] = [
     ("Fraunces.woff2", asset!("../fonts/Fraunces.woff2")),
     ("Inter.woff2", asset!("../fonts/Inter.woff2")),
 ];
+
+/// The files of `design/icons` a browser is served, under their name: the
+/// icon of a tab as a drawing, the same for a browser that takes none, and
+/// the one of a home screen. `design/icons/render.sh` draws the last two
+/// from the first.
+pub const ICONS: [(&str, Asset); 3] = [
+    ("icon.svg", ICON),
+    ("icon-32.png", ICON_32),
+    ("touch-icon.png", TOUCH_ICON),
+];
+
+const ICON: Asset = asset!("../icons/icon.svg");
+const ICON_32: Asset = asset!("../icons/icon-32.png");
+const TOUCH_ICON: Asset = asset!("../icons/touch-icon.png");
+
+/// The picture of a link to imkitchen, where one is shown with one: a
+/// messaging application, a social network. [`PREVIEW_SIZE`] says how large
+/// it is.
+pub const PREVIEW: (&str, Asset) = ("preview.png", asset!("../icons/preview.png"));
+
+/// The width and the height of [`PREVIEW`], in pixels.
+pub const PREVIEW_SIZE: (u32, u32) = (1200, 630);
+
+/// Every file of the design each application serves, with the type it is
+/// served as: the fonts and the icons.
+pub fn files() -> impl Iterator<Item = (&'static str, &'static str, Asset)> {
+    let fonts = FONTS
+        .into_iter()
+        .map(|(file, font)| (file, "font/woff2", font));
+    let icons = ICONS.into_iter().map(|(file, icon)| {
+        let kind = if file.ends_with(".svg") {
+            "image/svg+xml"
+        } else {
+            "image/png"
+        };
+        (file, kind, icon)
+    });
+    fonts.chain(icons)
+}
 
 /// The tokens, read once.
 static TOKENS: LazyLock<Tokens> = LazyLock::new(Tokens::load);
@@ -66,6 +105,30 @@ pub async fn fonts(cx: &Cx) -> Result<impl View> {
             <link rel="preload" href=(text) as="font" type="font/woff2" crossorigin="">
         }
         <style>(Unescaped::new_unchecked(faces))</style>
+    })
+}
+
+/// What the `<head>` of a page names the icons with, and the colour a
+/// browser draws around the page: the paper, in light and in dark. A
+/// browser takes the last icon it can draw: the drawing where it draws
+/// one.
+#[component]
+pub async fn icons(cx: &Cx) -> Result<impl View> {
+    let tokens = &*TOKENS;
+    let paper =
+        |colors: &crate::Entries<crate::Color>| colors.get("paper").map(ToString::to_string);
+    let (light, dark) = (paper(&tokens.color.light), paper(&tokens.color.dark));
+
+    Ok(view! {
+        <link rel="icon" href=(ICON_32) type="image/png" sizes="32x32">
+        <link rel="icon" href=(ICON) type="image/svg+xml">
+        <link rel="apple-touch-icon" href=(TOUCH_ICON)>
+        if let Some(light) = light {
+            <meta name="theme-color" content=(light) media="(prefers-color-scheme: light)">
+        }
+        if let Some(dark) = dark {
+            <meta name="theme-color" content=(dark) media="(prefers-color-scheme: dark)">
+        }
     })
 }
 

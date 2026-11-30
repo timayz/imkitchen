@@ -179,6 +179,8 @@ app starts in it, the api reached or not:
 The api the bundles talk to is fixed at build time: `IMKITCHEN_API_URL`,
 `http://10.0.2.2:3000` by default (the api of `make dev`, seen from the
 Android emulator). Plain http only goes through in an Android debug build.
+So is www, whose help the settings show in a web view (`readPage`):
+`IMKITCHEN_WWW_URL`, `http://10.0.2.2:3010` by default (`make www.dev`).
 
 Template: `sparkling-app-template` 2.0.1 via `create-sparkling-app` 2.0.1
 (`sparkling-app-cli` 2.0.1, Android SDK `com.tiktok.sparkling:sparkling:2.0.1`).

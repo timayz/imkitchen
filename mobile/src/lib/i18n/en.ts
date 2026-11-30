@@ -249,6 +249,7 @@ export const en = {
   'settings.deletion.password': 'Your password',
   'settings.deletion.confirm': 'Delete my account',
   'settings.sign_out': 'Sign out',
+  'settings.help': 'Help',
   'settings.about': 'About',
 
   'about.title': 'About',

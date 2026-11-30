@@ -25,6 +25,7 @@ import { push } from '../../lib/nav.js';
 import { whole } from '../../lib/recipe-form.js';
 import type { Session } from '../../lib/session.js';
 import { currentStep, restart, skip, stepNumber, useTutorial } from '../../lib/tutorial.js';
+import { helpUrl, readPage } from '../../lib/web-page.js';
 import { Button } from '../../ui/Button.js';
 import { TextField } from '../../ui/TextField.js';
 import './Settings.css';
@@ -427,6 +428,17 @@ export function Settings({
           bindtap={leave}
         >
           <text className="settings__sign-out">{t('settings.sign_out')}</text>
+        </view>
+        <view
+          id="settings-help"
+          className="row row--divided"
+          accessibility-element={true}
+          accessibility-label={t('settings.help')}
+          accessibility-traits="button"
+          bindtap={() => void readPage(helpUrl()).catch(() => undefined)}
+        >
+          <text className="body">{t('settings.help')}</text>
+          <text className="muted">›</text>
         </view>
         <view
           id="settings-about"
