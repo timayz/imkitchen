@@ -23,15 +23,18 @@ use evento::Executor;
 use evento::metadata::{Event, RawEvent};
 use evento::projection::{self, Projection, ProjectionSubscription, Snapshot};
 use evento::subscription::{Context, SubscriptionBuilder};
+use futures_util::FutureExt;
 use imkitchen_aggregates::plat::{Created, Deleted, Edited, Plat, RecipeRemoved};
 use imkitchen_aggregates::recipe;
-use timada_core::db::{FromRow, Json, search_key};
+use timada_core::db::{FromRow, Json, params_from_iter, placeholders, search_key};
 use timada_core::like_contains;
 use timada_core::page::Cursor;
 
 use super::model;
 use crate::db::Db;
 use crate::recipes;
+use crate::rows::{self, Behind};
+use crate::together;
 
 /// The cursor identity of the subscription that keeps the rows, in the
 /// store.
@@ -70,6 +73,12 @@ fn projection<E: Executor>(db: Db) -> Projection<E, Listed> {
 /// behind the event it handles.
 pub fn subscription<E: Executor>(db: Db) -> ProjectionSubscription<E, Listed> {
     projection(db).subscription(SUBSCRIPTION)
+}
+
+/// The plats whose rows are behind their streams, as `executor` reads
+/// them: ask before reading the rows.
+pub async fn behind<E: Executor>(executor: &E) -> anyhow::Result<Behind> {
+    rows::behind::<Plat, E>(executor, SUBSCRIPTION).await
 }
 
 #[evento::handler]
@@ -207,15 +216,18 @@ async fn on_plat_event<E: Executor>(
 
     // Composed with a recipe that was being deleted: its deletion came by
     // before the plat was there to take it out of.
-    let mut gone = Vec::new();
+    let mut owned = Vec::new();
     for id in &plat.recipe_ids {
-        if recipes::own(context.executor, &plat.owner_id, id)
-            .await?
-            .is_none()
-        {
-            gone.push(id.to_owned());
-        }
+        owned.push(recipes::own(context.executor, &plat.owner_id, id).boxed());
     }
+    let owned = together::all(owned).await?;
+    let gone: Vec<String> = plat
+        .recipe_ids
+        .iter()
+        .zip(owned)
+        .filter(|(_, recipe)| recipe.is_none())
+        .map(|(id, _)| id.to_owned())
+        .collect();
     model::remove_recipes(context.executor, &plat.id, &gone).await
 }
 
@@ -277,6 +289,26 @@ impl PlatRow {
             id: self.id.clone(),
         }
     }
+}
+
+/// The rows of those of the plats `ids` that are `owner_id`'s, in no
+/// order: those that have one.
+pub async fn plats_in(db: &Db, owner_id: &str, ids: &[String]) -> anyhow::Result<Vec<PlatRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let owner = ids.len() + 1;
+    let mut params: Vec<&str> = ids.iter().map(String::as_str).collect();
+    params.push(owner_id);
+    db.fetch_all(
+        &format!(
+            "SELECT id, name, recipe_ids, created_at, updated_at
+             FROM plats WHERE id IN ({}) AND owner_id = ?{owner}",
+            placeholders(ids.len())
+        ),
+        params_from_iter(params),
+    )
+    .await
 }
 
 /// The plats of `owner_id`, the most recent first, `limit` at most: those

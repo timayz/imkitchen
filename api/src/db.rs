@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 5] = [
+const APPLIED: [Migration<'static>; 6] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -140,6 +140,40 @@ const APPLIED: [Migration<'static>; 5] = [
             DELETE FROM subscriber WHERE key IN ('imkitchen-api/recipes', 'imkitchen-api/plats');
             DELETE FROM dead_letter
                 WHERE subscriber IN ('imkitchen-api/recipes', 'imkitchen-api/plats');",
+    ),
+    Migration::up(
+        "0006_recipes_taken",
+        // `recipes.ingredients`: what a recipe takes, as JSON, for the
+        // groceries to be worked out from the rows. `recipes.item_ids`:
+        // the ids of the items of the groceries those are part of, a
+        // space between them, for a command on one item to read the
+        // ingredients of the recipes that take it and of no other.
+        //
+        // The rows that were there say nothing of either: the table is
+        // made again and its subscription starts from the first event.
+        "DROP TABLE recipes;
+            CREATE TABLE recipes (
+                id TEXT NOT NULL PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                prep_minutes INTEGER NOT NULL,
+                cook_minutes INTEGER NOT NULL,
+                servings INTEGER NOT NULL,
+                search TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                image TEXT,
+                image_id TEXT,
+                ingredients TEXT NOT NULL,
+                item_ids TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );
+            CREATE INDEX recipes_listed ON recipes (owner_id, created_at DESC, id DESC);
+            CREATE INDEX recipes_shown ON recipes (image_id);
+            DELETE FROM subscriber WHERE key = 'imkitchen-api/recipes';
+            DELETE FROM dead_letter WHERE subscriber = 'imkitchen-api/recipes';",
     ),
 ];
 
@@ -323,5 +357,63 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cursors, [("imkitchen-api/other".to_owned(),)]);
+    }
+    #[tokio::test]
+    async fn a_store_whose_recipes_said_nothing_of_what_they_take_follows_them_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("imkitchen.db");
+        // The store as the api left it before the rows of its recipes held
+        // their ingredients: a row in each table, and the subscriptions
+        // past the events that wrote them.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-api", &APPLIED[..5]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute(
+            "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
+                servings, search, created_at, updated_at, cursor, aggregate_version)
+             VALUES ('r1', 'u1', 'Soup', '', 0, 0, 4, 'soup', 1, 1, 'cursor', 1)",
+            (),
+        )
+        .await
+        .unwrap();
+        db.execute(
+            "INSERT INTO plats (id, owner_id, name, recipe_ids, search, created_at, updated_at,
+                cursor, aggregate_version)
+             VALUES ('p1', 'u1', 'Sunday', '[]', 'sunday', 1, 1, 'cursor', 1)",
+            (),
+        )
+        .await
+        .unwrap();
+        for key in [crate::recipes::SUBSCRIPTION, crate::plats::SUBSCRIPTION] {
+            db.execute(
+                "INSERT INTO subscriber (key, worker_id, cursor, lag, created_at)
+                 VALUES (?1, 'worker', 'cursor', 0, 0)",
+                (key,),
+            )
+            .await
+            .unwrap();
+        }
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        let rows = |table: &'static str| {
+            let db = db.clone();
+            async move {
+                let rows: i64 = db
+                    .fetch_scalar(&format!("SELECT count(*) FROM {table}"), ())
+                    .await
+                    .unwrap();
+                rows
+            }
+        };
+        assert_eq!((rows("recipes").await, rows("plats").await), (0, 1));
+        // The recipes start again; the plats are where they were.
+        let cursors: Vec<(String,)> = db
+            .fetch_all("SELECT key FROM subscriber", ())
+            .await
+            .unwrap();
+        assert_eq!(cursors, [(crate::plats::SUBSCRIPTION.to_owned(),)]);
     }
 }

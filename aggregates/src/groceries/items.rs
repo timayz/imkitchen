@@ -52,6 +52,20 @@ fn item_id(name: &str, unit: &str) -> String {
         .collect()
 }
 
+/// What `ingredient` is merged under: its name and its unit, both folded,
+/// no unit for a blank one.
+fn key(ingredient: &Ingredient) -> (String, String) {
+    let unit = ingredient.unit.as_deref().map(folded).unwrap_or_default();
+    (folded(&ingredient.name), unit)
+}
+
+/// The id of the item `ingredient` is part of, whatever the list holds:
+/// what tells, without a list, which recipes take an item.
+pub fn id_of(ingredient: &Ingredient) -> String {
+    let (name, unit) = key(ingredient);
+    item_id(&name, &unit)
+}
+
 /// Whether two amounts of an item are the same one, to what amounts are
 /// rounded to.
 pub fn same_amount(one: Option<f64>, other: Option<f64>) -> bool {
@@ -70,11 +84,8 @@ pub fn same_amount(one: Option<f64>, other: Option<f64>) -> bool {
 pub fn merge(portions: Vec<Portion>) -> Vec<Item> {
     let mut items: BTreeMap<(String, String), Item> = BTreeMap::new();
     for Portion { ingredient, factor } in portions {
+        let key = key(&ingredient);
         let unit = ingredient.unit.filter(|unit| !unit.trim().is_empty());
-        let key = (
-            folded(&ingredient.name),
-            unit.as_deref().map(folded).unwrap_or_default(),
-        );
         let item = items
             .entry(key)
             .or_insert_with_key(|(name, unit_key)| Item {
@@ -180,6 +191,11 @@ mod tests {
             "another unit is another item"
         );
         assert_eq!(other.len(), 3);
+        for (name, item) in [(" OLIVE oil", &one[0]), ("olive oil", &other[1])] {
+            let unit = item.unit.as_deref();
+            let taken = portion(name, None, unit, 1.0).ingredient;
+            assert_eq!(id_of(&taken), item.id, "the id of what a recipe takes");
+        }
     }
 
     #[test]

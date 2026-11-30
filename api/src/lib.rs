@@ -15,11 +15,13 @@ pub mod mail;
 pub mod openapi;
 pub mod plats;
 pub mod recipes;
+mod rows;
 pub mod server;
 pub mod settings;
 pub mod sidecars;
 pub mod subscriptions;
 pub mod suspension;
+mod together;
 pub mod tutorial;
 
 // The sentences of `locales/`, for `locale::Locale` to read.

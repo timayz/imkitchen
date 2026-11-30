@@ -43,6 +43,8 @@ base64 = "0.23"
 # Mails the one-time codes.
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls", "pool"] }
 async-trait = "0.1"
+# Several aggregates loaded together.
+futures-util = "0.3"
 # The worker ids of the executor the sidecars are served.
 ulid = "3.0"
 # TLS on the listener of the sidecars.

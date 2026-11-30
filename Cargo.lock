@@ -2613,6 +2613,7 @@ dependencies = [
  "config",
  "encoding_rs",
  "evento",
+ "futures-util",
  "html5ever",
  "http-body-util",
  "image",

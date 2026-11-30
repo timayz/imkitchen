@@ -315,6 +315,69 @@ async fn a_deleted_recipe_or_plat_leaves_the_list() {
 }
 
 #[tokio::test]
+async fn the_meals_are_read_from_the_tables_and_never_behind_their_streams() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let soup = recipe(&api, &token, "Soup").await;
+    let chicken = recipe(&api, &token, "Roast chicken").await;
+    let roast = plat(&api, &token, "Sunday roast", &[&chicken]).await;
+    pick(&api, &token, json!({ "recipe_id": id(&soup) })).await;
+    pick(&api, &token, json!({ "plat_id": id(&roast) })).await;
+    let titles = |entries: &[Value]| {
+        let titles = [
+            &entries[0]["recipe"]["title"],
+            &entries[1]["plat"]["name"],
+            &entries[1]["plat"]["recipes"][0]["title"],
+        ];
+        titles.map(|title| title.as_str().unwrap().to_owned())
+    };
+
+    // The rows written over, behind the api's back: the list answers what
+    // they hold once their subscriptions are past every event, so it is
+    // them it reads, not a stream for each meal.
+    let db = &api.state.db;
+    let over = "From the row";
+    for table in [
+        "UPDATE recipes SET title = ?1",
+        "UPDATE plats SET name = ?1",
+    ] {
+        db.execute(table, (over,)).await.unwrap();
+    }
+    eventually("the list to be read from the rows", || async {
+        (titles(&entries(&api, &token).await) == [over, over, over]).then_some(())
+    })
+    .await;
+
+    // What a command changes is answered at once all the same: its row is
+    // behind, and known to be.
+    let path = format!("/v1/recipes/{}", id(&chicken));
+    let rewritten = json!({ "title": "Roast duck", "servings": 4 });
+    let (status, body) = api
+        .call(Method::PUT, &path, Some(&token), Some(rewritten))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        titles(&entries(&api, &token).await),
+        [over, over, "Roast duck"]
+    );
+    let path = format!("/v1/plats/{}", id(&roast));
+    let recomposed = json!({ "name": "Sunday duck", "recipe_ids": [id(&chicken)] });
+    let (status, body) = api
+        .call(Method::PUT, &path, Some(&token), Some(recomposed))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        titles(&entries(&api, &token).await),
+        [over, "Sunday duck", "Roast duck"]
+    );
+    // And so is the plat alone, and a list generated over them.
+    let (_, plat) = api.get(&path, Some(&token)).await;
+    assert_eq!(plat["recipes"][0]["title"], "Roast duck", "{plat}");
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_list_is_its_user_s_alone_and_made_of_what_is_theirs() {
     let (api, outbox, _node, _dir) = start().await;
     let (alice, _) = register(&api, &outbox, "alice@example.com").await;

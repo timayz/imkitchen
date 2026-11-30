@@ -381,6 +381,78 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
 }
 
 #[tokio::test]
+async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let crepes = recipe(&api, &token, "Crêpes", 4, crepes()).await;
+    let gravy = recipe(&api, &token, "Gravy", 2, gravy()).await;
+    let body = json!({ "name": "Sunday roast", "recipe_ids": [gravy] });
+    let (status, roast) = api.post("/v1/plats", Some(&token), body).await;
+    assert_eq!(status, StatusCode::CREATED, "{roast}");
+    pick(&api, &token, json!({ "recipe_id": crepes, "servings": 4 })).await;
+    pick(
+        &api,
+        &token,
+        json!({ "plat_id": id(&roast), "servings": 2 }),
+    )
+    .await;
+    let flour = item_id(&api, &token, "Flour", Some("g")).await;
+    let quantity = |items: Vec<Value>| items[2]["quantity"].as_f64().unwrap();
+    assert_eq!(quantity(items(&api, &token).await), 270.0);
+
+    // The rows written over, behind the api's back: each recipe feeds half
+    // as many. The groceries answer what the rows hold once their
+    // subscriptions are past every event, so it is them they read, not a
+    // stream for each recipe.
+    let db = &api.state.db;
+    eventually("the recipes to have their rows", || async {
+        let rows: i64 = db
+            .fetch_scalar("SELECT count(*) FROM recipes", ())
+            .await
+            .ok()?;
+        (rows == 2).then_some(())
+    })
+    .await;
+    db.execute("UPDATE recipes SET servings = servings / 2", ())
+        .await
+        .unwrap();
+    eventually("the groceries to be read from the rows", || async {
+        (quantity(items(&api, &token).await) == 540.0).then_some(())
+    })
+    .await;
+
+    // A check is said of the item as the rows have it, read of the recipes
+    // that take it: said of what the streams hold, it would be of another
+    // amount, and nothing.
+    check(&api, &token, &flour).await;
+    assert_eq!(said(&api, &token).await, json!([["Flour", true, null]]));
+    let butter = item_id(&api, &token, "butter", Some("g")).await;
+    adjust(&api, &token, &butter, 250.0).await;
+    assert_eq!(
+        said(&api, &token).await,
+        json!([["butter", false, 250.0], ["Flour", true, null]])
+    );
+
+    // What a command changes is bought as it now stands at once all the
+    // same: its row is behind, and known to be.
+    let rewritten = json!({
+        "title": "Gravy",
+        "servings": 2,
+        "ingredients": [{ "name": "flour", "quantity": 10, "unit": "g" }],
+    });
+    let path = format!("/v1/recipes/{gravy}");
+    call(&api, &token, Method::PUT, &path, Some(rewritten)).await;
+    let items = items(&api, &token).await;
+    assert_eq!(items.len(), 4, "{items:?}");
+    assert_eq!(items[1]["quantity"], 510.0, "{items:?}");
+    assert_eq!(items[1]["checked"], false, "{items:?}");
+    check(&api, &token, &flour).await;
+    assert_eq!(said(&api, &token).await, json!([["Flour", true, null]]));
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn groceries_are_their_user_s_alone() {
     let (api, outbox, _node, _dir) = start().await;
     let (alice, _) = register(&api, &outbox, "alice@example.com").await;
