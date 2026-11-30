@@ -42,12 +42,15 @@ impl<E> std::ops::Deref for Writes<E> {
 
 /// Starts every subscription of the api over `executor`, the read models'
 /// writing to `db` and the pictures' files kept in `images`. `node` names this node among those of the cluster, for
-/// the claims it writes. Keep the handles and hand them to [`shutdown`].
+/// the claims it writes. The messages written to imkitchen are mailed to
+/// `contact_to`, to nobody without it. Keep the handles and hand them to
+/// [`shutdown`].
 pub async fn start(
     executor: &Executor,
     db: &Db,
     auth: &Auth,
     mailer: Arc<dyn Mailer>,
+    contact_to: Option<&str>,
     images: Arc<Images>,
     node: &str,
 ) -> Result<Vec<Subscription>> {
@@ -59,7 +62,7 @@ pub async fn start(
             .start(executor)
             .await
             .context("cannot start the identity indexes subscription")?,
-        code_mails_subscription(executor, mailer, auth.codes.clone(), node)
+        code_mails_subscription(executor, mailer.clone(), auth.codes.clone(), node)
             .supervised()
             .start(executor)
             .await
@@ -118,6 +121,12 @@ pub async fn start(
             .start(&executor.local_reads())
             .await
             .context("cannot start the images subscription")?,
+        // The messages written to imkitchen, mailed to who answers them.
+        crate::contact::mail::subscription(executor.clone(), mailer, contact_to, node)
+            .supervised()
+            .start(&executor.local_reads())
+            .await
+            .context("cannot start the contact mails subscription")?,
         // Gives back the pictures the recipes let go of.
         crate::images::release_subscription(executor.clone())
             .supervised()

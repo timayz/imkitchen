@@ -5,6 +5,8 @@ secretEnv:
 config:
   auth:
     rootEmail: root@example.com
+  mail:
+    contactTo: "imkitchen <hello@example.com>"
 cluster:
   tls:
     enabled: true

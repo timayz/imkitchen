@@ -32,6 +32,9 @@ config:
     rootEmail: ""
   mail:
     from: "imkitchen <no-reply@imkitchen.app>"
+    # Who each message written from the contact page is mailed to, with its
+    # sender to reply to. Empty: none is mailed, they are read in admin.
+    contactTo: ""
   monitoring:
     logLevel: "info"
     logJson: true

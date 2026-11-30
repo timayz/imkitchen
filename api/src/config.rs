@@ -247,6 +247,9 @@ pub struct MailConfig {
     pub smtp_url: Secret,
     /// Who the mails come from: `name <address>`.
     pub from: String,
+    /// Who each message written to imkitchen is mailed to: `name <address>`
+    /// or an address. Without it none is mailed: they are read in admin.
+    pub contact_to: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]

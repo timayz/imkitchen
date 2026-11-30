@@ -83,3 +83,7 @@ mails:
       lead: "Votre code pour changer votre mot de passe :"
     lasts: Il est valable %{minutes} minutes.
     ignore: "Si vous ne l'avez pas demandé, ignorez ce mail : rien ne se passe sans le code."
+  contact:
+    subject: Message de %{name}
+    lead: "%{name} (%{email}) a écrit à imkitchen :"
+    answer: Répondez à ce mail pour lui répondre.

@@ -12,7 +12,7 @@ use bytes::Bytes;
 use evento::subscription::Subscription;
 use http_body_util::BodyExt;
 use imkitchen_api::locale::Locale;
-use imkitchen_api::mail::{MailError, Mailer};
+use imkitchen_api::mail::{ContactMail, MailError, Mailer};
 use imkitchen_api::server::{self, AppState};
 use imkitchen_api::subscriptions;
 use serde_json::{Value, json};
@@ -25,10 +25,16 @@ use super::{REQUEST_TIMEOUT, ROOT_EMAIL, ROOT_PASSWORD, TestNode, auth, eventual
 /// A password that passes the policy.
 pub const PASSWORD: &str = "correct horse battery";
 
+/// Who the messages written to imkitchen are mailed to, on the nodes that
+/// mail them.
+pub const CONTACT_TO: &str = "The kitchen <hello@imkitchen.test>";
+
 /// Where the nodes' mails land instead of a server.
 #[derive(Default)]
 pub struct Outbox {
     pub mails: Mutex<Vec<CodeMail>>,
+    /// The messages written to imkitchen that were mailed.
+    pub contacts: Mutex<Vec<ContactMail>>,
     /// What the server answers instead of taking the next mails.
     pub refusal: Mutex<Option<MailError>>,
 }
@@ -66,6 +72,14 @@ impl Mailer for Outbox {
         self.mails.lock().unwrap().push(mail.clone());
         Ok(())
     }
+
+    async fn send_contact(&self, mail: &ContactMail) -> Result<(), MailError> {
+        if let Some(refusal) = self.refusal.lock().unwrap().clone() {
+            return Err(refusal);
+        }
+        self.contacts.lock().unwrap().push(mail.clone());
+        Ok(())
+    }
 }
 
 /// The api's routes over a node, its subscriptions running.
@@ -77,6 +91,18 @@ pub struct Api {
 
 impl Api {
     pub async fn over(node: &TestNode, name: &str, outbox: Arc<Outbox>, lifetime: u64) -> Self {
+        Self::mailing_to(node, name, outbox, lifetime, Some(CONTACT_TO)).await
+    }
+
+    /// As [`Api::over`], the messages written to imkitchen mailed to
+    /// `contact_to`, to nobody without it.
+    pub async fn mailing_to(
+        node: &TestNode,
+        name: &str,
+        outbox: Arc<Outbox>,
+        lifetime: u64,
+        contact_to: Option<&str>,
+    ) -> Self {
         let state = AppState {
             auth: auth(lifetime),
             ..node.state()
@@ -86,6 +112,7 @@ impl Api {
             &state.db,
             &state.auth,
             outbox,
+            contact_to,
             state.images.clone(),
             name,
         )

@@ -1,7 +1,8 @@
 # The sentences of the api's refusals, by their code. `errors` words a
 # refusal as a whole, `fields` what one field of a body does not hold;
 # %{name} stands for a parameter of the refusal. `mails` words the mail of a
-# one-time code, by what the code is for. Every key is in every file.
+# one-time code, by what the code is for, and the mail of a message written
+# to imkitchen. Every key is in every file.
 _version: 1
 
 errors:
@@ -85,3 +86,7 @@ mails:
       lead: "Your code to change your password:"
     lasts: It works for %{minutes} minutes.
     ignore: "If you did not ask for it, ignore this mail: nothing happens without the code."
+  contact:
+    subject: Message from %{name}
+    lead: "%{name} (%{email}) wrote to imkitchen:"
+    answer: Reply to this mail to answer them.

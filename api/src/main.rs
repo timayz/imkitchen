@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use imkitchen_api::auth::Auth;
 use imkitchen_api::config::{Config, MonitoringConfig};
-use imkitchen_api::mail::Smtp;
+use imkitchen_api::mail::{self, Smtp};
 use imkitchen_api::recipes::Web;
 use imkitchen_api::server::{self, AppState};
 use imkitchen_api::{cluster, db, images, sidecars, subscriptions};
@@ -89,6 +89,7 @@ async fn serve(config: Config, host: Option<String>, port: Option<u16>) -> Resul
     let port = port.unwrap_or(config.server.port);
     let auth = Arc::new(Auth::new(&config.auth)?);
     let mailer = Arc::new(Smtp::new(&config.mail)?);
+    let contact_to = mail::contact_to(&config.mail)?;
     let pages = Arc::new(Web::new()?);
     let store = db::open(&config.database.path).await?;
     let db = db::Db::from(store.clone());
@@ -120,8 +121,16 @@ async fn serve(config: Config, host: Option<String>, port: Option<u16>) -> Resul
         None => None,
     };
     let node = format!("api-{}", cluster.health().id.0);
-    let subscriptions =
-        subscriptions::start(&executor, &db, &auth, mailer, images.clone(), &node).await?;
+    let subscriptions = subscriptions::start(
+        &executor,
+        &db,
+        &auth,
+        mailer,
+        contact_to,
+        images.clone(),
+        &node,
+    )
+    .await?;
     // Warns when this node nears the writes it may keep for a node that is
     // away, and about each node it stopped waiting for.
     let watch = cluster.watch(CLUSTER_WATCH);

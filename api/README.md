@@ -245,6 +245,11 @@ www, through its contact form, or a user. It needs no token.
   the one to answer in.
 - A message is an aggregate of its own (`imkitchen/ContactMessage`). The
   api keeps no list of them: reading them is for admin, from the events.
+- With `mail.contact_to` set, each message is mailed to that address once
+  the request is answered, in the language of the message and with
+  `Reply-To` its sender: answering the mail answers them. A mail server
+  that does not answer is tried again for a day; how the mail went is on
+  the message's stream. Without the address nothing is mailed.
 
 ## Tutorial
 
