@@ -7,7 +7,7 @@
 
 use evento::metadata::{Event, RawEvent};
 use evento::subscription::{Context, SubscriptionBuilder};
-use imkitchen_aggregates::groceries::Groceries;
+use imkitchen_aggregates::groceries::{self, Groceries};
 use imkitchen_aggregates::settings::Settings;
 use imkitchen_aggregates::tutorial::Step;
 use imkitchen_aggregates::{plat, recipe};
@@ -85,6 +85,6 @@ async fn on_groceries_event<E: evento::Executor>(
     context: &Context<'_, E>,
     event: RawEvent<Groceries>,
 ) -> anyhow::Result<()> {
-    let user_id = &event.aggregate_id;
+    let user_id = groceries::owner_of(&event.aggregate_id);
     model::complete(context.executor, user_id, Step::Groceries, event.timestamp).await
 }

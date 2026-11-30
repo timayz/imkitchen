@@ -35,6 +35,7 @@ pub use self::model::PLAT_NOT_FOUND;
 use self::model::{Composition, MAX_RECIPES, PlatState};
 pub use self::read_model::{SAGA, SUBSCRIPTION, saga, subscription};
 use crate::auth::Session;
+use crate::cluster::Executor;
 use crate::db::Db;
 use crate::error::{ApiResult, Body, Params, trimmed, trimmed_opt, valid_cursor};
 use crate::openapi::PLATS;
@@ -127,9 +128,9 @@ struct Listing {
 /// The plat `id` of `owner_id` with its recipes, each as its stream leaves
 /// it. One that was deleted, and is not taken out of the plat yet, is left
 /// out.
-async fn read(state: &AppState, owner_id: &str, id: &str) -> ApiResult<Plat> {
-    let plat: PlatState = model::load_own(&state.executor, owner_id, id).await?;
-    Ok(shown(&state.executor, plat).await?)
+async fn read(executor: &Executor, owner_id: &str, id: &str) -> ApiResult<Plat> {
+    let plat: PlatState = model::load_own(executor, owner_id, id).await?;
+    Ok(shown(executor, plat).await?)
 }
 
 /// `plat` as its owner is told of it: with its recipes, each as its stream
@@ -227,7 +228,7 @@ async fn create(
 ) -> ApiResult<(StatusCode, Json<Plat>)> {
     let owner_id = &session.user.id;
     let id = model::create(&state.executor, owner_id, form.into()).await?;
-    let plat = read(&state, owner_id, &id).await?;
+    let plat = read(&state.executor, owner_id, &id).await?;
     Ok((StatusCode::CREATED, Json(plat)))
 }
 
@@ -306,7 +307,7 @@ async fn plat(
     session: Session,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Plat>> {
-    Ok(Json(read(&state, &session.user.id, &id).await?))
+    Ok(Json(read(&state.reads(), &session.user.id, &id).await?))
 }
 
 /// Recomposes a plat of the user

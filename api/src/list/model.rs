@@ -5,8 +5,11 @@
 //! they plan: until then the list is empty.
 //!
 //! The state folds every event of the stream (`strict()`), so the version
-//! it holds, which a write goes out at, is never stale. It is not
-//! snapshotted: a list is changed a few times a week.
+//! it holds, which a write goes out at, is never stale. It is snapshotted
+//! in the node's store: a load reads the snapshot and the events written
+//! after it. The snapshot is the state as bitcode lays it out: a change to
+//! [`ListState`] comes with a `.revision()` on [`projection`], which has
+//! the snapshots taken before it folded again.
 //!
 //! A meal is a recipe or a plat of the user, checked when it is put on the
 //! list. One deleted since is taken off by a subscription ([`sweep`]), a
@@ -50,8 +53,12 @@ const MAX_ID: usize = 64;
 const WRITE_ATTEMPTS: u32 = 3;
 
 /// The list of a user as its stream leaves it.
-#[evento::projection(id = id, name = "imkitchen/ListState")]
-#[evento::snapshot(none)]
+#[evento::projection(
+    id = id,
+    name = "imkitchen/ListState",
+    bitcode::Encode,
+    bitcode::Decode
+)]
 #[derive(Debug, PartialEq)]
 pub struct ListState {
     /// The id of the user.

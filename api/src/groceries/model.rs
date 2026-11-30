@@ -5,6 +5,11 @@
 //! they check or adjust. It holds what the user says of the items, not the
 //! items: those are worked out from the list (`super::items`).
 //!
+//! Every check is an event, so a stream fills: past [`STREAM_FULL`] events
+//! what the user says goes to the next one ([`stream_id`]), whose first
+//! event says again what the full one left ([`Continued`]). The groceries
+//! are what the last stream that was started says ([`standing`]).
+//!
 //! What is said of an item is said of the amount the list called for, and
 //! kept with it ([`Mark::needed`]): it holds while the list calls for that
 //! much, and is nothing once it calls for another. So nothing has to
@@ -12,15 +17,21 @@
 //! leaves an item as it was leaves what was said of it.
 //!
 //! The state folds every event of the stream (`strict()`), so the version
-//! it holds, which a write goes out at, is never stale. It is not
-//! snapshotted.
+//! it holds, which a write goes out at, is never stale. It is snapshotted
+//! in the node's store: a load reads the snapshot and the events written
+//! after it, not the stream from its first check. The snapshot is the state
+//! as bitcode lays it out: a change to [`GroceriesState`] or to [`Mark`]
+//! comes with a `.revision()` on [`projection`], which has the snapshots
+//! taken before it folded again.
 
 use std::collections::HashMap;
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
-use imkitchen_aggregates::groceries::{Adjusted, Checked, Groceries, Unchecked};
+use imkitchen_aggregates::groceries::{
+    self, Adjusted, Checked, Continued, Groceries, STREAM_FULL, Unchecked, stream_id,
+};
 
 use super::items::{Item, same_amount};
 use crate::error::{ApiError, ApiResult};
@@ -29,8 +40,12 @@ use crate::error::{ApiError, ApiResult};
 /// made again, over the groceries as the other left them.
 const WRITE_ATTEMPTS: u32 = 3;
 
+/// How many streams the groceries of one user may fill: past them, nothing
+/// more is taken of what they say.
+const STREAMS_MAX: u32 = 16;
+
 /// What a user said of one item.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, bitcode::Encode, bitcode::Decode)]
 pub struct Mark {
     /// How much the list called for when it was said.
     pub needed: Option<f64>,
@@ -40,12 +55,17 @@ pub struct Mark {
     pub quantity: Option<f64>,
 }
 
-/// The groceries of a user as their stream leaves them.
-#[evento::projection(id = id, name = "imkitchen/GroceriesState")]
-#[evento::snapshot(none)]
+/// The groceries of a user as one of their streams leaves them.
+#[evento::projection(
+    id = id,
+    name = "imkitchen/GroceriesState",
+    bitcode::Encode,
+    bitcode::Decode
+)]
 #[derive(Debug, PartialEq)]
 pub struct GroceriesState {
-    /// The id of the user.
+    /// The id of the stream: the user's, or the one of a later stream of
+    /// theirs.
     pub id: String,
     /// What was said of each item, by its id. One nothing is said of any
     /// more is not there.
@@ -83,6 +103,23 @@ impl GroceriesState {
             self.marks.remove(item_id);
         }
     }
+
+    /// What is said of every item, for the next stream to start with, by
+    /// item.
+    fn carried(&self) -> Vec<groceries::Mark> {
+        let mut marks: Vec<groceries::Mark> = self
+            .marks
+            .iter()
+            .map(|(item_id, mark)| groceries::Mark {
+                item_id: item_id.to_owned(),
+                needed: mark.needed,
+                checked: mark.checked,
+                quantity: mark.quantity,
+            })
+            .collect();
+        marks.sort_by(|a, b| a.item_id.cmp(&b.item_id));
+        marks
+    }
 }
 
 fn projection<E: Executor>() -> Projection<E, GroceriesState> {
@@ -90,6 +127,7 @@ fn projection<E: Executor>() -> Projection<E, GroceriesState> {
         .handler(on_checked())
         .handler(on_unchecked())
         .handler(on_adjusted())
+        .handler(on_continued())
         .strict()
 }
 
@@ -124,11 +162,85 @@ async fn on_adjusted(event: Event<Adjusted>, groceries: &mut GroceriesState) -> 
     Ok(())
 }
 
-/// The groceries of `user_id` as their stream leaves them: nothing said of
+#[evento::handler]
+async fn on_continued(
+    event: Event<Continued>,
+    groceries: &mut GroceriesState,
+) -> anyhow::Result<()> {
+    groceries.id = event.aggregate_id.to_owned();
+    groceries.marks = event
+        .data
+        .marks
+        .iter()
+        .map(|mark| {
+            let said = Mark {
+                needed: mark.needed,
+                checked: mark.checked,
+                quantity: mark.quantity,
+            };
+            (mark.item_id.to_owned(), said)
+        })
+        .collect();
+    Ok(())
+}
+
+/// Where the next thing a user says of their groceries is written.
+struct Next {
+    stream_id: String,
+    /// The version of the stream, 0 for one not started.
+    version: u16,
+    /// The stream is not started and comes after a full one: it starts
+    /// with what that one left.
+    continues: bool,
+}
+
+/// The groceries of a user as their streams leave them, and where to write
+/// what they say next: nowhere once every stream they may fill is full.
+struct Standing {
+    said: GroceriesState,
+    next: Option<Next>,
+}
+
+/// The groceries of `user_id` as the last of their streams that was started
+/// leaves them, nothing said of any item for a user who never said
+/// anything. A full stream is read from its snapshot, and its events are
+/// not: nothing is written after them.
+async fn standing<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<Standing> {
+    let mut said = GroceriesState::default();
+    for nth in 0..STREAMS_MAX {
+        let stream_id = stream_id(user_id, nth);
+        let Some(state) = projection().load(&stream_id).execute(executor).await? else {
+            let next = Next {
+                stream_id,
+                version: 0,
+                continues: nth > 0,
+            };
+            return Ok(Standing {
+                said,
+                next: Some(next),
+            });
+        };
+        let version = state.aggregate_version()?;
+        said = state;
+        if version < STREAM_FULL {
+            let next = Next {
+                stream_id,
+                version,
+                continues: false,
+            };
+            return Ok(Standing {
+                said,
+                next: Some(next),
+            });
+        }
+    }
+    Ok(Standing { said, next: None })
+}
+
+/// The groceries of `user_id` as their streams leave them: nothing said of
 /// any item for a user who never said anything.
 pub async fn load<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<GroceriesState> {
-    let groceries = projection().load(user_id).execute(executor).await?;
-    Ok(groceries.unwrap_or_default())
+    Ok(standing(executor, user_id).await?.said)
 }
 
 /// Puts `item` of the groceries of `user_id` in the basket, or back among
@@ -184,17 +296,26 @@ pub async fn adjust<E: Executor>(
 /// version they were loaded at, 0 for a user who never said anything;
 /// `change` answers `false` when there is nothing to write. A write
 /// another one got ahead of is made again over the groceries as they now
-/// stand.
+/// stand. What comes after a full stream starts the next one, with what
+/// the full one left before it.
 async fn write<E: Executor>(
     executor: &E,
     user_id: &str,
     change: impl Fn(&GroceriesState, &mut WriteBuilder) -> bool,
 ) -> ApiResult<()> {
     for _ in 0..WRITE_ATTEMPTS {
-        let groceries = load(executor, user_id).await?;
-        let mut write = evento::append(user_id);
-        write.original_version(groceries.aggregate_version()?);
-        if !change(&groceries, &mut write) {
+        let Standing { said, next } = standing(executor, user_id).await?;
+        let Some(next) = next else {
+            break;
+        };
+        let mut write = evento::append(&next.stream_id);
+        write.original_version(next.version);
+        if next.continues {
+            write.event(&Continued {
+                marks: said.carried(),
+            });
+        }
+        if !change(&said, &mut write) {
             return Ok(());
         }
         match write.commit(executor).await {

@@ -4055,6 +4055,128 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     api.shutdown().await;
 }
 
+#[tokio::test]
+async fn groceries_whose_stream_is_full_are_followed_in_the_next_one() {
+    use imkitchen_aggregates::groceries::{Checked, STREAM_FULL, Unchecked};
+
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let said = |method: reqwest::Method, path: String| {
+        let (api, token) = (&api, &token);
+        async move {
+            let (status, body) = api.call(method, &path, Some(token), json!({})).await;
+            assert_eq!(status, 204, "{body}");
+        }
+    };
+
+    let bread = json!({
+        "title": "Bread",
+        "servings": 4,
+        "ingredients": [{ "name": "flour", "quantity": 250, "unit": "g" }, { "name": "salt" }],
+    });
+    let (status, body) = api
+        .call(reqwest::Method::POST, "/v1/recipes", Some(&token), bread)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let picked = json!({ "recipe_id": body["id"] });
+    let (status, body) = api
+        .call(
+            reqwest::Method::POST,
+            "/v1/list/entries",
+            Some(&token),
+            picked,
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let page = eventually("app to follow the list", || async {
+        let page = cook.clone().get(&router, GROCERIES).await.body;
+        (items(&page).len() == 2).then_some(page)
+    })
+    .await;
+    let shown = items(&page);
+    let (flour, salt) = (&shown[0], &shown[1]);
+
+    // The flour checked, then an item the list does not call for checked
+    // and unchecked until the stream is full.
+    said(
+        reqwest::Method::PUT,
+        format!("/v1/groceries/items/{flour}/check"),
+    )
+    .await;
+    let other = "0".repeat(32);
+    let mut version = 1;
+    while version < STREAM_FULL {
+        let mut write = evento::append(timada_core::ROOT_USER_ID);
+        write.original_version(version);
+        for _ in 0..(STREAM_FULL - version).min(1000) {
+            if version % 2 == 1 {
+                write.event(&Checked {
+                    item_id: other.clone(),
+                    needed: None,
+                });
+            } else {
+                write.event(&Unchecked {
+                    item_id: other.clone(),
+                });
+            }
+            version += 1;
+        }
+        write.commit(&api.executor).await.unwrap();
+    }
+
+    // What is said next is in the stream after it, which says again what
+    // the full one left: app follows both, and the page shows what the
+    // last one says.
+    said(
+        reqwest::Method::PUT,
+        format!("/v1/groceries/items/{salt}/check"),
+    )
+    .await;
+    let db = app.db.clone();
+    eventually("app to follow the stream after the full one", || async {
+        let groceries = imkitchen_app::groceries::row_of(&db, timada_core::ROOT_USER_ID)
+            .await
+            .unwrap();
+        groceries
+            .iter()
+            .all(|grocery| grocery.checked)
+            .then_some(())
+    })
+    .await;
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(
+        item(&page, flour).contains("data-checked=\"true\""),
+        "{page}"
+    );
+    assert!(
+        item(&page, salt).contains("data-checked=\"true\""),
+        "{page}"
+    );
+
+    // And it is said there from the page too.
+    let answer = cook
+        .post(&router, &format!("/groceries/{flour}/uncheck"), &[])
+        .await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, GROCERIES));
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(
+        item(&page, flour).contains("data-checked=\"false\""),
+        "{page}"
+    );
+    assert!(
+        item(&page, salt).contains("data-checked=\"true\""),
+        "{page}"
+    );
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
 /// Where the tutorial is skipped from the home.
 const SKIP_TUTORIAL: &str = "/tutorial/skip";
 

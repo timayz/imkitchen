@@ -141,7 +141,7 @@ struct Language {
     responses((status = OK, body = Settings))
 )]
 async fn settings(State(state): State<AppState>, session: Session) -> ApiResult<Json<Settings>> {
-    let settings = model::load(&state.executor, &session.user.id).await?;
+    let settings = model::load(&state.reads(), &session.user.id).await?;
     Ok(Json(settings.into()))
 }
 

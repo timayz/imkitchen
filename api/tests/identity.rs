@@ -11,8 +11,10 @@ use helpers::api::{
     Api, Outbox, PASSWORD, credentials, invalid, refusal, register, sign_in_root, start,
 };
 use helpers::{ROOT_EMAIL, ROOT_PASSWORD, TestCluster, TestNode, eventually};
+use imkitchen_api::auth::token_hash;
 use imkitchen_api::mail::MailError;
 use serde_json::json;
+use timada_identity::Command;
 
 #[tokio::test]
 async fn a_user_registers_signs_out_and_signs_in() {
@@ -865,6 +867,51 @@ async fn a_cluster_mails_a_code_once_and_every_node_knows_the_session() {
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(outbox.mails_to(email).len(), 1);
+
+    for api in apis {
+        api.shutdown().await;
+    }
+    cluster.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_says_who_asks_without_a_round_of_the_cluster() {
+    let mut cluster = TestCluster::start(3).await;
+    let outbox = Arc::new(Outbox::default());
+    let mut apis = Vec::new();
+    for (id, node) in cluster.nodes.iter().enumerate() {
+        apis.push(Api::over(node, &format!("api-{id}"), outbox.clone(), 3600).await);
+    }
+    let email = "alice@example.com";
+
+    // Signed in on a node, known at once to another that did not apply the
+    // session yet: what it does not hold, it asks of the cluster.
+    let (token, _) = register(&apis[1], &outbox, email).await;
+    let (status, me) = apis[0].get("/v1/account", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let hash = token_hash(&token);
+    let held = Command::new(apis[0].state.reads(), apis[0].state.auth.codes.clone());
+    eventually("node 0 to hold the session", || async {
+        held.resolve_session(&hash, 0).await.unwrap()
+    })
+    .await;
+
+    // The other nodes gone, the cluster answers nothing: a read through it
+    // fails, and the node still says who asks, from its own file.
+    for api in apis.split_off(1) {
+        api.shutdown().await;
+    }
+    for node in cluster.nodes.split_off(1) {
+        node.cluster.shutdown().await;
+    }
+    let asked = apis[0].state.identity().load_session(&hash).await;
+    assert!(asked.is_err(), "the cluster answered: {asked:?}");
+    let (status, me) = apis[0].get("/v1/account", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    assert_eq!(me["user"]["email"], email);
+    // So are the reads that decide nothing.
+    let (status, settings) = apis[0].get("/v1/settings", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
 
     for api in apis {
         api.shutdown().await;

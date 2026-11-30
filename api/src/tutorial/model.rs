@@ -6,8 +6,11 @@
 //! them.
 //!
 //! The state folds every event of the stream (`strict()`), so the version
-//! it holds, which a write goes out at, is never stale. It is not
-//! snapshotted: a tutorial is a handful of events.
+//! it holds, which a write goes out at, is never stale. It is snapshotted
+//! in the node's store: a load reads the snapshot and the events written
+//! after it. The snapshot is the state as bitcode lays it out: a change to
+//! [`TutorialState`] comes with a `.revision()` on [`projection`], which
+//! has the snapshots taken before it folded again.
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
@@ -21,8 +24,12 @@ use crate::error::{ApiError, ApiResult};
 const WRITE_ATTEMPTS: u32 = 3;
 
 /// The tutorial of a user as its stream leaves it.
-#[evento::projection(id = id, name = "imkitchen/TutorialState")]
-#[evento::snapshot(none)]
+#[evento::projection(
+    id = id,
+    name = "imkitchen/TutorialState",
+    bitcode::Encode,
+    bitcode::Decode
+)]
 #[derive(Debug, PartialEq)]
 pub struct TutorialState {
     /// The id of the user.

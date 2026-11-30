@@ -39,15 +39,12 @@ image.workspace = true
 webp.workspace = true
 imagesize.workspace = true
 bytes.workspace = true
+# The snapshots of the states the commands load.
+bitcode.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
-bitcode.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
 rcgen.workspace = true
-
-[package.metadata.cargo-machete]
-# Named by the code `#[evento::aggregate]` generates.
-ignored = ["bitcode"]
