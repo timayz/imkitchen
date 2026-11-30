@@ -37,6 +37,7 @@ use validator::{Validate, ValidationError};
 
 use crate::auth::{Account, Session, SignedIn, login_context, sign_in, token_hash};
 use crate::error::{ApiError, ApiResult, Body, INVALID_REQUEST, trimmed};
+use crate::locale::Locale;
 use crate::openapi::{ACCOUNT, AUTH};
 use crate::server::AppState;
 use crate::suspension;
@@ -84,6 +85,11 @@ fn code_sent() -> Response {
         .into_response()
 }
 
+/// The language a code is mailed in: the one the request asks for.
+fn language(headers: &HeaderMap) -> Option<&'static str> {
+    Some(Locale::from_headers(headers).as_str())
+}
+
 fn created<T: Serialize>(body: T) -> Response {
     (StatusCode::CREATED, Json(body)).into_response()
 }
@@ -118,8 +124,9 @@ struct Registration {
 
 /// Creates an account from an address and a password
 ///
-/// Asked without `code`, mails one to the address and answers 202. Asked
-/// again with it, creates the account and signs the new user in.
+/// Asked without `code`, mails one to the address, in the language the
+/// request asks for (`Accept-Language`), and answers 202. Asked again with
+/// it, creates the account and signs the new user in.
 #[utoipa::path(
     post,
     path = "/auth/register",
@@ -152,7 +159,12 @@ async fn register(
             return Err(IdentityError::AlreadyRegistered.into());
         }
         identity
-            .issue_email_code(&email, ChallengePurpose::Register, unix_now())
+            .issue_email_code(
+                &email,
+                ChallengePurpose::Register,
+                language(&headers),
+                unix_now(),
+            )
             .await?;
         return Ok(code_sent());
     };
@@ -240,7 +252,12 @@ async fn sign_in_with_password(
     let email = normalize_email(&form.email)?;
     let Some(code) = form.code else {
         identity
-            .issue_email_code(&email, ChallengePurpose::SignIn, unix_now())
+            .issue_email_code(
+                &email,
+                ChallengePurpose::SignIn,
+                language(&headers),
+                unix_now(),
+            )
             .await?;
         return Ok(code_sent());
     };
@@ -296,7 +313,12 @@ async fn reset_password(
 
     let Some(code) = form.code else {
         match identity
-            .issue_email_code(&email, ChallengePurpose::ResetPassword, unix_now())
+            .issue_email_code(
+                &email,
+                ChallengePurpose::ResetPassword,
+                language(&headers),
+                unix_now(),
+            )
             .await
         {
             Ok(_) | Err(IdentityError::NotRegistered) => return Ok(code_sent()),

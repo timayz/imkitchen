@@ -1,6 +1,7 @@
 # The sentences of the api's refusals, by their code. `errors` words a
 # refusal as a whole, `fields` what one field of a body does not hold;
-# %{name} stands for a parameter of the refusal. Every key is in every file.
+# %{name} stands for a parameter of the refusal. `mails` words the mail of a
+# one-time code, by what the code is for. Every key is in every file.
 _version: 1
 
 errors:
@@ -70,3 +71,17 @@ fields:
   recipe_not_found: This is not one of your recipes.
   plat_not_found: This is not one of your plats.
   exclusive: A meal is a recipe or a plat, not both.
+
+mails:
+  code:
+    register:
+      subject: Your imkitchen code to create your account
+      lead: "Your code to create your account:"
+    sign_in:
+      subject: Your imkitchen code to sign in
+      lead: "Your code to sign in:"
+    reset_password:
+      subject: Your imkitchen code to change your password
+      lead: "Your code to change your password:"
+    lasts: It works for %{minutes} minutes.
+    ignore: "If you did not ask for it, ignore this mail: nothing happens without the code."

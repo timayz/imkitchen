@@ -2619,6 +2619,7 @@ dependencies = [
  "image",
  "imagesize",
  "imkitchen-aggregates",
+ "imkitchen-design",
  "lettre",
  "rand 0.10.4",
  "rcgen",
@@ -5211,7 +5212,7 @@ dependencies = [
 [[package]]
 name = "timada-core"
 version = "0.1.1"
-source = "git+https://github.com/timayz/timada?rev=f4d99e82684ae038aea40022db9caaf4b45358c6#f4d99e82684ae038aea40022db9caaf4b45358c6"
+source = "git+https://github.com/timayz/timada?rev=75f05d81782527b59bb9ebe71851fec07364bf6d#75f05d81782527b59bb9ebe71851fec07364bf6d"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5233,7 +5234,7 @@ dependencies = [
 [[package]]
 name = "timada-identity"
 version = "0.1.1"
-source = "git+https://github.com/timayz/timada?rev=f4d99e82684ae038aea40022db9caaf4b45358c6#f4d99e82684ae038aea40022db9caaf4b45358c6"
+source = "git+https://github.com/timayz/timada?rev=75f05d81782527b59bb9ebe71851fec07364bf6d#75f05d81782527b59bb9ebe71851fec07364bf6d"
 dependencies = [
  "anyhow",
  "argon2",
