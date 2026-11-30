@@ -1,6 +1,11 @@
 //! What there is to buy, worked out: the ingredients a list takes, each
 //! scaled to the people its meal is cooked for, the same ones merged.
 //!
+//! The same thing is one item across the units of one kind
+//! ([`crate::recipe::units`]): "500 g" and "0.5 kg" of flour are 1000 g of
+//! it, which reads as 1 kg ([`Item::reading`]). A unit nobody knows is the
+//! text it is, and adds up with itself alone.
+//!
 //! The api works the groceries out from its streams and app from its read
 //! models. Both do it here, so that an item is the same one to both: what
 //! a user says of it is said of its id, and of the amount it was then of.
@@ -9,7 +14,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
-use crate::recipe::Ingredient;
+use crate::recipe::{Ingredient, units};
 
 /// The smallest amount an item is of, and what amounts are rounded to: a
 /// recipe says no less of an ingredient.
@@ -18,15 +23,65 @@ const GRAIN: f64 = 0.001;
 /// One thing to buy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
-    /// What it is of and in what unit, as one word: the same for the same
-    /// thing whatever the list holds.
+    /// What it is of and in what kind of unit, as one word: the same for
+    /// the same thing whatever the list holds.
     pub id: String,
     /// As the first recipe that takes it spells it.
     pub name: String,
+    /// What it is added up in: the unit its kind is counted in ("g" for
+    /// what its recipes give in grams and in kilos), or the one the first
+    /// recipe that takes it wrote, for a kind that is written as it comes
+    /// ("pincée") and for a unit nobody knows.
     pub unit: Option<String>,
     /// How much the list calls for, in `unit`; `None` when no recipe says
-    /// ("salt").
+    /// ("salt"). What is said of the item is said of that much.
     pub quantity: Option<f64>,
+}
+
+impl Item {
+    /// How the amounts of the item are read: in the unit the one the list
+    /// calls for reads best in.
+    pub fn reading(&self) -> Reading {
+        let larger = self
+            .unit
+            .as_deref()
+            .zip(self.quantity)
+            .and_then(|(unit, quantity)| units::larger(unit, quantity));
+        match larger {
+            Some((unit, per)) => Reading {
+                unit: Some(unit.to_owned()),
+                per,
+            },
+            None => Reading {
+                unit: self.unit.clone(),
+                per: 1.0,
+            },
+        }
+    }
+}
+
+/// How the amounts of an item are read: 1500 g as 1.5 kg. One unit for
+/// everything said of the item, what the list calls for and what its user
+/// buys instead alike.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// What the amounts are read in.
+    pub unit: Option<String>,
+    /// How many of the unit the item is added up in one of `unit` is.
+    per: f64,
+}
+
+impl Reading {
+    /// `quantity` of what the item is added up in, as it is read: to the
+    /// thousandth.
+    pub fn read(&self, quantity: f64) -> f64 {
+        (quantity / self.per / GRAIN).round() * GRAIN
+    }
+
+    /// `quantity` as it is read, in what the item is added up in.
+    pub fn counted(&self, quantity: f64) -> f64 {
+        quantity * self.per
+    }
 }
 
 /// What a meal takes of one thing: what its recipe says, and what that is
@@ -52,17 +107,23 @@ fn item_id(name: &str, unit: &str) -> String {
         .collect()
 }
 
-/// What `ingredient` is merged under: its name and its unit, both folded,
-/// no unit for a blank one.
-fn key(ingredient: &Ingredient) -> (String, String) {
-    let unit = ingredient.unit.as_deref().map(folded).unwrap_or_default();
-    (folded(&ingredient.name), unit)
+/// What `ingredient` is merged under, and what its unit counts when it is
+/// a known one: its name, folded, and the unit its kind is counted in, or
+/// its own, folded, when nobody knows it; no unit for a blank one.
+fn key(ingredient: &Ingredient) -> ((String, String), Option<units::Counted>) {
+    let unit = ingredient.unit.as_deref().unwrap_or_default();
+    let counted = units::counted(unit);
+    let unit = match counted {
+        Some(counted) => counted.base.to_owned(),
+        None => folded(unit),
+    };
+    ((folded(&ingredient.name), unit), counted)
 }
 
 /// The id of the item `ingredient` is part of, whatever the list holds:
 /// what tells, without a list, which recipes take an item.
 pub fn id_of(ingredient: &Ingredient) -> String {
-    let (name, unit) = key(ingredient);
+    let ((name, unit), _) = key(ingredient);
     item_id(&name, &unit)
 }
 
@@ -76,16 +137,22 @@ pub fn same_amount(one: Option<f64>, other: Option<f64>) -> bool {
     }
 }
 
-/// `portions` as items, by name: those of the same thing in the same unit
-/// are one item, of the sum of their amounts. Names and units are the same
-/// whatever their case and their spacing; no unit is turned into another,
-/// so "200 g" and "1 cup" of flour are two items. A portion without an
+/// `portions` as items, by name: those of the same thing in units of the
+/// same kind are one item, of the sum of their amounts, each brought to
+/// the unit the kind is counted in ("0.5 kg" is 500 of "g"). Names and
+/// units are the same whatever their case and their spacing; no kind is
+/// turned into another, so "200 g" and "1 cup" of flour are two items, and
+/// a unit nobody knows is the same as itself alone. A portion without an
 /// amount adds nothing to one that has some.
 pub fn merge(portions: Vec<Portion>) -> Vec<Item> {
     let mut items: BTreeMap<(String, String), Item> = BTreeMap::new();
     for Portion { ingredient, factor } in portions {
-        let key = key(&ingredient);
-        let unit = ingredient.unit.filter(|unit| !unit.trim().is_empty());
+        let (key, counted) = key(&ingredient);
+        let per = counted.map_or(1.0, |counted| counted.per);
+        let unit = match counted {
+            Some(counted) if counted.measured => Some(counted.base.to_owned()),
+            _ => ingredient.unit.filter(|unit| !unit.trim().is_empty()),
+        };
         let item = items
             .entry(key)
             .or_insert_with_key(|(name, unit_key)| Item {
@@ -95,7 +162,7 @@ pub fn merge(portions: Vec<Portion>) -> Vec<Item> {
                 quantity: None,
             });
         if let Some(quantity) = ingredient.quantity {
-            item.quantity = Some(item.quantity.unwrap_or(0.0) + quantity * factor);
+            item.quantity = Some(item.quantity.unwrap_or(0.0) + quantity * per * factor);
         }
     }
     let mut items: Vec<Item> = items.into_values().collect();
@@ -181,6 +248,8 @@ mod tests {
             portion("olive  OIL", Some(9.0), Some("Tbsp"), 4.0),
             portion("olive oil", Some(9.0), Some("ml"), 4.0),
             portion("olive oil", Some(9.0), None, 4.0),
+            portion("olive oil", Some(1.0), Some("cuillère à soupe"), 1.0),
+            portion("Olive oil", Some(1.0), Some("L"), 1.0),
         ]);
 
         assert_eq!(one[0].id.len(), 32);
@@ -188,14 +257,80 @@ mod tests {
         assert_eq!(
             ids.iter().filter(|id| **id == one[0].id).count(),
             1,
-            "another unit is another item"
+            "another kind of unit is another item"
         );
         assert_eq!(other.len(), 3);
-        for (name, item) in [(" OLIVE oil", &one[0]), ("olive oil", &other[1])] {
-            let unit = item.unit.as_deref();
+        for (name, unit, item) in [
+            (" OLIVE oil", Some("tbsp"), &one[0]),
+            ("olive oil", Some("c à s"), &one[0]),
+            ("olive oil", Some("cl"), &other[1]),
+        ] {
             let taken = portion(name, None, unit, 1.0).ingredient;
             assert_eq!(id_of(&taken), item.id, "the id of what a recipe takes");
         }
+        // The id an item had before units were known by kind, for the unit
+        // its kind is counted in: what was said of it still is.
+        assert_eq!(one[0].id, item_id("olive oil", "tbsp"));
+    }
+
+    #[test]
+    fn the_same_thing_adds_up_across_the_units_of_one_kind() {
+        let items = merge(vec![
+            portion("Flour", Some(500.0), Some("g"), 1.0),
+            portion("flour", Some(0.5), Some("Kg"), 1.0),
+            portion("flour", Some(2.0), Some("cups"), 1.0),
+            portion("flour", Some(1.0), Some("tasse"), 1.0),
+            portion("milk", Some(25.0), Some("cl"), 2.0),
+            portion("Milk", Some(0.2), Some("litre"), 1.0),
+            portion("oil", Some(1.0), Some("c. à s."), 1.0),
+            portion("oil", Some(2.0), Some("Tbsp"), 1.0),
+            portion("garlic", Some(1.0), Some("gousse"), 1.0),
+            portion("garlic", Some(2.0), Some("cloves"), 1.0),
+            portion("thyme", Some(1.0), Some("Handful"), 1.0),
+            portion("thyme", Some(1.0), Some("handful "), 1.0),
+            portion("thyme", Some(1.0), Some("handfuls"), 1.0),
+        ]);
+
+        assert_eq!(
+            shown(&items),
+            [
+                ("flour", Some(3.0), Some("cups")),
+                ("Flour", Some(1000.0), Some("g")),
+                ("garlic", Some(3.0), Some("gousse")),
+                ("milk", Some(700.0), Some("ml")),
+                ("oil", Some(3.0), Some("c. à s.")),
+                ("thyme", Some(2.0), Some("Handful")),
+                ("thyme", Some(1.0), Some("handfuls")),
+            ],
+            "a kind that is measured in its unit, another as first written"
+        );
+        let read: Vec<(Option<f64>, Option<String>)> = items
+            .iter()
+            .map(|item| {
+                let reading = item.reading();
+                (item.quantity.map(|one| reading.read(one)), reading.unit)
+            })
+            .collect();
+        assert_eq!(read[1], (Some(1.0), Some("kg".to_owned())));
+        assert_eq!(read[3], (Some(700.0), Some("ml".to_owned())));
+        assert_eq!(read[5], (Some(2.0), Some("Handful".to_owned())));
+    }
+
+    #[test]
+    fn an_item_reads_in_one_unit_whatever_is_said_of_it() {
+        let items = merge(vec![
+            portion("flour", Some(1234.5674), Some("g"), 1.0),
+            portion("salt", None, Some("g"), 1.0),
+        ]);
+        let reading = items[0].reading();
+
+        assert_eq!(reading.unit.as_deref(), Some("kg"));
+        assert_eq!(reading.read(items[0].quantity.unwrap()), 1.235);
+        assert_eq!(reading.read(500.0), 0.5, "less than one of it, bought");
+        assert_eq!(reading.counted(2.0), 2000.0);
+        let reading = items[1].reading();
+        assert_eq!(reading.unit.as_deref(), Some("g"));
+        assert_eq!(reading.counted(3.0), 3.0);
     }
 
     #[test]

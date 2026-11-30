@@ -2,99 +2,15 @@
 //! farine"), into how much, of what unit, of what.
 //!
 //! Only what is read for sure is taken apart: a line that starts with a
-//! number, followed or not by a unit this module knows. Anything else stays
+//! number, followed or not by a known unit. Anything else stays
 //! whole as the name, which is what the owner sees and may rewrite.
 
-use imkitchen_aggregates::recipe::Ingredient;
+use imkitchen_aggregates::recipe::{Ingredient, units};
 
 /// The bounds a recipe holds an ingredient to (`recipes::Ingredient`).
 const NAME_MAX: usize = 200;
 const QUANTITY_MIN: f64 = 0.001;
 const QUANTITY_MAX: f64 = 1_000_000.0;
-
-/// The units a quantity may be followed by, in lowercase, as English and
-/// French pages write them.
-const UNITS: &[&str] = &[
-    "g",
-    "gr",
-    "kg",
-    "mg",
-    "ml",
-    "cl",
-    "dl",
-    "l",
-    "gram",
-    "grams",
-    "gramme",
-    "grammes",
-    "kilo",
-    "kilos",
-    "liter",
-    "liters",
-    "litre",
-    "litres",
-    "oz",
-    "ounce",
-    "ounces",
-    "lb",
-    "lbs",
-    "pound",
-    "pounds",
-    "cup",
-    "cups",
-    "tsp",
-    "tbsp",
-    "teaspoon",
-    "teaspoons",
-    "tablespoon",
-    "tablespoons",
-    "pinch",
-    "pinches",
-    "clove",
-    "cloves",
-    "slice",
-    "slices",
-    "can",
-    "cans",
-    "stick",
-    "sticks",
-    "cuillère",
-    "cuillères",
-    "cuillère à soupe",
-    "cuillères à soupe",
-    "cuillère à café",
-    "cuillères à café",
-    "c. à soupe",
-    "c. à café",
-    "c. à s.",
-    "c. à c.",
-    "c. à s",
-    "c. à c",
-    "c à s",
-    "c à c",
-    "càs",
-    "càc",
-    "pincée",
-    "pincées",
-    "sachet",
-    "sachets",
-    "gousse",
-    "gousses",
-    "tranche",
-    "tranches",
-    "verre",
-    "verres",
-    "tasse",
-    "tasses",
-    "boîte",
-    "boîtes",
-    "brin",
-    "brins",
-    "feuille",
-    "feuilles",
-    "botte",
-    "bottes",
-];
 
 /// What links a unit to what it counts: "150 g de farine", "a cup of
 /// flour".
@@ -209,10 +125,10 @@ fn fraction(text: &str) -> Option<(f64, &str)> {
 }
 
 /// The unit `text` starts with, as it writes it, and what follows: the
-/// longest of [`UNITS`] that ends where a word does.
+/// longest of those English and French pages write
+/// ([`units::written`]) that ends where a word does.
 fn unit(text: &str) -> Option<(&str, &str)> {
-    UNITS
-        .iter()
+    units::written()
         .filter_map(|unit| {
             let rest = strip_prefix_ignore_case(text, unit)?;
             // "tbsp." is "tbsp".

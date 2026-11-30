@@ -1,6 +1,7 @@
 //! The recipes: each one a user's own. There is no sharing: nobody but its
 //! owner reads a recipe or changes it.
 
+pub mod units;
 pub mod uses;
 
 use bitcode::{Decode, Encode};

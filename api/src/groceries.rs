@@ -4,8 +4,12 @@
 //! [`Session`] and acts on the groceries of the user it signs in. They are
 //! worked out from the list as it stands ([`items`]): the ingredients of
 //! every meal, scaled to the people it is cooked for, the same ones
-//! merged. Nothing of it is kept, so they are the list's at every read,
-//! and its recipes' as they now stand.
+//! merged, across the units of one kind. Nothing of it is kept, so they
+//! are the list's at every read, and its recipes' as they now stand.
+//!
+//! An item is answered in the unit it reads best in (`Item::reading`):
+//! 1500 g of flour as 1.5 kg. What is said of it is kept in the unit it is
+//! added up in, whatever it reads in.
 //!
 //! What the user says of an item is kept ([`model`]): that it is in the
 //! basket, or that they buy another amount of it. It is said of the item
@@ -49,14 +53,15 @@ pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyh
 /// One thing to buy.
 #[derive(Serialize, ToSchema)]
 struct Item {
-    /// The same for the same thing in the same unit, whatever the list
-    /// holds.
+    /// The same for the same thing in the same kind of unit, whatever the
+    /// list holds.
     #[schema(example = "5e0f2c1d9a7b4e3f8a6c0b1d2e3f4a5b")]
     id: String,
     #[schema(example = "flour")]
     name: String,
-    /// What `quantity` counts ("g", "tbsp"). Left out for the thing itself
-    /// ("2 eggs").
+    /// What `quantity` counts ("g", "tbsp"): the unit the amount reads
+    /// best in ("kg" from 1000 g up). Left out for the thing itself ("2
+    /// eggs").
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = "g")]
     unit: Option<String>,
@@ -65,7 +70,7 @@ struct Item {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 350)]
     quantity: Option<f64>,
-    /// How much the user buys instead, when they said so.
+    /// How much the user buys instead, in `unit`, when they said so.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 500)]
     adjusted_quantity: Option<f64>,
@@ -83,7 +88,7 @@ struct Groceries {
 /// How much of an item the user buys.
 #[derive(Deserialize, Validate, ToSchema)]
 struct QuantityBody {
-    /// In the unit of the item.
+    /// In the unit of the item, as it is answered.
     #[validate(range(min = 0.001, max = 1000000.0))]
     #[schema(example = 500)]
     quantity: f64,
@@ -118,8 +123,9 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 /// The groceries of the user
 ///
 /// What their list takes, as it stands: the ingredients of every meal,
-/// scaled to the people it is cooked for, by name. The same thing in the
-/// same unit is one item, of the sum. Empty for an empty list.
+/// scaled to the people it is cooked for, by name. The same thing is one
+/// item, of the sum, across the units of one kind ("500 g" and "0.5 kg"),
+/// in the unit the sum reads best in. Empty for an empty list.
 #[utoipa::path(
     get,
     path = "/groceries",
@@ -136,12 +142,13 @@ async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult
         .into_iter()
         .map(|item| {
             let mark = said.mark(&item);
+            let reading = item.reading();
             Item {
                 id: item.id,
                 name: item.name,
-                unit: item.unit,
-                quantity: item.quantity,
-                adjusted_quantity: mark.quantity,
+                quantity: item.quantity.map(|quantity| reading.read(quantity)),
+                adjusted_quantity: mark.quantity.map(|quantity| reading.read(quantity)),
+                unit: reading.unit,
                 checked: mark.checked,
             }
         })
@@ -217,7 +224,8 @@ async fn adjust(
 ) -> ApiResult<StatusCode> {
     let owner_id = &session.user.id;
     let item = item(&state, owner_id, &id).await?;
-    model::adjust(&state.executor, owner_id, &item, Some(form.quantity)).await?;
+    let quantity = item.reading().counted(form.quantity);
+    model::adjust(&state.executor, owner_id, &item, Some(quantity)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

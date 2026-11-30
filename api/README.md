@@ -211,12 +211,21 @@ is in the next answer.
 - Every ingredient of a meal is scaled to the people the meal is cooked for
   (`servings` of its entry over those of the recipe); a plat is each of its
   recipes. Amounts are rounded to the thousandth.
-- The same thing in the same unit is one item, of the sum: names and units
-  are the same whatever their case and their spacing. No unit is turned
-  into another: "200 g" and "1 cup" of flour are two items. An ingredient
-  no recipe gives an amount of ("salt") has no `quantity`.
-- Items come by name. An item's `id` says what it is of and in what unit:
-  it is the same whatever the list holds.
+- The same thing is one item, of the sum, across the units of one kind:
+  "500 g" and "0.5 kg" of flour are one item, and so are "1 c. à s." and
+  "2 tbsp" of oil. The kinds are those of the units the import reads
+  (weights, volumes, ounces and pounds, spoons, pinches, cloves…); names
+  and units are the same whatever their case and their spacing. No kind is
+  turned into another: "200 g" and "1 cup" of flour are two items. A unit
+  that is not a known one adds up with itself alone. An ingredient no
+  recipe gives an amount of ("salt") has no `quantity`.
+- An item is answered in the `unit` its amount reads best in: 1500 g as
+  1.5 kg, 1000 ml as 1 L, 16 oz as 1 lb. A kind that is not measured
+  ("pincée", "tbsp") keeps the unit the first recipe that takes it wrote.
+  `adjusted_quantity` is in that `unit` too, and so is what
+  `PUT …/quantity` takes.
+- Items come by name. An item's `id` says what it is of and in what kind
+  of unit: it is the same whatever the list holds.
 - `PUT /v1/groceries/items/{id}/check` puts an item in the basket, `DELETE`
   takes it out. `PUT /v1/groceries/items/{id}/quantity` sets how much of it
   the user buys (`adjusted_quantity`, next to what the list calls for),
