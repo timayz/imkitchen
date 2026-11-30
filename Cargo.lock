@@ -5212,7 +5212,7 @@ dependencies = [
 [[package]]
 name = "timada-core"
 version = "0.1.1"
-source = "git+https://github.com/timayz/timada?rev=75f05d81782527b59bb9ebe71851fec07364bf6d#75f05d81782527b59bb9ebe71851fec07364bf6d"
+source = "git+https://github.com/timayz/timada?rev=39a49c11237c2a8cfaf849f7d3c58099ffe43d57#39a49c11237c2a8cfaf849f7d3c58099ffe43d57"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5234,7 +5234,7 @@ dependencies = [
 [[package]]
 name = "timada-identity"
 version = "0.1.1"
-source = "git+https://github.com/timayz/timada?rev=75f05d81782527b59bb9ebe71851fec07364bf6d#75f05d81782527b59bb9ebe71851fec07364bf6d"
+source = "git+https://github.com/timayz/timada?rev=39a49c11237c2a8cfaf849f7d3c58099ffe43d57#39a49c11237c2a8cfaf849f7d3c58099ffe43d57"
 dependencies = [
  "anyhow",
  "argon2",
