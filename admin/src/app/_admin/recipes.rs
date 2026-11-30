@@ -62,6 +62,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 action: href!(list).resolve(cx),
                 q: q.unwrap_or_default().to_owned(),
                 label: "Title or ingredient",
+                kept: Vec::new(),
             )
             <div class="table-scroll mt-6">
                 <table class="table">

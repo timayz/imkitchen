@@ -16,9 +16,11 @@ use imkitchen_admin::config::ApiConfig;
 use imkitchen_admin::db::{self, Db};
 use imkitchen_admin::events::Events;
 use imkitchen_admin::imports::Filter;
+use imkitchen_admin::messages::Status;
 use imkitchen_admin::session::Sessions;
+use imkitchen_admin::users::State;
 use imkitchen_admin::{app, config, images, imports, messages, recipes, subscriptions, users};
-use imkitchen_aggregates::contact::Sent;
+use imkitchen_aggregates::contact::{Reopened, Resolved, Sent};
 use imkitchen_aggregates::identity::{Deleted, EmailRegistered, ProfileUpdated, User};
 use imkitchen_aggregates::image::{RecipeImage, Released, Stored, Used};
 use imkitchen_aggregates::recipe::{self, Ingredient, Instruction};
@@ -471,6 +473,21 @@ impl Api {
             .commit(&self.executor)
             .await
             .unwrap()
+    }
+
+    /// Appends `event` to the message `id`, which has `version` events.
+    async fn note_on_message<D: evento::AggregateEvent + bitcode::Encode>(
+        &self,
+        id: &str,
+        version: u16,
+        event: &D,
+    ) {
+        evento::append(id)
+            .original_version(version)
+            .event(event)
+            .commit(&self.executor)
+            .await
+            .unwrap();
     }
 
     async fn shutdown(self) {
@@ -1258,7 +1275,11 @@ impl Kitchen {
         eventually("admin to follow the kitchen", || async {
             let db = &admin.db;
             let recipe = recipes::row(db, &self.crepes).await.unwrap();
-            let settled = users::found(db, Some("léger")).await.unwrap() == 1
+            let leger = users::Filter {
+                q: Some("léger"),
+                ..Default::default()
+            };
+            let settled = users::found(db, leger).await.unwrap() == 1
                 && recipes::count(db, None).await.unwrap() == 2
                 && recipe.is_some_and(|recipe| recipe.image_id.is_some())
                 && imports::count(db, Filter::default()).await.unwrap() == 3
@@ -1266,7 +1287,7 @@ impl Kitchen {
                     .await
                     .unwrap()
                     .is_some_and(|image| image.uses == 2)
-                && messages::count(db).await.unwrap() == 2;
+                && messages::count(db, Status::All).await.unwrap() == 2;
             settled.then_some(())
         })
         .await;
@@ -1286,12 +1307,39 @@ async fn the_read_models_are_built_from_scratch_and_follow() {
 
     // The users, searched whatever the case and the accents.
     assert_eq!(users::count(db).await.unwrap(), 2);
-    let found = users::list(db, Some("LEGER"), 0, 10).await.unwrap();
+    let leger = users::Filter {
+        q: Some("LEGER"),
+        ..Default::default()
+    };
+    let found = users::list(db, leger, 0, 10).await.unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(
         (found[0].id.as_str(), found[0].label.as_str()),
         (kitchen.bob.as_str(), "Bob Léger")
     );
+    // And filtered by where their account stands and by role.
+    for (state, admin, expected) in [
+        (None, None, 2),
+        (Some(State::Active), None, 2),
+        (Some(State::Suspended), None, 0),
+        (Some(State::Deleted), None, 0),
+        (None, Some(false), 2),
+        (None, Some(true), 0),
+        (Some(State::Active), Some(true), 0),
+    ] {
+        let filter = users::Filter {
+            q: None,
+            state,
+            admin,
+        };
+        assert_eq!(
+            users::found(db, filter).await.unwrap(),
+            expected,
+            "{filter:?}"
+        );
+        let listed = users::list(db, filter, 0, 10).await.unwrap();
+        assert_eq!(listed.len() as u64, expected, "{filter:?}");
+    }
 
     // The recipes that are not deleted, with all they say.
     assert_eq!(recipes::count(db, Some("crepes")).await.unwrap(), 1);
@@ -1362,6 +1410,38 @@ async fn the_read_models_are_built_from_scratch_and_follow() {
     assert_eq!(message.email, "dave@example.com");
     assert_eq!(message.message, "Bonjour,\nune question sur les crêpes.");
     assert_eq!(message.language, "fr");
+    assert!(!message.is_resolved());
+    assert_eq!(messages::count(db, Status::Open).await.unwrap(), 2);
+
+    // A message is resolved, by whom and since when, then reopened.
+    let resolved = Resolved {
+        by: kitchen.alice.clone(),
+    };
+    api.note_on_message(&kitchen.message, 1, &resolved).await;
+    let message = eventually("the message to be resolved", || async {
+        let message = messages::get(db, &kitchen.message).await.unwrap()?;
+        message.is_resolved().then_some(message)
+    })
+    .await;
+    assert_eq!(message.resolved_by.as_deref(), Some(kitchen.alice.as_str()));
+    assert_eq!(messages::count(db, Status::Open).await.unwrap(), 1);
+    assert_eq!(messages::count(db, Status::Resolved).await.unwrap(), 1);
+    let listed = messages::list(db, Status::Resolved, 0, 10).await.unwrap();
+    assert_eq!(listed, [message]);
+    assert_eq!(
+        messages::list(db, Status::All, 0, 10).await.unwrap().len(),
+        2
+    );
+    let reopened = Reopened {
+        by: kitchen.bob.clone(),
+    };
+    api.note_on_message(&kitchen.message, 2, &reopened).await;
+    eventually("the message to be open again", || async {
+        let message = messages::get(db, &kitchen.message).await.unwrap()?;
+        (!message.is_resolved() && message.resolved_by.is_none()).then_some(())
+    })
+    .await;
+    api.note_on_message(&kitchen.message, 3, &resolved).await;
 
     // Then as events come: a recipe rewritten, shown without its picture,
     // then deleted, and the picture let go of until nobody uses it.
@@ -1428,7 +1508,8 @@ async fn the_read_models_are_built_from_scratch_and_follow() {
             && recipes::count(db, Some("buckwheat")).await.unwrap() == 1
             && imports::count(db, failed).await.unwrap() == 2
             && images::count(db, false).await.unwrap() == 0
-            && messages::count(db).await.unwrap() == 2;
+            && messages::count(db, Status::All).await.unwrap() == 2
+            && messages::count(db, Status::Resolved).await.unwrap() == 1;
         settled.then_some(())
     })
     .await;
@@ -1501,7 +1582,7 @@ async fn each_screen_is_read_from_what_admin_followed() {
         ("sources", 2),
         ("pictures", 1),
         ("shared-pictures", 1),
-        ("messages", 2),
+        ("open-messages", 2),
     ] {
         has(
             &page,
@@ -1519,6 +1600,30 @@ async fn each_screen_is_read_from_what_admin_followed() {
     lacks(&page, "alice@example.com");
     has(&page, "data-total=\"1\"");
     has(&read("/users?q=nobody").await, "data-empty");
+    // Filtered by where their account stands and by role, searched or not.
+    let page = read("/users?role=admin").await;
+    has(
+        &page,
+        "data-user=\"root\" data-role=\"admin\" data-state=\"active\"",
+    );
+    lacks(&page, "alice@example.com");
+    has(&page, "data-total=\"1\"");
+    has(&read("/users?role=user").await, "data-total=\"2\"");
+    has(&read("/users?state=active").await, "data-total=\"3\"");
+    has(&read("/users?state=suspended").await, "data-empty");
+    has(&read("/users?state=deleted&role=admin").await, "data-empty");
+    let page = read("/users?q=l%C3%A9ger&state=active&role=user").await;
+    has(&page, "Bob Léger");
+    has(&page, "data-total=\"1\"");
+    // A search keeps what the list is filtered by.
+    has(&page, "name=\"state\" value=\"active\"");
+    has(&page, "name=\"role\" value=\"user\"");
+    has(&read("/users?q=l%C3%A9ger&role=admin").await, "data-empty");
+    // What names no state is no filter.
+    has(
+        &read("/users?state=gone&role=king").await,
+        "data-total=\"3\"",
+    );
     let page = read(&format!("/users/{alice}")).await;
     has(&page, "alice@example.com");
     has(&page, "data-recipes=\"1\"");
@@ -1587,6 +1692,18 @@ async fn each_screen_is_read_from_what_admin_followed() {
     has(&page, "href=\"mailto:dave@example.com\"");
     has(&page, "data-language=\"fr\"");
     has(&page, "Bonjour,\nune question sur les crêpes.");
+    // It is answered by mail, in the language of who wrote.
+    has(
+        &page,
+        "href=\"mailto:dave@example.com?subject=Re%3A%20votre%20message%20%C3%A0%20imkitchen\"",
+    );
+    has(&page, "data-status=\"open\"");
+    has(&page, "data-action=\"resolve\"");
+    // The open ones are the inbox; none is resolved yet.
+    let page = read("/messages?status=open").await;
+    has(&page, "data-total=\"2\"");
+    has(&read("/messages?status=all").await, "data-total=\"2\"");
+    has(&read("/messages?status=resolved").await, "data-empty");
 
     // What admin knows nothing of is the address of nothing.
     for path in [
@@ -1615,7 +1732,11 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     let carol = api.sign_up("carol@example.com").await;
     let router = admin.router();
     let Kitchen {
-        pancakes, crepes, ..
+        alice,
+        pancakes,
+        crepes,
+        message,
+        ..
     } = &kitchen;
     let has = |page: &str, what: &str| assert!(page.contains(what), "{what}: {page}");
     let lacks = |page: &str, what: &str| assert!(!page.contains(what), "{what}: {page}");
@@ -1633,6 +1754,11 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
         format!("/users/{carol}/delete"),
         format!("/recipes/{pancakes}/delete"),
         format!("/images/{PICTURE}/remove"),
+        format!("/users/{carol}/sign-out"),
+        format!("/users/{carol}/make-administrator"),
+        format!("/users/{carol}/remove-administrator"),
+        format!("/messages/{message}/resolve"),
+        format!("/messages/{message}/reopen"),
     ];
     for command in &commands {
         let answer = Browser::default().post(&router, command, &[]).await;
@@ -1653,9 +1779,76 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     })
     .await;
 
+    // Root makes carol an administrator: she reads admin, and makes none
+    // herself, offered to or not.
+    let user = format!("/users/{carol}");
+    let page = root.get(&router, &user).await.body;
+    has(&page, "<dd data-role=\"user\">User</dd>");
+    has(&page, "data-action=\"make-administrator\"");
+    lacks(&page, "data-action=\"remove-administrator\"");
+    let answer = root.post(&router, &commands[6], &[]).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, format!("{user}?done=administrator"));
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"administrator\"");
+    has(&page, "<dd data-role=\"admin\">Administrator</dd>");
+    has(&page, "data-action=\"remove-administrator\"");
+    lacks(&page, "data-action=\"make-administrator\"");
+    let page = root.get(&router, "/users?role=admin").await.body;
+    has(&page, &format!("data-user=\"{carol}\""));
+    has(&page, "data-total=\"2\"");
+    let mut hers = Browser::default();
+    let answer = hers
+        .sign_in(&router, &api, "carol@example.com", PASSWORD, 1)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let other = format!("/users/{alice}");
+    let page = hers.get(&router, &other).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    has(&page.body, "data-action=\"suspend\"");
+    has(&page.body, "data-action=\"sign-out\"");
+    lacks(&page.body, "data-action=\"make-administrator\"");
+    let command = format!("{other}/make-administrator");
+    let answer = hers.post(&router, &command, &[]).await;
+    assert_eq!(answer.status, StatusCode::FORBIDDEN, "{}", answer.body);
+    has(&answer.body, "data-not-done=\"\"");
+    has(&answer.body, "You are not allowed to do this.");
+    // Nobody is offered any of it on their own account.
+    lacks(&hers.get(&router, &user).await.body, "data-action=");
+
+    // Signed out everywhere: no session of hers is left, and her browser
+    // signs in again.
+    eventually("admin to know carol is signed in", || async {
+        let now = timada_core::unix_now() as i64;
+        let signed_in = users::is_signed_in(&admin.db, &carol, now).await.unwrap();
+        signed_in.then_some(())
+    })
+    .await;
+    let page = root.get(&router, &user).await.body;
+    has(&page, "data-session=\"active\"");
+    let answer = root.post(&router, &commands[5], &[]).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, format!("{user}?done=signed-out"));
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"signed-out\"");
+    has(&page, "data-session=\"ended\"");
+    lacks(&page, "data-session=\"active\"");
+    let answer = hers.get(&router, "/").await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER);
+    assert_eq!(answer.location, "/sign-in");
+    // Root's own are left alone.
+    assert_eq!(root.get(&router, "/").await.status, StatusCode::OK);
+
+    // An administrator no more.
+    let answer = root.post(&router, &commands[7], &[]).await;
+    assert_eq!(answer.location, format!("{user}?done=user"));
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"user\"");
+    has(&page, "<dd data-role=\"user\">User</dd>");
+    has(&page, "data-action=\"make-administrator\"");
+
     // Suspended: the page says so once the api did it, and the api signs
     // carol in no more.
-    let user = format!("/users/{carol}");
     let page = root.get(&router, &user).await.body;
     has(&page, "data-action=\"suspend\"");
     has(&page, "data-action=\"delete\"");
@@ -1665,20 +1858,24 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     assert_eq!(answer.location, format!("{user}?done=suspended"));
     let page = root.get(&router, &answer.location).await.body;
     has(&page, "data-done=\"suspended\"");
-    has(&page, "<dd data-role=\"\">Suspended</dd>");
+    has(&page, "<dd data-state=\"suspended\">Suspended</dd>");
     has(&page, "data-suspended=\"\"");
     has(&page, "href=\"/users/root\"");
     has(&page, "data-action=\"reactivate\"");
     lacks(&page, "data-action=\"suspend\"");
     assert_eq!(sign_in().await, (403, Some("account_suspended".to_owned())));
-    has(&root.get(&router, "/users").await.body, "Suspended");
+    let page = root.get(&router, "/users?state=suspended").await.body;
+    has(&page, &format!("data-user=\"{carol}\""));
+    has(&page, "data-total=\"1\"");
+    let page = root.get(&router, "/users?state=active").await.body;
+    lacks(&page, &format!("data-user=\"{carol}\""));
 
     // Reactivated, she signs in again.
     let answer = root.post(&router, &commands[1], &[]).await;
     assert_eq!(answer.location, format!("{user}?done=reactivated"));
     let page = root.get(&router, &answer.location).await.body;
     has(&page, "data-done=\"reactivated\"");
-    has(&page, "<dd data-role=\"\">User</dd>");
+    has(&page, "<dd data-state=\"active\">Active</dd>");
     has(&page, "data-action=\"suspend\"");
     assert_eq!(sign_in().await.0, 202);
 
@@ -1700,8 +1897,11 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     assert_eq!(answer.location, format!("{user}?done=deleted"));
     let page = root.get(&router, &answer.location).await.body;
     has(&page, "data-done=\"deleted\"");
-    has(&page, "<dd data-role=\"\">Deleted</dd>");
+    has(&page, "<dd data-state=\"deleted\">Deleted</dd>");
     lacks(&page, "data-action=");
+    let page = root.get(&router, "/users?state=deleted").await.body;
+    has(&page, &format!("data-user=\"{carol}\""));
+    has(&page, "data-total=\"1\"");
     assert_eq!(
         sign_in().await,
         (422, Some("invalid_credentials".to_owned()))
@@ -1767,6 +1967,50 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     let answer = root.post(&router, &commands[3], &[]).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
     has(&answer.body, "This recipe does not exist.");
+
+    // A message is resolved: it leaves the inbox, says by whom, and is
+    // reopened from where it went.
+    let written = format!("/messages/{message}");
+    has(
+        &root.get(&router, "/messages").await.body,
+        &format!("data-message=\"{message}\" data-status=\"open\""),
+    );
+    let answer = root.post(&router, &commands[8], &[]).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, format!("{written}?done=resolved"));
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"resolved\"");
+    has(&page, "data-status=\"resolved\"");
+    has(&page, "href=\"/users/root\"");
+    has(&page, "data-action=\"reopen\"");
+    lacks(&page, "data-action=\"resolve\"");
+    let page = root.get(&router, "/messages").await.body;
+    lacks(&page, &written);
+    has(&page, "data-total=\"1\"");
+    let page = root.get(&router, "/messages?status=resolved").await.body;
+    has(
+        &page,
+        &format!("data-message=\"{message}\" data-status=\"resolved\""),
+    );
+    has(&page, "data-total=\"1\"");
+    has(
+        &root.get(&router, "/messages?status=all").await.body,
+        "data-total=\"2\"",
+    );
+    has(
+        &root.get(&router, "/").await.body,
+        "data-number=\"open-messages\" data-value=\"1\"",
+    );
+    let answer = root.post(&router, &commands[9], &[]).await;
+    assert_eq!(answer.location, format!("{written}?done=reopened"));
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"reopened\"");
+    has(&page, "data-status=\"open\"");
+    has(&page, "data-action=\"resolve\"");
+    has(&root.get(&router, "/messages").await.body, &written);
+    let answer = root.post(&router, "/messages/nothing/resolve", &[]).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
+    has(&answer.body, "This message does not exist.");
 
     // A session the api ended does nothing more, and signs in again.
     let (_, session) = api

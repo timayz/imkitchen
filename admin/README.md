@@ -141,12 +141,12 @@ password and no session.
 
 | Address | What it shows |
 | --- | --- |
-| `/` | The key numbers: users, administrators, recipes, imports and those that failed, sources, pictures and those that are shared, messages. Nothing of who visits. |
-| `/users`, `/users/{id}` | The users, searched by address or name; one of them, their recipes and their sessions, whether they are suspended and by whom. |
+| `/` | The key numbers: users, administrators, recipes, imports and those that failed, sources, pictures and those that are shared, the messages that are open. Nothing of who visits. |
+| `/users`, `/users/{id}` | The users, searched by address or name (`?state=active`, `suspended` or `deleted` those whose account stands so, `?role=admin` or `user` those of a role); one of them, their recipes and their sessions, whether they are suspended and by whom. |
 | `/recipes`, `/recipes/{id}` | The recipes, searched by title or ingredient; one of them with all it says, its owner, its picture and the page it was imported from. |
 | `/imports`, `/imports/sources` | Each try at importing a recipe (`?failed=1` those that gave none, `?host=` those of a site); the sites they are made from. |
 | `/images`, `/images/{id}` | The pictures that are used (`?shared=1` those several recipes show); one of them and the recipes that show it. |
-| `/messages`, `/messages/{id}` | What was written to imkitchen; one message, as it was written. |
+| `/messages`, `/messages/{id}` | What was written to imkitchen and is still open (`?status=resolved` what is resolved, `?status=all` both); one message, as it was written, whether it is resolved and by whom, and the link that answers it by mail. |
 
 A list shows 50 rows a page (`?page=`), and `?q=` searches it whatever the
 case and the accents. With `api.public_url` the pictures are shown, from the
@@ -163,9 +163,14 @@ once it followed the events.
 | --- | --- | --- | --- |
 | `/users/{id}` | Suspend | `/users/{id}/suspend` | `PUT /v1/admin/users/{id}/suspension` |
 | `/users/{id}` | Reactivate | `/users/{id}/reactivate` | `DELETE /v1/admin/users/{id}/suspension` |
+| `/users/{id}` | Sign out everywhere | `/users/{id}/sign-out` | `POST /v1/admin/users/{id}/sign-out` |
+| `/users/{id}` | Make administrator | `/users/{id}/make-administrator` | `PUT /v1/admin/users/{id}/role` |
+| `/users/{id}` | Remove administrator | `/users/{id}/remove-administrator` | `PUT /v1/admin/users/{id}/role` |
 | `/users/{id}` | Delete the account | `/users/{id}/delete` | `DELETE /v1/admin/users/{id}` |
 | `/recipes/{id}` | Delete the recipe | `/recipes/{id}/delete` | `DELETE /v1/admin/recipes/{id}` |
 | `/images/{id}` | Take it off the recipes | `/images/{id}/remove` | `DELETE /v1/admin/images/{id}` |
+| `/messages/{id}` | Mark resolved | `/messages/{id}/resolve` | `PUT /v1/admin/contact-messages/{id}/resolution` |
+| `/messages/{id}` | Reopen | `/messages/{id}/reopen` | `DELETE /v1/admin/contact-messages/{id}/resolution` |
 
 - What is not undone (deleting, taking a picture off) is behind a
   disclosure that says what it does; there is no script on the pages.
@@ -176,6 +181,12 @@ once it followed the events.
   is done: an administrator does not suspend or delete another one (root
   does), nobody root or themself. The buttons of an account are not shown
   to its own reader, nor on root.
+- Only root makes a user an administrator or one no more: the button is
+  shown to root alone, and the api refuses anyone else.
+- A message is answered by mail, from the administrator's own: "Reply by
+  mail" is a `mailto:` link to who wrote, its subject in their language.
+  admin sends nothing. Resolved, a message leaves the open ones, which are
+  what `/messages` shows; it is kept, and reopened from its page.
 - A session that ended meanwhile is sent to sign in. When the api does not
   answer, the page says that it may have been done all the same.
 

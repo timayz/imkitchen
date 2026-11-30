@@ -7,6 +7,9 @@
 //! A recipe is its owner's alone, and no route but these reads or writes
 //! someone else's: an administrator deletes one, or takes a picture off
 //! every recipe that shows it.
+//!
+//! The messages written to imkitchen are answered by mail, outside the
+//! api: an administrator says here which need nothing more.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -19,6 +22,7 @@ use utoipa_axum::routes;
 use validator::Validate;
 
 use crate::auth::{Account, Admin, Role, Session};
+use crate::contact;
 use crate::error::{ApiError, ApiResult, Body};
 use crate::images::{self, IMAGE_NOT_FOUND};
 use crate::openapi::ADMIN;
@@ -34,6 +38,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(suspend, reactivate))
         .routes(routes!(delete_recipe))
         .routes(routes!(delete_image))
+        .routes(routes!(resolve_message, reopen_message))
 }
 
 /// The account of a user
@@ -243,5 +248,46 @@ async fn delete_image(
         return Err(ApiError::refused(StatusCode::NOT_FOUND, IMAGE_NOT_FOUND));
     }
     recipes::remove_image_shown(&state.executor, &state.db, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Resolves a message written to imkitchen
+///
+/// It needs nothing more: answered, or with nothing to answer. A message
+/// that is resolved already stays so.
+#[utoipa::path(
+    put,
+    path = "/admin/contact-messages/{id}/resolution",
+    tag = ADMIN,
+    security(("session" = [])),
+    params(("id" = String, Path, description = "The message's id")),
+    responses((status = NO_CONTENT, description = "The message is resolved"))
+)]
+async fn resolve_message(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    contact::model::resolve(&state.executor, &id, &admin.user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reopens a message that is resolved
+///
+/// A message that is not resolved stays so.
+#[utoipa::path(
+    delete,
+    path = "/admin/contact-messages/{id}/resolution",
+    tag = ADMIN,
+    security(("session" = [])),
+    params(("id" = String, Path, description = "The message's id")),
+    responses((status = NO_CONTENT, description = "The message is resolved no more"))
+)]
+async fn reopen_message(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    contact::model::reopen(&state.executor, &id, &admin.user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

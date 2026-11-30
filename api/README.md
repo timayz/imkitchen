@@ -254,6 +254,7 @@ www, through its contact form, or a user. It needs no token.
   the one to answer in.
 - A message is an aggregate of its own (`imkitchen/ContactMessage`). The
   api keeps no list of them: reading them is for admin, from the events.
+  An administrator says which need nothing more (see Administration).
 - With `mail.contact_to` set, each message is mailed to that address once
   the request is answered, in the language of the message and with
   `Reply-To` its sender: answering the mail answers them. A mail server
@@ -321,6 +322,11 @@ nothing by itself.
   goes by the list of the recipes, so a recipe given the picture a moment
   ago may keep it: sent again, it is taken off that one too. Nothing keeps
   the same picture from being given to a recipe again.
+- `PUT /v1/admin/contact-messages/{id}/resolution` resolves a message
+  written to imkitchen: it needs nothing more. `DELETE` reopens it. Each may
+  be sent again, and who asked is on the message's stream (`Resolved`,
+  `Reopened`). A message that does not exist is refused
+  (`contact_message_not_found`).
 
 ## Who asks
 

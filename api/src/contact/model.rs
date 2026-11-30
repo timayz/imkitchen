@@ -4,18 +4,26 @@
 //! The stream starts with the message, written once, and goes on with how
 //! its mail went ([`timada_core::Sending`]): the node that writes its claim
 //! first is the one that mails, and the outcome is recorded after it, so an
-//! event delivered again finds it and does nothing.
+//! event delivered again finds it and does nothing. Next to it, whether an
+//! administrator resolved the message ([`resolve`], [`reopen`]).
 //!
 //! The state folds every event of the stream (`strict()`), so the version
 //! it holds, which a write goes out at, is never stale. It is not
 //! snapshotted: a message holds a handful of events at most.
 
+use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteError};
 use imkitchen_aggregates::contact::{
-    ContactMessage, MailClaimed, MailDeferred, MailFailed, MailSent, MailUndeliverable, Sent,
+    ContactMessage, MailClaimed, MailDeferred, MailFailed, MailSent, MailUndeliverable, Reopened,
+    Resolved, Sent,
 };
 use timada_core::sending::{Claim, Claimant, LEASE_SECS, Outcome, Record, Sending};
+
+use crate::error::{ApiError, ApiResult};
+
+/// There is no such message.
+pub const CONTACT_MESSAGE_NOT_FOUND: &str = "contact_message_not_found";
 
 /// How long the mail of a message is tried for, from when the message was
 /// written, in seconds: past it the message is read in admin alone.
@@ -42,6 +50,8 @@ pub struct ContactMessageState {
     pub sent_at: u64,
     /// Where its mail stands.
     pub mail: Sending,
+    /// An administrator said it needs nothing more.
+    pub resolved: bool,
 }
 
 impl ContactMessageState {
@@ -59,6 +69,8 @@ fn projection<E: Executor>() -> Projection<E, ContactMessageState> {
         .handler(on_mail_undeliverable())
         .handler(on_mail_deferred())
         .handler(on_mail_failed())
+        .handler(on_resolved())
+        .handler(on_reopened())
         .strict()
 }
 
@@ -124,6 +136,24 @@ async fn on_mail_failed(
         reason: event.data.reason.clone(),
         attempts: event.data.attempts,
     };
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_resolved(
+    _event: Event<Resolved>,
+    message: &mut ContactMessageState,
+) -> anyhow::Result<()> {
+    message.resolved = true;
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_reopened(
+    _event: Event<Reopened>,
+    message: &mut ContactMessageState,
+) -> anyhow::Result<()> {
+    message.resolved = false;
     Ok(())
 }
 
@@ -212,4 +242,52 @@ pub async fn record_mail<E: Executor>(
         }
     }
     anyhow::bail!("how the mail of the message {id} went was not recorded: others kept writing it")
+}
+
+/// Resolves the message `id`, as the administrator `by` asks; one that is
+/// resolved already writes nothing.
+pub async fn resolve<E: Executor>(executor: &E, id: &str, by: &str) -> ApiResult<()> {
+    set_resolved(executor, id, by, true).await
+}
+
+/// Reopens the message `id`, as the administrator `by` asks; one that is
+/// not resolved writes nothing.
+pub async fn reopen<E: Executor>(executor: &E, id: &str, by: &str) -> ApiResult<()> {
+    set_resolved(executor, id, by, false).await
+}
+
+/// Leaves the message `id` resolved or not, as `by` asks. A write another
+/// one got ahead of (its mail, or another administrator) is made again
+/// over the message as it now stands.
+async fn set_resolved<E: Executor>(
+    executor: &E,
+    id: &str,
+    by: &str,
+    resolved: bool,
+) -> ApiResult<()> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let message = load(executor, id).await?.ok_or(ApiError::refused(
+            StatusCode::NOT_FOUND,
+            CONTACT_MESSAGE_NOT_FOUND,
+        ))?;
+        if message.resolved == resolved {
+            return Ok(());
+        }
+        let mut write = message.write()?;
+        let by = by.to_owned();
+        if resolved {
+            write.event(&Resolved { by });
+        } else {
+            write.event(&Reopened { by });
+        }
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Err(ApiError::refused(
+        StatusCode::SERVICE_UNAVAILABLE,
+        timada_core::WRITE_NOT_TAKEN,
+    ))
 }

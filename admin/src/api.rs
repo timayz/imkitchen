@@ -74,6 +74,13 @@ pub struct Credentials {
     pub code: Option<String>,
 }
 
+/// What makes a user an administrator or one no more: the body of
+/// `PUT /v1/admin/users/{id}/role`.
+#[derive(Serialize)]
+struct NewRole {
+    role: &'static str,
+}
+
 /// How far a sign-in went.
 #[derive(Debug)]
 pub enum SignIn {
@@ -113,6 +120,11 @@ pub struct Account {
 impl Account {
     pub fn is_admin(&self) -> bool {
         self.role == Role::Admin
+    }
+
+    /// Root: the one who makes administrators.
+    pub fn is_root(&self) -> bool {
+        self.id == timada_core::ROOT_USER_ID
     }
 }
 
@@ -222,6 +234,24 @@ impl Api {
         self.command(Method::DELETE, &thing, token).await
     }
 
+    /// Makes the user `id` an administrator (`admin`), or one no more.
+    /// Root's to ask.
+    pub async fn set_role(&self, token: &str, id: &str, admin: bool) -> Result<(), CommandError> {
+        let thing = ["admin", "users", id, "role"];
+        let role = NewRole {
+            role: if admin { "admin" } else { "user" },
+        };
+        self.command_with(Method::PUT, &thing, token, Some(&role))
+            .await
+    }
+
+    /// Ends every session of the user `id`: they sign in again wherever
+    /// they were.
+    pub async fn sign_out_user(&self, token: &str, id: &str) -> Result<(), CommandError> {
+        let thing = ["admin", "users", id, "sign-out"];
+        self.command(Method::POST, &thing, token).await
+    }
+
     /// Deletes the account of the user `id`.
     pub async fn delete_user(&self, token: &str, id: &str) -> Result<(), CommandError> {
         let thing = ["admin", "users", id];
@@ -240,6 +270,18 @@ impl Api {
         self.command(Method::DELETE, &thing, token).await
     }
 
+    /// Says the message `id` needs nothing more.
+    pub async fn resolve_message(&self, token: &str, id: &str) -> Result<(), CommandError> {
+        let thing = ["admin", "contact-messages", id, "resolution"];
+        self.command(Method::PUT, &thing, token).await
+    }
+
+    /// Says the message `id` needs something after all.
+    pub async fn reopen_message(&self, token: &str, id: &str) -> Result<(), CommandError> {
+        let thing = ["admin", "contact-messages", id, "resolution"];
+        self.command(Method::DELETE, &thing, token).await
+    }
+
     /// Sends the command `method` on `thing` (the segments of its address
     /// under `/v1`, an id among them written as it is) as whoever `token`
     /// signs in. Done is a 204.
@@ -248,6 +290,18 @@ impl Api {
         method: Method,
         thing: &[&str],
         token: &str,
+    ) -> Result<(), CommandError> {
+        self.command_with(method, thing, token, None::<&()>).await
+    }
+
+    /// The same, with what the command takes (`body`) when it takes
+    /// something.
+    async fn command_with<B: Serialize>(
+        &self,
+        method: Method,
+        thing: &[&str],
+        token: &str,
+        body: Option<&B>,
     ) -> Result<(), CommandError> {
         let path = format!("/v1/{}", thing.join("/"));
         // An id comes from the address of a page: it stays one segment
@@ -264,7 +318,10 @@ impl Api {
             })
             .ok_or_else(|| anyhow!("{} is not an address commands are sent to", self.url))
             .map_err(CommandError::Unreachable)?;
-        let request = self.http.request(method, url).bearer_auth(token);
+        let mut request = self.http.request(method, url).bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
         let response = self
             .send(request)
             .await
