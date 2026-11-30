@@ -36,6 +36,7 @@ use self::model::Pick;
 pub use self::model::{LIST_ENTRY_NOT_FOUND, LIST_FULL, NOTHING_TO_GENERATE};
 pub use self::read_model::{SUBSCRIPTION, subscription};
 use crate::auth::Session;
+use crate::cluster::Executor;
 use crate::error::{ApiError, ApiResult, Body, FieldError};
 use crate::openapi::LIST;
 use crate::plats::{self, Plat};
@@ -141,12 +142,14 @@ async fn shown<E: evento::Executor>(
     }))
 }
 
-/// The list of `owner_id` as their last command left it.
-async fn read(state: &AppState, owner_id: &str) -> ApiResult<List> {
-    let list = model::load(&state.executor, owner_id).await?;
+/// The list of `owner_id` as `executor` reads it: as their last command
+/// left it through the cluster, as this node holds it through
+/// [`AppState::reads`].
+async fn read(executor: &Executor, owner_id: &str) -> ApiResult<List> {
+    let list = model::load(executor, owner_id).await?;
     let mut entries = Vec::new();
     for entry in list.entries {
-        entries.extend(shown(&state.executor, owner_id, entry).await?);
+        entries.extend(shown(executor, owner_id, entry).await?);
     }
     Ok(List { entries })
 }
@@ -163,7 +166,7 @@ async fn read(state: &AppState, owner_id: &str) -> ApiResult<List> {
     responses((status = OK, body = List))
 )]
 async fn list(State(state): State<AppState>, session: Session) -> ApiResult<Json<List>> {
-    Ok(Json(read(&state, &session.user.id).await?))
+    Ok(Json(read(&state.reads(), &session.user.id).await?))
 }
 
 /// Generates the list of the user
@@ -187,7 +190,10 @@ async fn generate(
 ) -> ApiResult<(StatusCode, Json<List>)> {
     let owner_id = &session.user.id;
     model::generate(&state.executor, &state.db, owner_id).await?;
-    Ok((StatusCode::CREATED, Json(read(&state, owner_id).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(read(&state.executor, owner_id).await?),
+    ))
 }
 
 /// Puts a meal on the list of the user

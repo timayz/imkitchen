@@ -96,7 +96,7 @@ struct Tutorial {
     responses((status = OK, body = Tutorial))
 )]
 async fn tutorial(State(state): State<AppState>, session: Session) -> ApiResult<Json<Tutorial>> {
-    let tutorial = model::load(&state.executor, &session.user.id).await?;
+    let tutorial = model::load(&state.reads(), &session.user.id).await?;
     let steps = Step::ALL
         .into_iter()
         .map(|step| StepProgress {

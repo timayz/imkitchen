@@ -430,6 +430,42 @@ async fn a_list_is_its_user_s_alone_and_made_of_what_is_theirs() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_command_refuses_what_another_node_wrote_a_moment_before() {
+    const ROUNDS: usize = 12;
+    let cluster = TestCluster::start(3).await;
+    let outbox = Arc::new(Outbox::default());
+    let mut apis = Vec::new();
+    for (id, node) in cluster.nodes.iter().enumerate() {
+        apis.push(Api::over(node, &format!("api-{id}"), outbox.clone(), 3600).await);
+    }
+    let (token, user_id) = register(&apis[0], &outbox, "alice@example.com").await;
+    let soup = recipe(&apis[0], &token, "Soup").await;
+
+    // An entry taken off on a node is gone to the command the next node is
+    // handed at once, whether or not that node applied the write yet: a
+    // command decides on what the cluster holds, not on its own file.
+    for round in 0..ROUNDS {
+        let (wrote, asked) = (&apis[round % 3], &apis[(round + 1) % 3]);
+        let entry = pick(wrote, &token, json!({ "recipe_id": id(&soup) })).await;
+        let path = format!("{ENTRIES}/{}", id(&entry));
+        let (status, body) = wrote.call(Method::DELETE, &path, Some(&token), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (status, body) = asked.call(Method::DELETE, &path, Some(&token), None).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::NOT_FOUND, refusal("list_entry_not_found")),
+            "round {round}"
+        );
+    }
+    assert_eq!(events(&apis[0], &user_id).await, 2 * ROUNDS);
+
+    for api in apis {
+        api.shutdown().await;
+    }
+    cluster.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_list_filled_on_a_node_is_read_on_the_others() {
     let cluster = TestCluster::start(3).await;
     let outbox = Arc::new(Outbox::default());
@@ -478,9 +514,14 @@ async fn a_list_filled_on_a_node_is_read_on_the_others() {
         })
         .await;
     }
-    let before = events(&apis[0], &user_id).await;
+    // A list shows no meal that was deleted, taken off or not yet: the
+    // entry is off once its event is there, the third of the stream.
+    eventually("the entry to be taken off", || async {
+        (events(&apis[0], &user_id).await == 3).then_some(())
+    })
+    .await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert_eq!(events(&apis[0], &user_id).await, before, "taken off once");
+    assert_eq!(events(&apis[0], &user_id).await, 3, "taken off once");
 
     for api in apis {
         api.shutdown().await;

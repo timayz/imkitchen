@@ -610,7 +610,7 @@ async fn recipe(
     session: Session,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Recipe>> {
-    let recipe = model::load_own(&state.executor, &session.user.id, &id).await?;
+    let recipe = model::load_own(&state.reads(), &session.user.id, &id).await?;
     Ok(Json(recipe.into()))
 }
 

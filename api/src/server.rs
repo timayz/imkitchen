@@ -25,7 +25,10 @@ pub struct AppState {
     /// This node of the cluster, for what it says about itself.
     pub cluster: Arc<Cluster>,
     /// The event store: writes go through the cluster, reads come from this
-    /// node's file.
+    /// node's file. With peers, a read of one aggregate first waits for
+    /// every write the cluster committed before it, a round of the cluster:
+    /// what a command decides on. What decides nothing reads through
+    /// [`AppState::reads`].
     pub executor: Executor,
     /// The read models of this node: what the lists are read from.
     pub db: Db,
@@ -36,6 +39,17 @@ pub struct AppState {
     pub pages: Arc<dyn Pages>,
     /// The files of the recipes' pictures, on this node and the others.
     pub images: Arc<Images>,
+}
+
+impl AppState {
+    /// The event store as this node holds it, for the reads that decide
+    /// nothing: an aggregate is read from the node's file as it stands,
+    /// without a round of the cluster. It may be a moment behind a write
+    /// another node just took; what is written through it goes through the
+    /// cluster all the same.
+    pub fn reads(&self) -> Executor {
+        self.executor.local_reads()
+    }
 }
 
 /// Every route of the api: the probes of the node, then the commands and

@@ -10,6 +10,14 @@
 //!
 //! A handler says who may call it by what it takes: [`Session`] for anyone
 //! signed in, [`Admin`] for an administrator.
+//!
+//! Who asks is read from this node's file as it stands, without a round of
+//! the cluster ([`AppState::reads`]): every request pays it. A session the
+//! node does not know, or holds as over, is asked of the cluster before it
+//! is refused: it may have been opened or extended on another node a
+//! moment ago. The other way round, a session ended on another node signs
+//! in here until this node applied its end, a moment later; an
+//! administrator is asked of the cluster every time.
 
 use std::sync::Arc;
 
@@ -77,6 +85,12 @@ impl Auth {
 impl AppState {
     pub fn identity(&self) -> Identity {
         Command::new(self.executor.clone(), self.auth.codes.clone())
+    }
+
+    /// Identity as this node holds it, for who asks: see
+    /// [`AppState::reads`].
+    fn identity_held(&self) -> Identity {
+        Command::new(self.reads(), self.auth.codes.clone())
     }
 }
 
@@ -212,8 +226,14 @@ impl FromRequestParts<AppState> for Session {
         let now = unix_now();
         // Unknown, ended, expired, revoked by a "sign out everywhere", or
         // its user gone: all the same to the client, which forgets it.
-        let Some(resolved) = identity.resolve_session(&token_hash, now).await? else {
-            return Err(ApiError::refused(StatusCode::UNAUTHORIZED, SIGNED_OUT));
+        let held = state.identity_held();
+        let resolved = match held.resolve_session(&token_hash, now).await? {
+            Some(resolved) => resolved,
+            // Not as this node holds it: the cluster has the last word.
+            None => match identity.resolve_session(&token_hash, now).await? {
+                Some(resolved) => resolved,
+                None => return Err(ApiError::refused(StatusCode::UNAUTHORIZED, SIGNED_OUT)),
+            },
         };
 
         // Sliding expiration: past half its lifetime, the session is
@@ -245,9 +265,16 @@ impl FromRequestParts<AppState> for Admin {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
-        let session = Session::from_request_parts(parts, state).await?;
+        let mut session = Session::from_request_parts(parts, state).await?;
         if !session.user.is_admin {
             return Err(ApiError::refused(StatusCode::FORBIDDEN, NOT_ALLOWED));
+        }
+        // What an administrator may do is decided on what the cluster
+        // holds: one who was demoted on another node a moment ago is none.
+        let user = state.identity().load_user(&session.user.id).await?;
+        match user.filter(|user| user.is_admin) {
+            Some(user) => session.user = user,
+            None => return Err(ApiError::refused(StatusCode::FORBIDDEN, NOT_ALLOWED)),
         }
         Ok(Self(session))
     }

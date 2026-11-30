@@ -13,11 +13,16 @@
 //! for that much.
 //!
 //! What a user says is a projection of their stream, under their id
-//! ([`GroceriesState`]), whose snapshot is their row of the `groceries`
+//! ([`GroceriesState`]), whose snapshot is its row of the `groceries`
 //! table, kept by a projection subscription ([`subscription`]): one row
 //! per user who said something, every item they said something of in it.
 //! A page loads the groceries of who reads it from their list and their
 //! row, and the events written after them ([`of`]).
+//!
+//! A stream that is full is followed by another (`stream_id`), which
+//! starts with what the full one left and has a row of its own, under its
+//! id: what a user says is what the last of their streams says
+//! ([`row_marks`]).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -25,7 +30,9 @@ use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::groceries::items::{Item, Portion, merge, same_amount};
-use imkitchen_aggregates::groceries::{Adjusted, Checked, Groceries, Unchecked};
+use imkitchen_aggregates::groceries::{
+    Adjusted, Checked, Continued, Groceries, STREAM_FULL, Unchecked, stream_id,
+};
 use imkitchen_aggregates::recipe;
 use serde::{Deserialize, Serialize};
 use timada_core::db::{FromRow, Json};
@@ -91,6 +98,7 @@ fn projection<E: Executor>(db: Db) -> Projection<E, GroceriesState> {
         .handler(on_checked())
         .handler(on_unchecked())
         .handler(on_adjusted())
+        .handler(on_continued())
         .data(db)
 }
 
@@ -136,6 +144,20 @@ async fn on_adjusted(event: Event<Adjusted>, state: &mut GroceriesState) -> anyh
         ..mark.at(event.data.needed)
     };
     state.keep(item_id, mark);
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_continued(event: Event<Continued>, state: &mut GroceriesState) -> anyhow::Result<()> {
+    state.marks.clear();
+    for mark in &event.data.marks {
+        let said = Mark {
+            needed: mark.needed,
+            checked: mark.checked,
+            quantity: mark.quantity,
+        };
+        state.keep(&mark.item_id, said);
+    }
     Ok(())
 }
 
@@ -288,19 +310,45 @@ async fn worked_out(
 #[derive(FromRow)]
 struct Said {
     marks: Json<BTreeMap<String, Mark>>,
+    aggregate_version: i64,
+}
+
+/// The row of what a user said in the stream `stream_id`.
+async fn said(db: &Db, stream_id: &str) -> anyhow::Result<Option<Said>> {
+    db.fetch_optional(
+        "SELECT marks, aggregate_version FROM groceries WHERE owner_id = ?1",
+        (stream_id,),
+    )
+    .await
+}
+
+/// Whether a stream at `version` is full: what its user says next is in
+/// the stream after it.
+fn full(version: i64) -> bool {
+    version >= i64::from(STREAM_FULL)
+}
+
+/// What `owner_id` said as the rows hold it: the row of the last of their
+/// streams that has one.
+async fn row_marks(db: &Db, owner_id: &str) -> anyhow::Result<BTreeMap<String, Mark>> {
+    let mut marks = BTreeMap::new();
+    for nth in 0.. {
+        let Some(row) = said(db, &stream_id(owner_id, nth)).await? else {
+            break;
+        };
+        marks = row.marks.0;
+        if !full(row.aggregate_version) {
+            break;
+        }
+    }
+    Ok(marks)
 }
 
 /// The groceries of `owner_id`, by name, from their list and what they said
 /// as their rows hold them: a moment behind the commands.
 pub async fn row_of(db: &Db, owner_id: &str) -> anyhow::Result<Vec<Grocery>> {
     let entries = crate::list::row_of(db, owner_id).await?;
-    let said: Option<Said> = db
-        .fetch_optional(
-            "SELECT marks FROM groceries WHERE owner_id = ?1",
-            (owner_id,),
-        )
-        .await?;
-    let marks = said.map(|said| said.marks.0).unwrap_or_default();
+    let marks = row_marks(db, owner_id).await?;
     worked_out(db, owner_id, &entries, &marks).await
 }
 
@@ -313,10 +361,21 @@ pub async fn of<E: Executor>(
     owner_id: &str,
 ) -> anyhow::Result<Vec<Grocery>> {
     let entries = crate::list::of(executor, db, owner_id).await?;
-    let state = projection(db.clone())
-        .load(owner_id)
-        .execute(executor)
-        .await?;
-    let marks = state.map(|state| state.marks).unwrap_or_default();
+    // What the last of their streams says: one that is full is followed by
+    // another, once something was said after it.
+    let mut marks = BTreeMap::new();
+    for nth in 0.. {
+        let state = projection(db.clone())
+            .load(stream_id(owner_id, nth))
+            .execute(executor)
+            .await?;
+        let Some(state) = state else {
+            break;
+        };
+        marks = state.marks;
+        if !full(i64::from(state.aggregate_version)) {
+            break;
+        }
+    }
     worked_out(db, owner_id, &entries, &marks).await
 }

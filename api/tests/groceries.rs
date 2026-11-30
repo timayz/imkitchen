@@ -7,9 +7,12 @@ mod helpers;
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
+use evento::{Aggregate, Executor};
 use helpers::api::{Api, Outbox, invalid, refusal, register, start};
 use helpers::{TestCluster, eventually};
-use imkitchen_aggregates::groceries::Groceries;
+use imkitchen_aggregates::groceries::{
+    Checked, Groceries, GroceriesEvent, STREAM_FULL, Unchecked, stream_id,
+};
 use serde_json::{Value, json};
 
 const GROCERIES: &str = "/v1/groceries";
@@ -88,6 +91,62 @@ async fn events(api: &Api, user_id: &str) -> usize {
         .await
         .unwrap();
     stream.len()
+}
+
+/// Writes `count` events after the `from` the groceries of `user_id` hold,
+/// as a user who checks an item the list does not call for and unchecks it,
+/// over and over: an even `count` leaves the groceries as they were.
+async fn tap(api: &Api, user_id: &str, from: u16, count: u16) {
+    let item_id = "0".repeat(32);
+    let mut written = 0;
+    while written < count {
+        let mut write = evento::append(user_id);
+        write.original_version(from + written);
+        for _ in 0..(count - written).min(1000) {
+            if written % 2 == 0 {
+                write.event(&Checked {
+                    item_id: item_id.clone(),
+                    needed: None,
+                });
+            } else {
+                write.event(&Unchecked {
+                    item_id: item_id.clone(),
+                });
+            }
+            written += 1;
+        }
+        write.commit(&api.state.executor).await.unwrap();
+    }
+}
+
+/// The items the user `token` signs in said something of, each as its
+/// name, whether it is checked and how much of it they buy instead.
+async fn said(api: &Api, token: &str) -> Value {
+    let said: Vec<Value> = items(api, token)
+        .await
+        .into_iter()
+        .filter(|item| item["checked"] == true || item.get("adjusted_quantity").is_some())
+        .map(|item| json!([item["name"], item["checked"], item.get("adjusted_quantity")]))
+        .collect();
+    json!(said)
+}
+
+/// Where the snapshot of the groceries of `user_id` stands in their stream,
+/// when this node took one.
+async fn snapshot_cursor(api: &Api, user_id: &str) -> Option<evento::cursor::Value> {
+    let snapshot = api
+        .state
+        .executor
+        .get_snapshot(
+            String::new(),
+            Groceries::aggregate_type().to_owned(),
+            "imkitchen/GroceriesState".to_owned(),
+            "0".to_owned(),
+            user_id.to_owned(),
+        )
+        .await
+        .unwrap();
+    snapshot.map(|(_, cursor)| cursor)
 }
 
 fn crepes() -> Value {
@@ -399,6 +458,107 @@ async fn groceries_are_their_user_s_alone() {
             "{method} {path}"
         );
     }
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn groceries_checked_thousands_of_times_are_read_from_a_snapshot() {
+    const TAPS: u16 = 4000;
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, user_id) = register(&api, &outbox, "alice@example.com").await;
+    let crepes = recipe(&api, &token, "Crêpes", 4, crepes()).await;
+    pick(&api, &token, json!({ "recipe_id": crepes })).await;
+    let flour = item_id(&api, &token, "Flour", Some("g")).await;
+    check(&api, &token, &flour).await;
+    tap(&api, &user_id, 1, TAPS).await;
+
+    // A read leaves a snapshot of what it folded, once the node holds the
+    // events for good: the next one starts from it.
+    let last = evento::read::<Groceries>(&user_id)
+        .backward()
+        .limit(1)
+        .page(&api.state.executor)
+        .await
+        .unwrap();
+    let last = last.edges[0].cursor.clone();
+    eventually("the whole stream to be in the snapshot", || async {
+        items(&api, &token).await;
+        (snapshot_cursor(&api, &user_id).await? == last).then_some(())
+    })
+    .await;
+
+    // What is said next is said over the snapshot: at the version it holds,
+    // of the groceries it holds.
+    let eggs = item_id(&api, &token, "eggs", None).await;
+    adjust(&api, &token, &eggs, 6.0).await;
+    assert_eq!(events(&api, &user_id).await, usize::from(TAPS) + 2);
+    check(&api, &token, &flour).await;
+    assert_eq!(events(&api, &user_id).await, usize::from(TAPS) + 2);
+    assert_eq!(
+        said(&api, &token).await,
+        json!([["eggs", false, 6.0], ["Flour", true, null]])
+    );
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn groceries_whose_stream_is_full_go_on_in_the_next_one() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, user_id) = register(&api, &outbox, "alice@example.com").await;
+    let crepes = recipe(&api, &token, "Crêpes", 4, crepes()).await;
+    pick(&api, &token, json!({ "recipe_id": crepes })).await;
+    let flour = item_id(&api, &token, "Flour", Some("g")).await;
+    let eggs = item_id(&api, &token, "eggs", None).await;
+    let milk = item_id(&api, &token, "milk", Some("l")).await;
+    check(&api, &token, &flour).await;
+    adjust(&api, &token, &milk, 2.0).await;
+    tap(&api, &user_id, 2, STREAM_FULL - 2).await;
+
+    // The stream is full: what was said holds, and what is said next
+    // starts the stream after it, with what the full one left.
+    assert_eq!(
+        said(&api, &token).await,
+        json!([["Flour", true, null], ["milk", false, 2.0]])
+    );
+    check(&api, &token, &eggs).await;
+    let next = stream_id(&user_id, 1);
+    assert_eq!(events(&api, &user_id).await, usize::from(STREAM_FULL));
+    let continued = evento::read::<Groceries>(&next)
+        .decode(&api.state.executor)
+        .await
+        .unwrap();
+    assert_eq!(continued.len(), 2, "{continued:?}");
+    let GroceriesEvent::Continued(start) = &continued[0] else {
+        panic!("the stream starts with {:?}", continued[0]);
+    };
+    let carried: Vec<&str> = start
+        .marks
+        .iter()
+        .map(|mark| mark.item_id.as_str())
+        .collect();
+    let mut expected = [flour.as_str(), milk.as_str()];
+    expected.sort_unstable();
+    assert_eq!(carried, expected);
+    assert_eq!(
+        said(&api, &token).await,
+        json!([
+            ["eggs", true, null],
+            ["Flour", true, null],
+            ["milk", false, 2.0]
+        ])
+    );
+
+    // And goes on there, the full one left as it is.
+    uncheck(&api, &token, &flour).await;
+    check(&api, &token, &eggs).await;
+    assert_eq!(events(&api, &user_id).await, usize::from(STREAM_FULL));
+    assert_eq!(events(&api, &next).await, 3);
+    assert_eq!(
+        said(&api, &token).await,
+        json!([["eggs", true, null], ["milk", false, 2.0]])
+    );
 
     api.shutdown().await;
 }

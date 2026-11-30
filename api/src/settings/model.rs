@@ -6,8 +6,12 @@
 //! the settings are the defaults ([`ListSettings::default`], no language).
 //!
 //! The state folds every event of the stream (`strict()`), so the version
-//! it holds, which a write goes out at, is never stale. It is not
-//! snapshotted: settings are changed a few dozen times at most.
+//! it holds, which a write goes out at, is never stale. It is snapshotted
+//! in the node's store: a load reads the snapshot and the events written
+//! after it. The snapshot is the state as bitcode lays it out: a change to
+//! [`SettingsState`], to [`ListSettings`] or to the languages
+//! ([`Locale`]) comes with a `.revision()` on [`projection`], which has the
+//! snapshots taken before it folded again.
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
@@ -24,7 +28,7 @@ use crate::locale::Locale;
 const WRITE_ATTEMPTS: u32 = 3;
 
 /// How a user's list is generated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, bitcode::Encode, bitcode::Decode)]
 pub struct ListSettings {
     /// How many people the list is cooked for.
     pub servings: u32,
@@ -47,8 +51,12 @@ impl Default for ListSettings {
 }
 
 /// The settings of a user as their stream leaves them.
-#[evento::projection(id = id, name = "imkitchen/SettingsState")]
-#[evento::snapshot(none)]
+#[evento::projection(
+    id = id,
+    name = "imkitchen/SettingsState",
+    bitcode::Encode,
+    bitcode::Decode
+)]
 #[derive(Debug, PartialEq)]
 pub struct SettingsState {
     /// The id of the user.

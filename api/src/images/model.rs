@@ -15,6 +15,12 @@
 //! what lets every node delete the files of a picture nobody uses without
 //! asking whether somebody is about to.
 //!
+//! The state is snapshotted in the node's store: a load reads the snapshot
+//! and the events written after it, not every use the picture ever had.
+//! The snapshot is the state as bitcode lays it out: a change to
+//! [`ImageState`] or to [`Files`] comes with a `.revision()` on
+//! [`projection`], which has the snapshots taken before it folded again.
+//!
 //! A node may die between a use written here and the recipe that names it.
 //! Such a use is never released: the picture it holds stays stored, which
 //! costs its two files and nothing else.
@@ -45,7 +51,7 @@ const STREAM_FULL: u16 = 30_000;
 const STREAMS_MAX: u32 = 16;
 
 /// The files that hold a picture, and what they are.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, bitcode::Encode, bitcode::Decode)]
 pub struct Files {
     /// What the files are named after.
     pub id: String,
@@ -53,8 +59,12 @@ pub struct Files {
 }
 
 /// A picture as its stream leaves it.
-#[evento::projection(id = id, name = "imkitchen/ImageState")]
-#[evento::snapshot(none)]
+#[evento::projection(
+    id = id,
+    name = "imkitchen/ImageState",
+    bitcode::Encode,
+    bitcode::Decode
+)]
 #[derive(Debug, PartialEq)]
 pub struct ImageState {
     pub id: String,
