@@ -21,7 +21,7 @@ use imkitchen_api::config::{
     AuthConfig, RootConfig, Secret, SidecarTokens, SidecarsConfig, Timeouts,
 };
 use imkitchen_api::images::Images;
-use imkitchen_api::mail::{MailError, Mailer, code_mails_subscription};
+use imkitchen_api::mail::{ContactMail, MailError, Mailer, code_mails_subscription};
 use imkitchen_api::recipes::{PageError, Pages};
 use imkitchen_api::server::{self, AppState};
 use imkitchen_api::sidecars;
@@ -134,6 +134,10 @@ impl Outbox {
 impl Mailer for Outbox {
     async fn send_code(&self, mail: &CodeMail) -> Result<(), MailError> {
         self.0.lock().unwrap().push(mail.clone());
+        Ok(())
+    }
+
+    async fn send_contact(&self, _mail: &ContactMail) -> Result<(), MailError> {
         Ok(())
     }
 }

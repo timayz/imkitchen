@@ -4,6 +4,12 @@
 //! account, so the route takes no [`crate::auth::Session`]. A message is
 //! an aggregate of its own, written once. The api keeps no list of them:
 //! reading them is for admin, from the events.
+//!
+//! Who answers them is told by a mail, sent after the request was answered
+//! ([`mail`]).
+
+pub mod mail;
+pub mod model;
 
 use axum::Json;
 use axum::extract::State;

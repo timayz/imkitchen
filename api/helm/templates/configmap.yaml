@@ -53,6 +53,9 @@ data:
 
     [mail]
     from = {{ .Values.config.mail.from | quote }}
+    {{- if .Values.config.mail.contactTo }}
+    contact_to = {{ .Values.config.mail.contactTo | quote }}
+    {{- end }}
 
     [images]
     dir = "/var/lib/imkitchen/images"

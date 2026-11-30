@@ -1,4 +1,6 @@
-//! Mails the one-time codes that prove an address.
+//! The mails of the api: the one-time codes that prove an address, and the
+//! messages written to imkitchen, to who answers them
+//! ([`crate::contact::mail`]).
 //!
 //! The command that issues a code mails nothing: it records the intent, and
 //! [`code_mails_subscription`] sees it on every node. The node that writes
@@ -14,7 +16,8 @@
 //! A mail is written in the language its code was asked in, which the
 //! challenge keeps for the node that mails: the sentences are those of
 //! `api/locales`, under `mails`. It goes out as text and as HTML, for a
-//! client to show the one it can.
+//! client to show the one it can. A message written to imkitchen is mailed
+//! in the language of who wrote it, the one to answer in.
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -24,6 +27,7 @@ use evento::metadata::Event;
 use evento::subscription::{Context, SubscriptionBuilder};
 use imkitchen_design::{Color, Tokens};
 use lettre::message::{Mailbox, MultiPart};
+use lettre::transport::smtp;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use timada_core::{Claimant, Sending, unix_now};
 use timada_identity::aggregator::CodeIssued;
@@ -45,10 +49,36 @@ pub enum MailError {
     NotSent(String),
 }
 
+/// A message written to imkitchen, as it is mailed to who answers them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactMail {
+    /// Who it is mailed to: `name <address>` or an address.
+    pub to: String,
+    /// Who wrote, as they name themselves.
+    pub name: String,
+    /// Where they are answered: what a reply to the mail goes to.
+    pub email: String,
+    pub message: String,
+    /// The language they read, as its tag.
+    pub language: String,
+}
+
 /// What sends the mails.
 #[async_trait::async_trait]
 pub trait Mailer: Send + Sync {
     async fn send_code(&self, mail: &CodeMail) -> Result<(), MailError>;
+    async fn send_contact(&self, mail: &ContactMail) -> Result<(), MailError>;
+}
+
+/// Who the messages written to imkitchen are mailed to, as the configuration
+/// says: nobody when it names no address.
+pub fn contact_to(config: &MailConfig) -> anyhow::Result<Option<&str>> {
+    let Some(to) = config.contact_to.as_deref().filter(|to| !to.is_empty()) else {
+        return Ok(None);
+    };
+    to.parse::<Mailbox>()
+        .context("mail.contact_to is not `name <address>` or an address")?;
+    Ok(Some(to))
 }
 
 /// The configured SMTP server.
@@ -75,11 +105,22 @@ impl Smtp {
 impl Mailer for Smtp {
     async fn send_code(&self, mail: &CodeMail) -> Result<(), MailError> {
         let message = message(&self.from, mail)?;
-        match self.transport.send(message).await {
-            Ok(_) => Ok(()),
-            Err(err) if err.is_permanent() => Err(MailError::Undeliverable(err.to_string())),
-            Err(err) => Err(MailError::NotSent(err.to_string())),
-        }
+        self.transport.send(message).await.map_err(refusal)?;
+        Ok(())
+    }
+
+    async fn send_contact(&self, mail: &ContactMail) -> Result<(), MailError> {
+        let message = contact_message(&self.from, mail)?;
+        self.transport.send(message).await.map_err(refusal)?;
+        Ok(())
+    }
+}
+
+/// What the server's refusal means for the mail it was handed.
+fn refusal(err: smtp::Error) -> MailError {
+    match err.is_permanent() {
+        true => MailError::Undeliverable(err.to_string()),
+        false => MailError::NotSent(err.to_string()),
     }
 }
 
@@ -100,6 +141,35 @@ fn message(from: &Mailbox, mail: &CodeMail) -> Result<Message, MailError> {
             written.html,
         ))
         .map_err(|err| MailError::NotSent(err.to_string()))
+}
+
+/// The mail of a message written to imkitchen as the server is handed it:
+/// from the api, as every mail is, with the sender to reply to.
+fn contact_message(from: &Mailbox, mail: &ContactMail) -> Result<Message, MailError> {
+    let to = mail
+        .to
+        .parse::<Mailbox>()
+        .map_err(|err| MailError::Undeliverable(err.to_string()))?;
+    let written = Written::contact(mail);
+    let mut message = Message::builder().from(from.clone()).to(to);
+    // Nothing proves the address is one: without it the mail still says
+    // where they asked to be answered.
+    if let Ok(address) = mail.email.parse() {
+        message = message.reply_to(Mailbox::new(Some(one_line(&mail.name)), address));
+    }
+    message
+        .subject(written.subject)
+        .multipart(MultiPart::alternative_plain_html(
+            written.text,
+            written.html,
+        ))
+        .map_err(|err| MailError::NotSent(err.to_string()))
+}
+
+/// `text` on one line, for a header: a name is kept as it was written,
+/// line breaks included.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The language a code is mailed in: the one it was asked in, English when
@@ -140,10 +210,46 @@ impl Written {
         let code = &mail.code;
         Self {
             text: format!("{lead} {code}\n\n{lasts} {ignore}\n"),
-            html: html(locale, &subject, &lead, code, &format!("{lasts} {ignore}")),
+            html: html(
+                locale,
+                &subject,
+                &lead,
+                Shown::Code(code),
+                &format!("{lasts} {ignore}"),
+            ),
             subject: subject.into_owned(),
         }
     }
+
+    /// A message written to imkitchen, in the language of who wrote it.
+    fn contact(mail: &ContactMail) -> Self {
+        let locale = Locale::from_tag(&mail.language).unwrap_or_default();
+        let name = one_line(&mail.name);
+        let sentence = |key: &str| {
+            locale
+                .sentence(&format!("mails.contact.{key}"))
+                .expect("api/locales words every mail")
+                .replace("%{name}", &name)
+                .replace("%{email}", &mail.email)
+        };
+        let subject = sentence("subject");
+        let lead = sentence("lead");
+        let answer = sentence("answer");
+        let message = &mail.message;
+        Self {
+            text: format!("{lead}\n\n{message}\n\n{answer}\n"),
+            html: html(locale, &subject, &lead, Shown::Message(message), &answer),
+            subject,
+        }
+    }
+}
+
+/// What a mail is about, set apart from its sentences.
+enum Shown<'a> {
+    /// A one-time code, to read and type.
+    Code(&'a str),
+    /// What someone wrote, line by line as they wrote it.
+    Message(&'a str),
 }
 
 /// What the HTML of a mail is drawn with: the light colours and the fonts
@@ -204,7 +310,7 @@ static LOOK: LazyLock<Look> = LazyLock::new(|| {
 });
 
 /// The HTML of a mail: every style is on its element, as mail clients ask.
-fn html(locale: Locale, subject: &str, lead: &str, code: &str, note: &str) -> String {
+fn html(locale: Locale, subject: &str, lead: &str, shown: Shown<'_>, note: &str) -> String {
     let Look {
         paper,
         surface,
@@ -218,7 +324,17 @@ fn html(locale: Locale, subject: &str, lead: &str, code: &str, note: &str) -> St
         radius,
     } = &*LOOK;
     let lang = locale.as_str();
-    let (subject, lead, code, note) = (escape(subject), escape(lead), escape(code), escape(note));
+    let (subject, lead, note) = (escape(subject), escape(lead), escape(note));
+    let shown = match shown {
+        Shown::Code(code) => format!(
+            r#"<p style="margin:0 0 24px;padding:16px;background:{sunken};border-radius:{radius}px;font-family:ui-monospace, Menlo, Consolas, monospace;font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.2em;text-align:center">{}</p>"#,
+            escape(code)
+        ),
+        Shown::Message(message) => format!(
+            r#"<p style="margin:0 0 24px;padding:16px;background:{sunken};border-radius:{radius}px;font-size:16px;line-height:24px">{}</p>"#,
+            escape(message).replace('\n', "<br>\n")
+        ),
+    };
     format!(
         r#"<!doctype html>
 <html lang="{lang}">
@@ -231,7 +347,7 @@ fn html(locale: Locale, subject: &str, lead: &str, code: &str, note: &str) -> St
 <div style="max-width:480px;margin:0 auto;padding:32px 24px;background:{surface};border:1px solid {line};border-radius:{radius}px">
 <p style="margin:0 0 24px;font-family:{serif};font-size:20px;line-height:28px;font-weight:600;color:{accent}">imkitchen</p>
 <p style="margin:0 0 16px;font-size:16px;line-height:24px">{lead}</p>
-<p style="margin:0 0 24px;padding:16px;background:{sunken};border-radius:{radius}px;font-family:ui-monospace, Menlo, Consolas, monospace;font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.2em;text-align:center">{code}</p>
+{shown}
 <p style="margin:0;font-size:14px;line-height:20px;color:{ink_muted}">{note}</p>
 </div>
 </body>
@@ -433,6 +549,94 @@ mod tests {
             super::message(&from, &nowhere),
             Err(MailError::Undeliverable(_))
         ));
+    }
+
+    fn contact(language: &str) -> ContactMail {
+        ContactMail {
+            to: "The kitchen <hello@imkitchen.test>".to_owned(),
+            name: "Alice\nBcc: eve@example.com".to_owned(),
+            email: "alice@example.com".to_owned(),
+            message: "Hello!\nIs <b>this</b> yours?".to_owned(),
+            language: language.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_message_is_mailed_in_its_language_with_its_sender_to_reply_to() {
+        let from: Mailbox = "imkitchen <no-reply@imkitchen.test>".parse().unwrap();
+
+        let french = Written::contact(&contact("fr"));
+        assert_eq!(french.subject, "Message de Alice Bcc: eve@example.com");
+        assert_eq!(
+            french.text,
+            "Alice Bcc: eve@example.com (alice@example.com) a écrit à imkitchen :\n\n\
+             Hello!\nIs <b>this</b> yours?\n\n\
+             Répondez à ce mail pour lui répondre.\n"
+        );
+        assert!(french.html.contains(r#"<html lang="fr">"#));
+        assert!(
+            french
+                .html
+                .contains("Hello!<br>\nIs &lt;b&gt;this&lt;/b&gt; yours?")
+        );
+        // A language the api does not speak: English.
+        let english = Written::contact(&contact("de"));
+        assert_eq!(english.subject, "Message from Alice Bcc: eve@example.com");
+        for locale in Locale::ALL {
+            let written = Written::contact(&contact(locale.as_str()));
+            for said in [&written.subject, &written.text, &written.html] {
+                assert!(!said.contains("%{"), "{locale:?}: {said}");
+            }
+        }
+
+        let message = contact_message(&from, &contact("en")).unwrap();
+        let sent = String::from_utf8(message.formatted()).unwrap();
+        let headers = sent.split("\r\n\r\n").next().unwrap();
+        assert!(headers.contains("From: imkitchen <no-reply@imkitchen.test>\r\n"));
+        assert!(headers.contains("To: \"The kitchen\" <hello@imkitchen.test>\r\n"));
+        let reply_to = headers
+            .lines()
+            .find(|line| line.starts_with("Reply-To: "))
+            .expect("who to reply to");
+        assert!(reply_to.ends_with(" <alice@example.com>"), "{reply_to}");
+        // What they named themselves adds no header of its own.
+        assert!(!headers.contains("\r\nBcc:"), "{headers}");
+        assert!(sent.contains("multipart/alternative"), "{sent}");
+
+        // An address that is not one: mailed all the same, with no reply.
+        let unknown = ContactMail {
+            email: "not an address".to_owned(),
+            ..contact("en")
+        };
+        let message = contact_message(&from, &unknown).unwrap();
+        let sent = String::from_utf8(message.formatted()).unwrap();
+        assert!(!sent.contains("Reply-To"), "{sent}");
+
+        let nowhere = ContactMail {
+            to: "not an address".to_owned(),
+            ..contact("en")
+        };
+        assert!(matches!(
+            contact_message(&from, &nowhere),
+            Err(MailError::Undeliverable(_))
+        ));
+    }
+
+    #[test]
+    fn the_messages_are_mailed_to_the_address_of_the_configuration() {
+        let config = |contact_to: Option<&str>| MailConfig {
+            smtp_url: crate::config::Secret::new("smtp://localhost:1025"),
+            from: "imkitchen <no-reply@imkitchen.test>".to_owned(),
+            contact_to: contact_to.map(str::to_owned),
+        };
+        for to in ["hello@imkitchen.test", "The kitchen <hello@imkitchen.test>"] {
+            assert_eq!(contact_to(&config(Some(to))).unwrap(), Some(to));
+        }
+        // To nobody: no address, or an empty one as an environment gives it.
+        assert_eq!(contact_to(&config(None)).unwrap(), None);
+        assert_eq!(contact_to(&config(Some(""))).unwrap(), None);
+        let err = contact_to(&config(Some("the kitchen"))).unwrap_err();
+        assert!(err.to_string().contains("mail.contact_to"), "{err}");
     }
 
     #[test]
