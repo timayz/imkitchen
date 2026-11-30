@@ -1,6 +1,6 @@
 //! `/settings`: how the list of who reads the page is generated, the
 //! language they read, the tutorial, and their account: the name it shows,
-//! its password and the devices it is signed in on.
+//! its password, the devices it is signed in on, and deleting it.
 //!
 //! Each part is a form of its own, posted to an address of its own under
 //! `/settings` and saved as a whole by a command of the api's. What the api
@@ -9,7 +9,8 @@
 //! The settings are read from the store of app, which follows them: what
 //! is set here is set on every device the user signs in on, the language
 //! among it ([`super::signed_in_only`] reads every page in it). The account
-//! is the api's alone: its name comes with who the session signs in.
+//! is the api's alone: its name comes with who the session signs in, and
+//! its devices are asked of the api each time the page is read.
 //!
 //! Changing the list or the language is the third step of the tutorial
 //! ([`tutorial`]), which is skipped and started over from here too.
@@ -17,6 +18,7 @@
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
+use timada_core::unix_now;
 use topcoat::{
     Result,
     context::Cx,
@@ -26,7 +28,7 @@ use topcoat::{
 };
 
 use super::recipes::_form::Number;
-use super::{Failure, account, asking, failed, fresh, home, spoken, tutorial};
+use super::{Failure, account, asking, failed, fresh, home, signed_out, spoken, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::settings::{SOURCES, Settings};
@@ -40,6 +42,8 @@ enum Part {
     Name,
     Password,
     Sessions,
+    Device,
+    Deletion,
 }
 
 impl Part {
@@ -52,6 +56,8 @@ impl Part {
             Self::Name => "name",
             Self::Password => "password",
             Self::Sessions => "sessions",
+            Self::Device => "device",
+            Self::Deletion => "deletion",
         }
     }
 }
@@ -318,6 +324,125 @@ async fn sign_out_everywhere(cx: &Cx) -> Result<impl View> {
     })
 }
 
+/// What the form of a device posts: the session to end.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct DeviceForm {
+    id: String,
+}
+
+/// Signs one device of who reads the page out.
+#[page(POST "./sessions/end", with(Metadata::new().title(t!(settings_meta_title))))]
+async fn sign_out_device(cx: &Cx, Form(posted): Form<DeviceForm>) -> Result<impl View> {
+    let language = language(cx);
+    let done = api(cx)
+        .command(
+            asking(cx, &language),
+            Method::DELETE,
+            &["account", "sessions", &posted.id],
+            None::<&()>,
+        )
+        .await;
+    let failure = set(cx, Part::Device, done)?;
+
+    Ok(view! {
+        content(again: Again {
+            failure: Some((Part::Device, failure)),
+            ..Again::default()
+        })
+    })
+}
+
+/// What the form that deletes the account posts, and the body of
+/// `POST /v1/account/delete`.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct DeletionForm {
+    password: String,
+}
+
+/// Deletes the account of who reads the page: the browser keeps nothing of
+/// it, and is sent to the main domain.
+#[page(POST "./delete", with(Metadata::new().title(t!(settings_meta_title))))]
+async fn delete_account(cx: &Cx, Form(posted): Form<DeletionForm>) -> Result<impl View> {
+    let language = language(cx);
+    let done = api(cx)
+        .command(
+            asking(cx, &language),
+            Method::POST,
+            &["account", "delete"],
+            Some(&posted),
+        )
+        .await;
+    let failure = match done {
+        Ok(()) => return Err(signed_out(cx)),
+        Err(err) => Failure::of(cx, err)?,
+    };
+
+    // The password is not typed back.
+    Ok(view! {
+        content(again: Again {
+            failure: Some((Part::Deletion, failure)),
+            ..Again::default()
+        })
+    })
+}
+
+/// A device the account is signed in on, as `GET /v1/account/sessions`
+/// answers it.
+#[derive(Debug, Deserialize)]
+struct Device {
+    id: String,
+    app: Option<String>,
+    system: Option<String>,
+    /// Unix seconds, exact to the day.
+    last_used_at: u64,
+    current: bool,
+}
+
+/// What `GET /v1/account/sessions` answers.
+#[derive(Deserialize)]
+struct Devices {
+    sessions: Vec<Device>,
+}
+
+/// A device as the page shows it.
+struct Shown {
+    id: String,
+    /// What it named itself as, when it did.
+    name: Option<String>,
+    /// How many days ago it was last used.
+    days: u64,
+    current: bool,
+}
+
+/// The devices of who reads the page, as the api holds them: `None` when
+/// it cannot be asked, and the page is shown without them.
+async fn devices(cx: &Cx) -> Result<Option<Vec<Shown>>> {
+    let language = language(cx);
+    let asked = api(cx)
+        .read::<Devices>(asking(cx, &language), &["account", "sessions"])
+        .await;
+    let devices = match asked {
+        Ok(devices) => devices.sessions,
+        Err(err) => {
+            Failure::of(cx, err)?;
+            return Ok(None);
+        }
+    };
+    let now = unix_now();
+    let shown = devices.into_iter().map(|device| Shown {
+        id: device.id,
+        name: match (device.app, device.system) {
+            (Some(app), Some(system)) => Some(format!("{app} · {system}")),
+            (name, None) | (None, name) => name,
+        },
+        days: now.saturating_sub(device.last_used_at) / (24 * 3600),
+        current: device.current,
+    });
+    Ok(Some(shown.collect()))
+}
+
 /// A language as its own speakers name it.
 fn named(tag: &str) -> &str {
     match tag {
@@ -351,6 +476,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
         done(Part::Password),
         done(Part::Sessions),
     );
+    let device_done = done(Part::Device);
 
     let refused_part = failure.as_ref().map(|(part, _)| *part);
     let refused = |part: Part, field: &str| {
@@ -364,6 +490,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let name_refused = refused(Part::Name, "name");
     let current_refused = refused(Part::Password, "current_password");
     let password_refused = refused(Part::Password, "password");
+    let deletion_refused = refused(Part::Deletion, "password");
     let mut failure = failure.map(|(_, failure)| failure);
     let mut failure_of = |part: Part| failure.take_if(|_| refused_part == Some(part));
     let (list_failure, language_failure, tutorial_failure) = (
@@ -376,6 +503,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
         failure_of(Part::Password),
         failure_of(Part::Sessions),
     );
+    let (device_failure, deletion_failure) = (failure_of(Part::Device), failure_of(Part::Deletion));
 
     let list = list.unwrap_or_else(|| ListForm {
         servings: settings.servings.to_string(),
@@ -414,6 +542,11 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let restartable = progress.skipped || !progress.done.is_empty();
     let name = name.unwrap_or_else(|| account(cx).name.clone());
     let email = account(cx).email.clone();
+    let devices = devices(cx).await?;
+    // Nothing to sign out elsewhere when this device is known to be alone.
+    let elsewhere = devices
+        .as_ref()
+        .is_none_or(|devices| devices.iter().any(|device| !device.current));
 
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
     let section = "mt-10 border-t border-line pt-2";
@@ -646,6 +779,50 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
 
                 <h3 class="mt-10 font-serif text-lg font-semibold">(t!(settings_sessions))</h3>
                 <p class="small mt-1">(t!(settings_sessions_hint))</p>
+                <div class="mt-4 grid gap-5">
+                    if device_done {
+                        <p class="notice notice-done" role="status" data-done="device">
+                            (t!(settings_device_ended))
+                        </p>
+                    }
+                    failed(failure: device_failure)
+                    if let Some(devices) = devices {
+                        <ul class="divide-y divide-line border-y border-line">
+                            for device in devices {
+                                <li
+                                    class="flex flex-wrap items-center justify-between gap-3 py-3"
+                                    data-device=(device.id.as_str())
+                                    data-current=(device.current.then_some("true"))
+                                >
+                                    <div class="min-w-0">
+                                        <p class="font-semibold" data-device-name=(device.name.as_deref())>
+                                            if let Some(name) = device.name.as_deref() {
+                                                (name.to_owned())
+                                            } else {
+                                                (t!(settings_device_unknown))
+                                            }
+                                        </p>
+                                        <p class="small" data-days=(device.days)>
+                                            if device.current {
+                                                (t!(settings_device_current))
+                                            } else {
+                                                (t!(settings_device_used, days: device.days))
+                                            }
+                                        </p>
+                                    </div>
+                                    if !device.current {
+                                        <form method="post" action=(href!(sign_out_device))>
+                                            <input type="hidden" name="id" value=(device.id.as_str())>
+                                            <button class="btn btn-quiet btn-sm" type="submit">
+                                                (t!(settings_device_end))
+                                            </button>
+                                        </form>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
                 <form class="mt-4 grid gap-5" method="post" action=(href!(sign_out_everywhere))>
                     if sessions_done {
                         <p class="notice notice-done" role="status" data-done="sessions">
@@ -653,10 +830,40 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         </p>
                     }
                     failed(failure: sessions_failure)
+                    if elsewhere {
+                        <div>
+                            <button class="btn btn-quiet" type="submit">
+                                (t!(settings_sessions_end))
+                            </button>
+                        </div>
+                    }
+                </form>
+            </section>
+
+            <section class=(section) data-part="deletion">
+                <h2 class="h2 mt-10">(t!(settings_deletion))</h2>
+                <p class="small mt-1">(t!(settings_deletion_hint))</p>
+                <form class="mt-6 grid gap-5" method="post" action=(href!(delete_account))>
+                    failed(failure: deletion_failure)
                     <div>
-                        <button class="btn btn-quiet" type="submit">
-                            (t!(settings_sessions_end))
-                        </button>
+                        <label class="label" for="settings-deletion-password">
+                            (t!(settings_deletion_password))
+                        </label>
+                        <input
+                            id="settings-deletion-password"
+                            class="input"
+                            type="password"
+                            name="password"
+                            autocomplete="current-password"
+                            aria-invalid=(invalid(&deletion_refused))
+                            required=""
+                        >
+                        if let Some(message) = deletion_refused {
+                            <p class="field-error" data-field="password">(message)</p>
+                        }
+                    </div>
+                    <div>
+                        <button class="btn btn-danger" type="submit">(t!(settings_deletion_confirm))</button>
                     </div>
                 </form>
             </section>

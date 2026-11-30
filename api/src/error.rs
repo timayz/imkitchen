@@ -445,6 +445,7 @@ mod tests {
             METHOD_NOT_ALLOWED,
             INTERNAL,
             crate::account::TOO_MANY_SIGN_INS,
+            crate::account::SESSION_NOT_FOUND,
             crate::recipes::RECIPE_NOT_FOUND,
             crate::recipes::PAGE_UNREACHABLE,
             crate::recipes::NO_RECIPE_ON_PAGE,

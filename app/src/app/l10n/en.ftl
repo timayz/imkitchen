@@ -267,10 +267,25 @@ settings_current_password = Current password
 settings_new_password = New password
 settings_password_save = Change the password
 settings_password_changed = The password is changed.
-settings_sessions = Other devices
-settings_sessions_hint = Signs your account out everywhere but here.
+settings_sessions = Devices
+settings_sessions_hint = Where your account is signed in.
+settings_device_unknown = Unknown device
+settings_device_current = This device
+settings_device_used =
+    { $days ->
+        [0] Used in the last day
+        [one] Last used about a day ago
+       *[other] Last used about { $days } days ago
+    }
+settings_device_end = Sign out
+settings_device_ended = The device is signed out.
 settings_sessions_end = Sign out everywhere else
 settings_sessions_ended = Every other device is signed out.
+
+settings_deletion = Delete your account
+settings_deletion_hint = Your account is gone for good, with your recipes, your dishes, your list and your groceries. Every device is signed out.
+settings_deletion_password = Your password
+settings_deletion_confirm = Delete my account
 
 ## Cooking
 

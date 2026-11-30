@@ -77,6 +77,12 @@ pub async fn start(
             .start(&executor.local_reads())
             .await
             .context("cannot start the plats subscription")?,
+        // The devices each user is signed in on.
+        crate::account::subscription(db.clone())
+            .supervised()
+            .start(&executor.local_reads())
+            .await
+            .context("cannot start the sessions subscription")?,
         // The sagas decide on this node's file too, and go through the
         // cluster for what they write alone (`Writes`).
         //

@@ -13,6 +13,7 @@ errors:
   not_allowed: Vous n'êtes pas autorisé à faire cela.
   invalid_state: Cette demande ne correspond plus au compte. Recommencez.
   too_many_sign_ins: Trop de tentatives de connexion. Réessayez plus tard.
+  session_not_found: Cet appareil n'est pas connecté à votre compte.
   writes_paused: Le service n'accepte pas de modifications pour le moment. Réessayez dans un instant.
   write_not_taken: La modification n'a pas pu être enregistrée. Réessayez.
   timed_out: Cela a pris trop de temps. Réessayez.

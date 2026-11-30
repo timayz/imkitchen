@@ -314,6 +314,22 @@ Signing in answers a token. It is sent back with every request as
 `Authorization: Bearer <token>`. An endpoint that needs one says so in the
 reference.
 
+A session is one device signed in. `GET /v1/account/sessions` lists those of
+who asks: what each device named itself as when it signed in (`app`, a
+browser or `imkitchen` for the mobile app, and `system`, each `null` when it
+is not known), when it signed in and when it was last used, the one of the
+request first and marked `current`. `last_used_at` is exact to the day: a
+session in use is written once a day. `DELETE /v1/account/sessions/{id}`
+signs one device out, which is refused at its next request (`401`,
+`signed_out`); someone else's session is one that does not exist (`404`,
+`session_not_found`).
+
+`POST /v1/account/delete` deletes the account of who asks, for who sends its
+`password` once more (`422`, `wrong_password` otherwise). Every session of
+the account ends, the person may register again a moment later, and what
+the account kept goes with it as when an administrator deletes it. The root
+account is not one to delete (`403`, `not_allowed`).
+
 ## Refusals
 
 Whenever the api does not do what was asked, it answers with a status of

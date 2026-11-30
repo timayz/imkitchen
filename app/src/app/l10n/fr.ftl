@@ -267,10 +267,25 @@ settings_current_password = Mot de passe actuel
 settings_new_password = Nouveau mot de passe
 settings_password_save = Changer le mot de passe
 settings_password_changed = Le mot de passe est changé.
-settings_sessions = Autres appareils
-settings_sessions_hint = Déconnecte votre compte partout sauf ici.
+settings_sessions = Appareils
+settings_sessions_hint = Là où votre compte est connecté.
+settings_device_unknown = Appareil inconnu
+settings_device_current = Cet appareil
+settings_device_used =
+    { $days ->
+        [0] Utilisé dans les dernières 24 heures
+        [one] Utilisé il y a environ un jour
+       *[other] Utilisé il y a environ { $days } jours
+    }
+settings_device_end = Déconnecter
+settings_device_ended = L’appareil est déconnecté.
 settings_sessions_end = Se déconnecter partout ailleurs
 settings_sessions_ended = Tous les autres appareils sont déconnectés.
+
+settings_deletion = Supprimer votre compte
+settings_deletion_hint = Votre compte disparaît pour de bon, avec vos recettes, vos plats, votre liste et vos courses. Tous les appareils sont déconnectés.
+settings_deletion_password = Votre mot de passe
+settings_deletion_confirm = Supprimer mon compte
 
 ## Cooking
 

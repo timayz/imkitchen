@@ -43,7 +43,7 @@ use topcoat::asset::{
 use topcoat::context::BaseUrl;
 use topcoat::cookie::Key;
 use topcoat::router::header::{
-    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE,
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE, USER_AGENT,
 };
 use topcoat::router::request::Request;
 use topcoat::router::{Body, Router, RouterBuilder, StatusCode, to_bytes};
@@ -618,6 +618,8 @@ struct Browser {
     language: String,
     /// By name, as `name=value`.
     cookies: Vec<(String, String)>,
+    /// What it names itself as (`User-Agent`), when it does.
+    user_agent: Option<String>,
 }
 
 impl Browser {
@@ -625,7 +627,14 @@ impl Browser {
         Self {
             language: language.to_owned(),
             cookies: Vec::new(),
+            user_agent: None,
         }
+    }
+
+    /// One that names itself `user_agent`.
+    fn naming_itself(mut self, user_agent: &str) -> Self {
+        self.user_agent = Some(user_agent.to_owned());
+        self
     }
 
     /// One that keeps `name=value`, wherever it has it from.
@@ -801,6 +810,9 @@ impl Browser {
             .method(method)
             .uri(path)
             .header(ACCEPT_LANGUAGE, &self.language);
+        if let Some(user_agent) = &self.user_agent {
+            request = request.header(USER_AGENT, user_agent);
+        }
         if !self.cookies.is_empty() {
             let pairs: Vec<&str> = self.cookies.iter().map(|(_, pair)| pair.as_str()).collect();
             request = request.header(COOKIE, pairs.join("; "));
@@ -3217,6 +3229,159 @@ async fn a_user_manages_their_account() {
     assert!(page.contains("data-done=\"sessions\""), "{page}");
     let answer = phone.get(&router, SETTINGS).await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+/// What the settings show of each device, in the order they show them:
+/// its id, the name it is shown under, and whether it is the one reading.
+fn devices(page: &str) -> Vec<(String, String, bool)> {
+    let marker = "data-device=\"";
+    page.match_indices(marker)
+        .map(|(at, _)| {
+            let from = at + marker.len();
+            let id = page[from..from + page[from..].find('"').unwrap()].to_owned();
+            let item = &page[at..at + page[at..].find("</li>").unwrap()];
+            let named = "data-device-name=\"";
+            let name = item.find(named).map_or("", |at| {
+                let from = at + named.len();
+                &item[from..from + item[from..].find('"').unwrap()]
+            });
+            let current = item[..item.find('>').unwrap()].contains("data-current=\"true\"");
+            (id, name.to_owned(), current)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_user_signs_a_device_out_and_deletes_their_account() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let email = "alice@example.com";
+    let firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+    let mut alice = Browser::reading("en").naming_itself(firefox);
+    let answer = alice
+        .fill(&router, &api, REGISTER, email, PASSWORD, 0)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    // A browser that names itself nothing known.
+    let mut other = Browser::reading("en").naming_itself("something/1.0");
+    let answer = other.fill(&router, &api, SIGN_IN, email, PASSWORD, 1).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let mut bob = Browser::reading("en");
+    let answer = bob
+        .fill(&router, &api, REGISTER, "bob@example.com", PASSWORD, 0)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // Her devices, the one she reads on first: it is not one to sign out
+    // from the list.
+    let page = alice.get(&router, SETTINGS).await.body;
+    let shown = devices(&page);
+    assert_eq!(shown.len(), 2, "{page}");
+    assert_eq!(
+        (shown[0].1.as_str(), shown[0].2),
+        ("Firefox · Linux", true),
+        "{page}"
+    );
+    assert_eq!((shown[1].1.as_str(), shown[1].2), ("", false), "{page}");
+    assert!(page.contains("action=\"/settings/sessions/end\""), "{page}");
+    let hers = format!("value=\"{}\"", shown[0].0);
+    assert!(!page.contains(&hers), "{page}");
+    let elsewhere = shown[1].0.clone();
+    // Read in French too, and each their own.
+    let mut lisant = alice.clone();
+    lisant.language = "fr".to_owned();
+    let page = lisant.get(&router, SETTINGS).await.body;
+    assert!(page.contains("Cet appareil"), "{page}");
+    assert!(page.contains("Appareil inconnu"), "{page}");
+    assert_eq!(devices(&bob.get(&router, SETTINGS).await.body).len(), 1);
+
+    // Someone else's device is none.
+    let answer = bob
+        .post(&router, "/settings/sessions/end", &[("id", &elsewhere)])
+        .await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
+    assert_eq!(other.get(&router, SETTINGS).await.status, StatusCode::OK);
+
+    // Signed out: gone from the list, and out at its next page.
+    let answer = alice
+        .post(&router, "/settings/sessions/end", &[("id", &elsewhere)])
+        .await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, "/settings?done=device"),
+        "{}",
+        answer.body
+    );
+    let page = alice.get(&router, &answer.location).await.body;
+    assert!(page.contains("data-done=\"device\""), "{page}");
+    assert_eq!(devices(&page).len(), 1, "{page}");
+    // Alone, there is nowhere else to sign out.
+    assert!(
+        !part(&page, "account").contains("Sign out everywhere else"),
+        "{page}"
+    );
+    let answer = other.get(&router, SETTINGS).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    assert!(!other.keeps(MARKER));
+
+    // Deleting the account takes its password, which is not typed back.
+    let mut other = Browser::reading("en");
+    let answer = other.fill(&router, &api, SIGN_IN, email, PASSWORD, 2).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let page = alice.get(&router, SETTINGS).await.body;
+    assert!(
+        part(&page, "deletion").contains("action=\"/settings/delete\""),
+        "{page}"
+    );
+    let Answer {
+        status, body: page, ..
+    } = alice
+        .post(&router, "/settings/delete", &[("password", "not it")])
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
+    assert!(
+        part(&page, "deletion").contains("data-code=\"wrong_password\""),
+        "{page}"
+    );
+    assert!(!page.contains("not it"), "{page}");
+    assert_eq!(alice.get(&router, SETTINGS).await.status, StatusCode::OK);
+
+    // Deleted: this browser keeps nothing of it, the other is signed out,
+    // and nobody signs in with the address any more.
+    let answer = alice
+        .post(&router, "/settings/delete", &[("password", PASSWORD)])
+        .await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, "/"),
+        "{}",
+        answer.body
+    );
+    assert!(!alice.keeps(MARKER));
+    let answer = other.get(&router, SETTINGS).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    let mut back = Browser::reading("en");
+    let answer = back
+        .post(
+            &router,
+            SIGN_IN,
+            &[("email", email), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        answer.body.contains("data-code=\"invalid_credentials\""),
+        "{}",
+        answer.body
+    );
+    // Nobody else is touched.
+    assert_eq!(bob.get(&router, SETTINGS).await.status, StatusCode::OK);
 
     app.stop().await;
     api.shutdown().await;

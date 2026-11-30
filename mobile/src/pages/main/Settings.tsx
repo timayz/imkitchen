@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import {
+  type Device,
   changePassword,
+  deleteAccount,
+  getDevices,
   signOut,
+  signOutDevice,
   signOutEverywhereElse,
   updateProfile,
 } from '../../lib/api/auth.js';
@@ -26,7 +30,21 @@ import { TextField } from '../../ui/TextField.js';
 import './Settings.css';
 
 /** A part of the settings: what one command of the api sets. */
-type Part = 'list' | 'language' | 'tutorial' | 'name' | 'password' | 'sessions';
+type Part =
+  'list' | 'language' | 'tutorial' | 'name' | 'password' | 'device' | 'sessions' | 'deletion';
+
+/** What a device is shown as: what it named itself, when the api knows it. */
+function deviceName(device: Device): string {
+  const named = [device.app, device.system].filter(Boolean).join(' · ');
+  return named || t('settings.device.unknown');
+}
+
+/** When a device was last used, which the api knows to the day. */
+function lastUsed(device: Device): string {
+  const days = Math.max(0, Math.floor((Date.now() / 1000 - device.last_used_at) / 86_400));
+  if (days === 0) return t('settings.device.used.zero');
+  return t(days === 1 ? 'settings.device.used.one' : 'settings.device.used.other', { count: days });
+}
 
 /** The languages to choose among: the one of the device first. */
 const LANGUAGES: (Locale | null)[] = [null, ...(Object.keys(LOCALES) as Locale[])];
@@ -34,13 +52,13 @@ const LANGUAGES: (Locale | null)[] = [null, ...(Object.keys(LOCALES) as Locale[]
 /**
  * The settings of the user and their account: how their list is generated,
  * the language they read, the tutorial, the name the account shows, its
- * password and the devices it is signed in on.
+ * password, the devices it is signed in on, and deleting it.
  *
  * Each part is set on its own, as a whole, by a command of the api's: what
  * is set here is set on every device the user signs in on, and what the api
  * refuses is said in the part it was asked of. The settings are read from
- * the api each time the tab is opened; the account is who the session signs
- * in. The tutorial is the one the shell shows above the tabs
+ * the api each time the tab is opened, and so are the devices; the account
+ * is who the session signs in. The tutorial is the one the shell shows above the tabs
  * (`lib/tutorial.ts`): it is skipped and started over from here.
  */
 export function Settings({
@@ -63,6 +81,9 @@ export function Settings({
   const password = useRef('');
   // The fields of the password are emptied once it is changed: new ones.
   const [passwordTurn, setPasswordTurn] = useState(0);
+  const deletionPassword = useRef('');
+  // `null` until the api said them: the tab does without when it cannot.
+  const [devices, setDevices] = useState<Device[] | null>(null);
   // `null` until the api said where the user is.
   const tutorial = useTutorial();
 
@@ -86,6 +107,7 @@ export function Settings({
       },
       (err: unknown) => setUnread(err)
     );
+    getDevices().then(setDevices, () => {});
   };
 
   useEffect(load, []);
@@ -119,6 +141,21 @@ export function Settings({
       password.current = '';
       setPasswordTurn((turn) => turn + 1);
     });
+
+  const endDevice = (device: Device) =>
+    set('device', async () => {
+      await signOutDevice(device.id);
+      setDevices((listed) => listed?.filter((one) => one.id !== device.id) ?? null);
+    });
+
+  const endOthers = () =>
+    set('sessions', async () => {
+      await signOutEverywhereElse();
+      setDevices((listed) => listed?.filter((one) => one.current) ?? null);
+    });
+
+  // The sign-in form takes the place of the shell once the account is gone.
+  const erase = () => set('deletion', () => deleteAccount(deletionPassword.current));
 
   const leave = () => {
     if (running.current) return;
@@ -326,14 +363,59 @@ export function Settings({
 
       <text className="h2">{t('settings.sessions')}</text>
       <text className="muted">{t('settings.sessions.hint')}</text>
+      {devices !== null && (
+        <view id="settings-devices" className="card">
+          {devices.map((device, index) => (
+            <view key={device.id} className={index === 0 ? 'row' : 'row row--divided'}>
+              <view className="settings__device">
+                <text className="body">{deviceName(device)}</text>
+                <text className="small">
+                  {device.current ? t('settings.device.current') : lastUsed(device)}
+                </text>
+              </view>
+              {!device.current && (
+                <view
+                  id={`settings-device-end-${index}`}
+                  accessibility-element={true}
+                  accessibility-label={t('settings.device.end.of', { what: deviceName(device) })}
+                  accessibility-traits="button"
+                  bindtap={() => void endDevice(device)}
+                >
+                  <text className="link">{t('settings.device.end')}</text>
+                </view>
+              )}
+            </view>
+          ))}
+        </view>
+      )}
+      {said('device', 'settings.device.ended')}
       <Button
         id="settings-sessions-end"
         kind="quiet"
         label={t('settings.sessions.end')}
-        onTap={() => void set('sessions', signOutEverywhereElse)}
+        onTap={() => void endOthers()}
         disabled={busy !== null}
       />
       {said('sessions', 'settings.sessions.ended')}
+
+      <text className="h2">{t('settings.deletion')}</text>
+      <text className="muted">{t('settings.deletion.hint')}</text>
+      <TextField
+        id="settings-deletion-password"
+        label={t('settings.deletion.password')}
+        type="password"
+        value=""
+        onChange={(value) => (deletionPassword.current = value)}
+        error={fieldMessage(refused('deletion'), 'password')}
+      />
+      <Button
+        id="settings-deletion-confirm"
+        kind="danger"
+        label={t('settings.deletion.confirm')}
+        onTap={() => void erase()}
+        disabled={busy !== null}
+      />
+      {said('deletion')}
 
       <view className="card settings__last">
         <view

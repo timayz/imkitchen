@@ -25,6 +25,37 @@ const alice: Session = {
   user: { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user' },
 };
 const standing = { list: { servings: 4, meals: 7, sources: 'plats_and_recipes' } };
+/** Unix seconds, now. */
+const now = () => Math.floor(Date.now() / 1000);
+/** The devices of the account, as the api says them: this one first. */
+const signedInOn = () => ({
+  sessions: [
+    {
+      id: 's1',
+      app: 'imkitchen',
+      system: 'Android',
+      started_at: now() - 90_000,
+      last_used_at: now(),
+      current: true,
+    },
+    {
+      id: 's2',
+      app: 'Firefox',
+      system: 'Linux',
+      started_at: now() - 900_000,
+      last_used_at: now() - 3 * 86_400 - 60,
+      current: false,
+    },
+    {
+      id: 's3',
+      app: null,
+      system: null,
+      started_at: now() - 60,
+      last_used_at: now() - 60,
+      current: false,
+    },
+  ],
+});
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -33,13 +64,18 @@ function last() {
   return asked(fetchMock).at(-1)!;
 }
 
-/** The tab as it opens for `session`, once the api said its settings. */
+/**
+ * The tab as it opens for `session`, once the api said its settings and
+ * the devices it is signed in on.
+ */
 async function opened(session: Session = alice, settings: unknown = standing) {
   store.set('session', JSON.stringify(session));
   await loadSession();
   fetchMock.mockResolvedValueOnce(answer(200, settings));
+  fetchMock.mockResolvedValueOnce(answer(200, signedInOn()));
   const rendered = render(<Settings session={session} />);
   await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+  await waitFor(() => expect(find('settings-devices')).not.toBeNull());
   return rendered;
 }
 
@@ -301,6 +337,87 @@ describe('settings', () => {
       url: 'http://api.test/v1/account/sign-out-everywhere',
     });
     expect(currentSession()?.token).toBe('tok');
+    // Only this device is left in the list.
+    expect(find('settings-devices')!.querySelectorAll('.settings__device').length).toBe(1);
+  });
+
+  it('shows the devices the account is signed in on, this one first', async () => {
+    await opened();
+    expect(asked(fetchMock)[1]!.url).toBe('http://api.test/v1/account/sessions');
+    const lines = [...find('settings-devices')!.querySelectorAll('.settings__device')].map((line) =>
+      [...line.querySelectorAll('text')].map((text) => text.textContent)
+    );
+    expect(lines).toEqual([
+      ['imkitchen · Android', 'This device'],
+      ['Firefox · Linux', 'Last used about 3 days ago'],
+      ['Unknown device', 'Used in the last day'],
+    ]);
+    // This device is signed out below, not from the list.
+    expect(find('settings-device-end-0')).toBeNull();
+    expect(find('settings-device-end-1')).not.toBeNull();
+  });
+
+  it('does without the devices when the api cannot say them', async () => {
+    store.set('session', JSON.stringify(alice));
+    await loadSession();
+    fetchMock.mockResolvedValueOnce(answer(200, standing));
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    render(<Settings session={alice} />);
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+    expect(find('settings-devices')).toBeNull();
+    expect(find('settings-sessions-end')).not.toBeNull();
+  });
+
+  it('signs one device out, which leaves the list', async () => {
+    await opened();
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('settings-device-end-1');
+    await waitFor(() => expect(find('settings-device-done')).not.toBeNull());
+    expect(last()).toMatchObject({
+      method: 'DELETE',
+      url: 'http://api.test/v1/account/sessions/s2',
+    });
+    expect(find('settings-devices')!.textContent).not.toContain('Firefox');
+    expect(find('settings-devices')!.textContent).toContain('Unknown device');
+    expect(currentSession()?.token).toBe('tok');
+  });
+
+  it('says so when a device cannot be signed out, and keeps it in the list', async () => {
+    await opened();
+    fetchMock.mockResolvedValueOnce(
+      refusal(404, 'session_not_found', 'This device is not signed in to your account.')
+    );
+    tap('settings-device-end-1');
+    await waitFor(() => expect(find('settings-device-error')).not.toBeNull());
+    expect(find('settings-devices')!.textContent).toContain('Firefox');
+  });
+
+  it('deletes the account for who types its password, and forgets the session', async () => {
+    await opened();
+    type('settings-deletion-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('settings-deletion-confirm');
+    await waitFor(() => expect(currentSession()).toBeNull());
+    expect(last()).toMatchObject({
+      method: 'POST',
+      url: 'http://api.test/v1/account/delete',
+      body: { password: 'correct horse' },
+    });
+    expect(store.size).toBe(0);
+  });
+
+  it('keeps the account when its password is not the one', async () => {
+    await opened();
+    type('settings-deletion-password', 'not it');
+    fetchMock.mockResolvedValueOnce(
+      refusal(422, 'wrong_password', 'The current password is not correct.')
+    );
+    tap('settings-deletion-confirm');
+    await waitFor(() => expect(find('settings-deletion-error')).not.toBeNull());
+    expect(find('settings-deletion-error')!.textContent).toBe(
+      'The current password is not correct.'
+    );
+    expect(currentSession()?.token).toBe('tok');
   });
 
   it('sends one command at a time', async () => {
@@ -310,10 +427,10 @@ describe('settings', () => {
     tap('settings-list-save');
     tap('settings-list-save');
     tap('settings-language-fr');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     answerList(answer(204));
     await waitFor(() => expect(find('settings-list-done')).not.toBeNull());
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('signs out of the device', async () => {
