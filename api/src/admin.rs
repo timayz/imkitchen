@@ -91,6 +91,9 @@ async fn set_role(
 /// Deletes the account of a user
 ///
 /// The account is gone and its sessions end; the person may register again.
+/// What they kept goes with it a moment later: their recipes, their plats,
+/// their list, their groceries, their settings and their tutorial, and the
+/// pictures no one else shows.
 #[utoipa::path(
     delete,
     path = "/admin/users/{id}",

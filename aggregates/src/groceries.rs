@@ -60,6 +60,9 @@ pub enum Groceries {
     /// The stream before this one is full: what it left said of the items,
     /// said again as the first event of this one.
     Continued { marks: Vec<Mark> },
+    /// Gone for good, with the account of its user: nothing is said of any
+    /// item, and nothing more is. Written on every stream of theirs.
+    Deleted,
 }
 
 /// What a user says of one item. Persisted in events: its fields are

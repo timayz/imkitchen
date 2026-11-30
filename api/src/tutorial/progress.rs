@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex};
 
 use evento::metadata::{Event, RawEvent};
 use evento::subscription::{Context, SubscriptionBuilder};
-use imkitchen_aggregates::groceries::{self, Groceries};
-use imkitchen_aggregates::settings::Settings;
+use imkitchen_aggregates::groceries::{self, Groceries, GroceriesEvent};
+use imkitchen_aggregates::settings::{Settings, SettingsEvent};
 use imkitchen_aggregates::tutorial::{Restarted, Step};
 use imkitchen_aggregates::{plat, recipe};
 
@@ -103,7 +103,8 @@ async fn did<E: evento::Executor>(
         return Ok(());
     }
     let tutorial = model::load(context.executor, user_id).await?;
-    if tutorial.skipped {
+    // Skipped, or gone with the account of its user: no step is noted.
+    if tutorial.skipped || tutorial.deleted {
         settled.note(user_id, &Step::ALL);
         return Ok(());
     }
@@ -149,12 +150,16 @@ async fn on_plat_created<E: evento::Executor>(
     did(context, owner_id, Step::Plat, event.timestamp).await
 }
 
-/// Any setting: the stream is under the id of its user.
+/// Any setting: the stream is under the id of its user. Settings deleted
+/// with their account are no command of the user.
 #[evento::subscription_all]
 async fn on_settings_event<E: evento::Executor>(
     context: &Context<'_, E>,
     event: RawEvent<Settings>,
 ) -> anyhow::Result<()> {
+    if let SettingsEvent::Deleted(_) = event.decode()? {
+        return Ok(());
+    }
     let user_id = &event.aggregate_id;
     did(context, user_id, Step::Settings, event.timestamp).await
 }
@@ -180,11 +185,15 @@ async fn on_list_entry_added<E: evento::Executor>(
 }
 
 /// An item checked, unchecked or adjusted: the user is at their groceries.
+/// Groceries deleted with their account are no command of the user.
 #[evento::subscription_all]
 async fn on_groceries_event<E: evento::Executor>(
     context: &Context<'_, E>,
     event: RawEvent<Groceries>,
 ) -> anyhow::Result<()> {
+    if let GroceriesEvent::Deleted(_) = event.decode()? {
+        return Ok(());
+    }
     let user_id = groceries::owner_of(&event.aggregate_id);
     did(context, user_id, Step::Groceries, event.timestamp).await
 }

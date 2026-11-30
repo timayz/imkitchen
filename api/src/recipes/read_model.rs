@@ -74,6 +74,17 @@ pub fn subscription<E: Executor>(db: Db) -> ProjectionSubscription<E, Listed> {
     projection(db).subscription(SUBSCRIPTION)
 }
 
+/// Whose the recipe `id` is, as `executor` reads its stream: `None` for one
+/// that does not exist or was deleted. It is loaded through the projection,
+/// which writes its row: the table knows the recipe from then on, whether
+/// the subscription is as far or not.
+pub async fn noted<E: Executor>(executor: &E, db: &Db, id: &str) -> anyhow::Result<Option<String>> {
+    let recipe = projection(db.clone()).load(id).execute(executor).await?;
+    Ok(recipe
+        .filter(|recipe| !recipe.deleted)
+        .map(|recipe| recipe.owner_id))
+}
+
 /// The recipes whose rows are behind their streams, as `executor` reads
 /// them: ask before reading the rows.
 pub async fn behind<E: Executor>(executor: &E) -> anyhow::Result<Behind> {

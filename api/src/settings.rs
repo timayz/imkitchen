@@ -41,6 +41,12 @@ pub async fn of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Res
     Ok(model::load(executor, user_id).await?.list)
 }
 
+/// Deletes the settings of `user_id`, whose account was deleted: nothing
+/// more is set.
+pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    model::delete(executor, user_id).await
+}
+
 /// What the meals of a generated list are drawn from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

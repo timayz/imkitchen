@@ -5,6 +5,7 @@ pub mod cluster;
 pub mod config;
 pub mod contact;
 pub mod db;
+pub mod deletion;
 pub mod error;
 pub mod groceries;
 mod health;

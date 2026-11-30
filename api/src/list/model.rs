@@ -11,6 +11,9 @@
 //! [`ListState`] comes with a `.revision()` on [`projection`], which has
 //! the snapshots taken before it folded again.
 //!
+//! The list of a user whose account was deleted is deleted with it
+//! ([`delete`]): it holds nothing, and takes no meal any more.
+//!
 //! A meal is a recipe or a plat of the user, checked when it is put on the
 //! list. One deleted since is taken off by a subscription ([`take_off`]),
 //! a moment after the fact.
@@ -21,7 +24,7 @@ use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
 use imkitchen_aggregates::list::{
-    Entry, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
+    Deleted, Entry, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
 };
 use imkitchen_aggregates::settings::ListSources;
 use rand::Rng;
@@ -29,7 +32,7 @@ use rand::seq::SliceRandom;
 use ulid::Ulid;
 
 use crate::db::Db;
-use crate::error::{ApiError, ApiResult, FieldError};
+use crate::error::{ApiError, ApiResult, FieldError, SIGNED_OUT};
 use crate::plats::{self, PLAT_NOT_FOUND, PlatState};
 use crate::recipes::{self, RECIPE_NOT_FOUND, RecipeSummary};
 use crate::settings::{self, ListSettings};
@@ -65,6 +68,8 @@ pub struct ListState {
     pub id: String,
     /// The meals, in the order they were planned.
     pub entries: Vec<Entry>,
+    /// The account of the user was deleted, and the list with it.
+    pub deleted: bool,
 }
 
 fn projection<E: Executor>() -> Projection<E, ListState> {
@@ -73,6 +78,8 @@ fn projection<E: Executor>() -> Projection<E, ListState> {
         .handler(on_entry_added())
         .handler(on_entry_replaced())
         .handler(on_entry_removed())
+        .handler(on_deleted())
+        .revision(1)
         .strict()
 }
 
@@ -107,6 +114,14 @@ async fn on_entry_replaced(
 #[evento::handler]
 async fn on_entry_removed(event: Event<EntryRemoved>, list: &mut ListState) -> anyhow::Result<()> {
     list.entries.retain(|entry| entry.id != event.data.entry_id);
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_deleted(event: Event<Deleted>, list: &mut ListState) -> anyhow::Result<()> {
+    list.id = event.aggregate_id.to_owned();
+    list.entries.clear();
+    list.deleted = true;
     Ok(())
 }
 
@@ -347,6 +362,9 @@ async fn write<E: Executor, T>(
             Some(list) => list,
             None => load(executor, user_id).await?,
         };
+        if list.deleted {
+            return Err(ApiError::refused(StatusCode::UNAUTHORIZED, SIGNED_OUT));
+        }
         let mut write = evento::append(user_id);
         write.original_version(list.aggregate_version()?);
         let Some(written) = change(&list, &mut write)? else {
@@ -430,6 +448,27 @@ pub async fn take_off<E: Executor>(
         if !removed {
             return Ok(());
         }
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    anyhow::bail!("the list of {user_id} kept being written by others")
+}
+
+/// Deletes the list of `user_id`, whose account was deleted: written on a
+/// list never filled too, so that nothing is put on it afterwards. One
+/// deleted already writes nothing.
+pub async fn delete<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let list = load(executor, user_id).await?;
+        if list.deleted {
+            return Ok(());
+        }
+        let mut write = evento::append(user_id);
+        write.original_version(list.aggregate_version()?);
+        write.event(&Deleted);
         match write.commit(executor).await {
             Ok(_) => return Ok(()),
             Err(WriteError::InvalidOriginalVersion) => continue,

@@ -40,6 +40,12 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(adjust, unadjust))
 }
 
+/// Deletes the groceries of `user_id`, whose account was deleted: nothing
+/// more is said of any item.
+pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    model::delete(executor, user_id).await
+}
+
 /// One thing to buy.
 #[derive(Serialize, ToSchema)]
 struct Item {

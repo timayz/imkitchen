@@ -94,6 +94,12 @@ pub async fn start(
             .start(&executor.local_reads())
             .await
             .context("cannot start the list subscription")?,
+        // What the users whose account was deleted kept, deleted with it.
+        crate::deletion::saga(db.clone(), executor.clone())
+            .supervised()
+            .start(&executor.local_reads())
+            .await
+            .context("cannot start the user deletion saga")?,
         // The steps of the tutorials, noted as the users do them.
         crate::tutorial::subscription(executor.clone())
             .supervised()

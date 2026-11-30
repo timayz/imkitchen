@@ -23,6 +23,10 @@
 //! as bitcode lays it out: a change to [`GroceriesState`] or to [`Mark`]
 //! comes with a `.revision()` on [`projection`], which has the snapshots
 //! taken before it folded again.
+//!
+//! The groceries of a user whose account was deleted are deleted with it
+//! ([`delete`]), on every stream of theirs: nothing is said of any item,
+//! and nothing more is.
 
 use std::collections::HashMap;
 
@@ -30,11 +34,11 @@ use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
 use imkitchen_aggregates::groceries::{
-    self, Adjusted, Checked, Continued, Groceries, STREAM_FULL, Unchecked, stream_id,
+    self, Adjusted, Checked, Continued, Deleted, Groceries, STREAM_FULL, Unchecked, stream_id,
 };
 
 use super::items::{Item, same_amount};
-use crate::error::{ApiError, ApiResult};
+use crate::error::{ApiError, ApiResult, SIGNED_OUT};
 
 /// How many times a write that lost to another on the same groceries is
 /// made again, over the groceries as the other left them.
@@ -70,6 +74,8 @@ pub struct GroceriesState {
     /// What was said of each item, by its id. One nothing is said of any
     /// more is not there.
     pub marks: HashMap<String, Mark>,
+    /// The account of the user was deleted, and their groceries with it.
+    pub deleted: bool,
 }
 
 impl GroceriesState {
@@ -128,6 +134,8 @@ fn projection<E: Executor>() -> Projection<E, GroceriesState> {
         .handler(on_unchecked())
         .handler(on_adjusted())
         .handler(on_continued())
+        .handler(on_deleted())
+        .revision(1)
         .strict()
 }
 
@@ -184,6 +192,14 @@ async fn on_continued(
     Ok(())
 }
 
+#[evento::handler]
+async fn on_deleted(event: Event<Deleted>, groceries: &mut GroceriesState) -> anyhow::Result<()> {
+    groceries.id = event.aggregate_id.to_owned();
+    groceries.marks.clear();
+    groceries.deleted = true;
+    Ok(())
+}
+
 /// Where the next thing a user says of their groceries is written.
 struct Next {
     stream_id: String,
@@ -195,7 +211,8 @@ struct Next {
 }
 
 /// The groceries of a user as their streams leave them, and where to write
-/// what they say next: nowhere once every stream they may fill is full.
+/// what they say next: nowhere once every stream they may fill is full, or
+/// once they are deleted.
 struct Standing {
     said: GroceriesState,
     next: Option<Next>,
@@ -222,6 +239,9 @@ async fn standing<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<St
         };
         let version = state.aggregate_version()?;
         said = state;
+        if said.deleted {
+            break;
+        }
         if version < STREAM_FULL {
             let next = Next {
                 stream_id,
@@ -305,6 +325,9 @@ async fn write<E: Executor>(
 ) -> ApiResult<()> {
     for _ in 0..WRITE_ATTEMPTS {
         let Standing { said, next } = standing(executor, user_id).await?;
+        if said.deleted {
+            return Err(ApiError::refused(StatusCode::UNAUTHORIZED, SIGNED_OUT));
+        }
         let Some(next) = next else {
             break;
         };
@@ -328,4 +351,45 @@ async fn write<E: Executor>(
         StatusCode::SERVICE_UNAVAILABLE,
         timada_core::WRITE_NOT_TAKEN,
     ))
+}
+
+/// Deletes the groceries of `user_id`, whose account was deleted: on every
+/// stream of theirs that was started, for those who follow each, and on
+/// the first for a user who never said anything too, so that nothing is
+/// said afterwards. A stream deleted already is written nothing.
+pub async fn delete<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    for nth in 0..STREAMS_MAX {
+        let stream_id = stream_id(user_id, nth);
+        if !delete_stream(executor, &stream_id, nth == 0).await? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes the stream `stream_id` of someone's groceries, one that was not
+/// started when `unstarted` says so alone. Answers whether the stream was
+/// started: whether another may come after it.
+async fn delete_stream<E: Executor>(
+    executor: &E,
+    stream_id: &str,
+    unstarted: bool,
+) -> anyhow::Result<bool> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let state = projection().load(stream_id).execute(executor).await?;
+        let started = state.is_some();
+        let state = state.unwrap_or_default();
+        if state.deleted || !(started || unstarted) {
+            return Ok(started);
+        }
+        let mut write = evento::append(stream_id);
+        write.original_version(state.aggregate_version()?);
+        write.event(&Deleted);
+        match write.commit(executor).await {
+            Ok(_) => return Ok(started),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    anyhow::bail!("the groceries {stream_id} kept being written by others")
 }

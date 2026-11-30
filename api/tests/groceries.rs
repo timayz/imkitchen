@@ -141,7 +141,7 @@ async fn snapshot_cursor(api: &Api, user_id: &str) -> Option<evento::cursor::Val
             String::new(),
             Groceries::aggregate_type().to_owned(),
             "imkitchen/GroceriesState".to_owned(),
-            "0".to_owned(),
+            "1".to_owned(),
             user_id.to_owned(),
         )
         .await

@@ -36,6 +36,12 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(restart))
 }
 
+/// Deletes the tutorial of `user_id`, whose account was deleted: no step
+/// is noted any more.
+pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    model::delete(executor, user_id).await
+}
+
 /// What a step of the tutorial asks of the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

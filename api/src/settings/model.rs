@@ -12,15 +12,18 @@
 //! [`SettingsState`], to [`ListSettings`] or to the languages
 //! ([`Locale`]) comes with a `.revision()` on [`projection`], which has the
 //! snapshots taken before it folded again.
+//!
+//! The settings of a user whose account was deleted are deleted with it
+//! ([`delete`]): they are the defaults again, and nothing more is set.
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
 use imkitchen_aggregates::settings::{
-    DEFAULT_MEALS, DEFAULT_SERVINGS, LanguageChanged, ListChanged, ListSources, Settings,
+    DEFAULT_MEALS, DEFAULT_SERVINGS, Deleted, LanguageChanged, ListChanged, ListSources, Settings,
 };
 
-use crate::error::{ApiError, ApiResult};
+use crate::error::{ApiError, ApiResult, SIGNED_OUT};
 use crate::locale::Locale;
 
 /// How many times a write that lost to another on the same settings is made
@@ -65,12 +68,16 @@ pub struct SettingsState {
     /// The language the user reads; `None` for the one of the device they
     /// are on.
     pub language: Option<Locale>,
+    /// The account of the user was deleted, and their settings with it.
+    pub deleted: bool,
 }
 
 fn projection<E: Executor>() -> Projection<E, SettingsState> {
     Projection::new::<Settings>()
         .handler(on_list_changed())
         .handler(on_language_changed())
+        .handler(on_deleted())
+        .revision(1)
         .strict()
 }
 
@@ -97,6 +104,15 @@ async fn on_language_changed(
     settings.id = event.aggregate_id.to_owned();
     // A language the api no longer speaks is one the user did not choose.
     settings.language = event.data.language.as_deref().and_then(Locale::from_tag);
+    Ok(())
+}
+
+#[evento::handler]
+async fn on_deleted(event: Event<Deleted>, settings: &mut SettingsState) -> anyhow::Result<()> {
+    settings.id = event.aggregate_id.to_owned();
+    settings.list = ListSettings::default();
+    settings.language = None;
+    settings.deleted = true;
     Ok(())
 }
 
@@ -158,6 +174,9 @@ async fn write<E: Executor>(
 ) -> ApiResult<()> {
     for _ in 0..WRITE_ATTEMPTS {
         let settings = load(executor, user_id).await?;
+        if settings.deleted {
+            return Err(ApiError::refused(StatusCode::UNAUTHORIZED, SIGNED_OUT));
+        }
         let mut write = evento::append(user_id);
         write.original_version(settings.aggregate_version()?);
         if !change(&settings, &mut write) {
@@ -173,4 +192,25 @@ async fn write<E: Executor>(
         StatusCode::SERVICE_UNAVAILABLE,
         timada_core::WRITE_NOT_TAKEN,
     ))
+}
+
+/// Deletes the settings of `user_id`, whose account was deleted: written
+/// for a user who changed none too, so that nothing is set afterwards.
+/// Those deleted already write nothing.
+pub async fn delete<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let settings = load(executor, user_id).await?;
+        if settings.deleted {
+            return Ok(());
+        }
+        let mut write = evento::append(user_id);
+        write.original_version(settings.aggregate_version()?);
+        write.event(&Deleted);
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    anyhow::bail!("the settings of {user_id} kept being written by others")
 }

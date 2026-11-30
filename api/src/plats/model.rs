@@ -282,3 +282,27 @@ pub async fn remove_recipes<E: Executor>(
     }
     anyhow::bail!("the plat {id} kept being written by others")
 }
+
+/// Deletes the plat `id` for good when it is one of `owner_id`, whose
+/// account was deleted. One that does not exist, was deleted already or is
+/// someone else's writes nothing.
+pub async fn delete_owned<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    for _ in 0..WRITE_ATTEMPTS {
+        let plat = load(executor, id).await?;
+        let Some(plat) = plat.filter(|plat| !plat.deleted && plat.owner_id == owner_id) else {
+            return Ok(());
+        };
+        let mut write = plat.write()?;
+        write.event(&Deleted);
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    anyhow::bail!("the plat {id} kept being written by others")
+}

@@ -290,7 +290,12 @@ nothing by itself.
   reactivated. Each may be sent again. A suspension is an aggregate of its
   own (`imkitchen/Suspension`), under the id of the user.
 - `DELETE /v1/admin/users/{id}` deletes an account: its sessions end, and
-  the person may register again.
+  the person may register again. What the account kept goes with it a
+  moment later: each of its recipes and of its plats is deleted as its owner
+  would, and its list, its groceries, its settings and its tutorial are
+  deleted (`Deleted`, on each of their streams), so www, admin and app drop
+  what they hold of them. A picture only its recipes showed loses its files;
+  one another user also shows stays for them.
 - As with making administrators, identity holds its rules on top: an
   administrator suspends and deletes members, root administrators too,
   nobody themself or root.
