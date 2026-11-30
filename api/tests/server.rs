@@ -3,7 +3,8 @@ mod helpers;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use helpers::{TestCluster, TestNode};
+use helpers::{REQUEST_TIMEOUT, TestCluster, TestNode};
+use imkitchen_api::config::Timeouts;
 use imkitchen_api::server;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -21,8 +22,16 @@ struct TestServer {
 
 /// The api over a node alone.
 async fn start(shutdown_timeout: Duration) -> TestServer {
+    start_with(Timeouts {
+        request: REQUEST_TIMEOUT,
+        shutdown: shutdown_timeout,
+    })
+    .await
+}
+
+async fn start_with(timeouts: Timeouts) -> TestServer {
     let (node, dir) = TestNode::alone().await;
-    let (addr, shutdown, served) = serve(&node, shutdown_timeout).await;
+    let (addr, shutdown, served) = serve(&node, timeouts).await;
 
     TestServer {
         addr,
@@ -34,7 +43,7 @@ async fn start(shutdown_timeout: Duration) -> TestServer {
 
 async fn serve(
     node: &TestNode,
-    shutdown_timeout: Duration,
+    timeouts: Timeouts,
 ) -> (
     SocketAddr,
     oneshot::Sender<()>,
@@ -43,14 +52,9 @@ async fn serve(
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (shutdown, stop) = oneshot::channel::<()>();
-    let served = tokio::spawn(server::serve(
-        listener,
-        node.state(),
-        shutdown_timeout,
-        async {
-            let _ = stop.await;
-        },
-    ));
+    let served = tokio::spawn(server::serve(listener, node.state(), timeouts, async {
+        let _ = stop.await;
+    }));
 
     (addr, shutdown, served)
 }
@@ -99,7 +103,11 @@ async fn every_node_of_a_cluster_is_ready() {
     let cluster = TestCluster::start(3).await;
 
     for (id, node) in cluster.nodes.iter().enumerate() {
-        let (addr, _shutdown, _served) = serve(node, Duration::from_secs(5)).await;
+        let timeouts = Timeouts {
+            request: REQUEST_TIMEOUT,
+            shutdown: Duration::from_secs(5),
+        };
+        let (addr, _shutdown, _served) = serve(node, timeouts).await;
 
         let response = get(addr, "/ready").await;
 
@@ -150,4 +158,35 @@ async fn shutdown_does_not_wait_past_the_timeout() {
         .expect("the server outlived its shutdown timeout")
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_request_that_hangs_is_ended() {
+    let server = start_with(Timeouts {
+        request: Duration::from_millis(300),
+        shutdown: Duration::from_secs(5),
+    })
+    .await;
+    // A body is announced and never sent: the api waits for it.
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    let head = format!(
+        "POST /v1/auth/sign-in HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+         Accept-Language: fr\r\nContent-Length: 64\r\n\r\n",
+        server.addr
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+
+    let mut answered = vec![0; 4096];
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut answered))
+        .await
+        .expect("the request was left hanging")
+        .unwrap();
+    let response = String::from_utf8_lossy(&answered[..read]);
+
+    assert!(response.starts_with("HTTP/1.1 503"), "{response}");
+    assert!(response.contains("content-language: fr"), "{response}");
+    assert!(response.contains(r#""code":"timed_out""#), "{response}");
+    // What answers in time is answered as before.
+    let response = get(server.addr, "/health").await;
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
 }

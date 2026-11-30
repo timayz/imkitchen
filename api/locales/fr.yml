@@ -15,6 +15,7 @@ errors:
   too_many_sign_ins: Trop de tentatives de connexion. Réessayez plus tard.
   writes_paused: Le service n'accepte pas de modifications pour le moment. Réessayez dans un instant.
   write_not_taken: La modification n'a pas pu être enregistrée. Réessayez.
+  timed_out: Cela a pris trop de temps. Réessayez.
   not_registered: Ce compte n'existe pas.
   already_registered: Ce compte existe déjà.
   already_linked: Ce compte est déjà lié à un autre utilisateur.

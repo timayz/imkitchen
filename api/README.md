@@ -350,7 +350,7 @@ Whenever the api does not do what was asked, it answers with a status of
 | `422` | The person can correct it: a field, a wrong code | `validation_failed`, `invalid_request` (a body of the wrong shape), the command's own codes |
 | `429` | Asked again too soon | `code_recently_sent`, `too_many_sign_ins` |
 | `500` | The api failed; nothing is said of why | `internal` |
-| `503` | The store is not taking writes for the moment: send it again | `writes_paused`, `write_not_taken` |
+| `503` | The store is not taking writes for the moment, or the request was not answered in time: send it again | `writes_paused`, `write_not_taken`, `timed_out` |
 
 ### Language
 
@@ -358,6 +358,17 @@ Messages are worded in the language the request asks for with
 `Accept-Language`, among those the api speaks: English (`en`, the default)
 and French (`fr`). The answer says which it used with `Content-Language`.
 Codes are the same in every language.
+
+## Answers
+
+An answer goes out compressed to a client that says it accepts it
+(`Accept-Encoding: gzip` or `br`), and says so with `Content-Encoding`. The
+pictures are not: they are WebP already.
+
+A request gets a minute to be answered (`server.request_timeout_secs`). Past
+it the api stops working on it and answers `503` with `timed_out`. What was
+asked may have been done all the same: a command sent again after it is one
+sent twice.
 
 ## Events for www, admin and app
 

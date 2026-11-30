@@ -17,6 +17,7 @@ errors:
   too_many_sign_ins: Too many sign-in attempts. Try again later.
   writes_paused: The service is not taking changes for the moment. Try again in a moment.
   write_not_taken: The change could not be saved. Try again.
+  timed_out: This took too long. Try again.
   not_registered: This account is not registered.
   already_registered: This account is already registered.
   already_linked: This account is already linked to another user.

@@ -23,8 +23,8 @@
 //! or a method the api does not serve, 409 for what no longer fits the
 //! state of things, 422 for what the person can correct (a field, a wrong
 //! code), 429 for what is asked again too soon and 503 for a store that is
-//! not taking writes for the moment. Anything else is a 500 that says
-//! nothing, logged here.
+//! not taking writes for the moment, or a request that was not answered in
+//! time. Anything else is a 500 that says nothing, logged here.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -60,6 +60,8 @@ pub const INVALID_STATE: &str = "invalid_state";
 pub const NOT_FOUND: &str = "not_found";
 pub const METHOD_NOT_ALLOWED: &str = "method_not_allowed";
 pub const INTERNAL: &str = "internal";
+/// The request was not answered in time and the api stopped working on it.
+pub const TIMED_OUT: &str = "timed_out";
 
 #[derive(Debug)]
 pub enum ApiError {

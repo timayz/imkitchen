@@ -21,13 +21,14 @@
 
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::http::StatusCode;
 use bytes::Bytes;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageReader, imageops::FilterType};
 use sha2::{Digest, Sha256};
 use timada_core::{MAX_PICTURE_PIXELS, Picture, RENDITION_EXT, Rendition, RenditionFile};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::disk::{self, Durability};
 use super::peers::Peers;
@@ -54,6 +55,11 @@ pub const IMAGE_TOO_MANY_PIXELS: &str = "image_too_many_pixels";
 /// photograph takes a hundred megabytes.
 const RENDERS_AT_ONCE: usize = 2;
 
+/// How many pictures this node takes at once from who uploads them: each is
+/// held whole in memory, [`MAX_IMAGE_BYTES`] at most, from its first byte
+/// until it is rendered.
+const UPLOADS_AT_ONCE: usize = 8;
+
 /// How many renditions this node asks the peers for at once.
 const FETCHES_AT_ONCE: usize = 8;
 
@@ -67,7 +73,8 @@ pub struct Images {
     dir: PathBuf,
     /// The other nodes, when there are any.
     peers: Option<Peers>,
-    renders: Semaphore,
+    uploads: Arc<Semaphore>,
+    renders: Arc<Semaphore>,
     fetches: Semaphore,
 }
 
@@ -130,7 +137,8 @@ impl Images {
         Self {
             dir: dir.into(),
             peers,
-            renders: Semaphore::new(RENDERS_AT_ONCE),
+            uploads: Arc::new(Semaphore::new(UPLOADS_AT_ONCE)),
+            renders: Arc::new(Semaphore::new(RENDERS_AT_ONCE)),
             fetches: Semaphore::new(FETCHES_AT_ONCE),
         }
     }
@@ -149,6 +157,13 @@ impl Images {
             .join(format!("{file_id}.{RENDITION_EXT}")))
     }
 
+    /// The slot of an upload, to take before the first byte of its body
+    /// is read and to hold until the picture is dealt with: a bounded
+    /// number of bodies are in memory at once, the others wait their turn.
+    pub async fn upload_slot(&self) -> anyhow::Result<OwnedSemaphorePermit> {
+        Ok(self.uploads.clone().acquire_owned().await?)
+    }
+
     /// Renders what was given into the two renditions kept, off the async
     /// threads and a couple at a time. `Err` is a refusal to tell whoever
     /// gave it; the outer error is this node's.
@@ -156,8 +171,14 @@ impl Images {
         if bytes.len() > MAX_IMAGE_BYTES {
             return Ok(Err(Refusal::TooLarge));
         }
-        let _slot = self.renders.acquire().await?;
-        Ok(tokio::task::spawn_blocking(move || render(&bytes)).await?)
+        let slot = self.renders.clone().acquire_owned().await?;
+        // The slot goes with the work: a render nobody waits for any more
+        // (its request was ended) still holds it until it is done.
+        let rendering = tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            render(&bytes)
+        });
+        Ok(rendering.await?)
     }
 
     /// Writes a rendered picture to this node's disk under `file_id` and
@@ -338,12 +359,10 @@ fn is_id(id: &str) -> bool {
 }
 
 /// The digest a picture is known by: the SHA-256 of the bytes it was given
-/// as, in lowercase hex.
-pub fn digest(bytes: &[u8]) -> String {
-    sha256(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+/// as, in lowercase hex. Megabytes to hash: computed off the async threads.
+pub async fn digest(bytes: Bytes) -> anyhow::Result<String> {
+    let digest = tokio::task::spawn_blocking(move || sha256(&bytes)).await?;
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {

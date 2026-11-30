@@ -760,6 +760,8 @@ async fn set_image(
     if announced.is_some_and(|length| length > MAX_IMAGE_BYTES) {
         return Err(too_large());
     }
+    // Before the body is read: only so many are held in memory at once.
+    let _slot = state.images.upload_slot().await?;
     let bytes = axum::body::to_bytes(body, MAX_IMAGE_BYTES)
         .await
         .map_err(|_| too_large())?;

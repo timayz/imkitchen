@@ -3,7 +3,12 @@ use std::time::Duration;
 
 use anyhow::Result;
 use axum::Router;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use tokio::net::TcpListener;
+use tower_http::compression::CompressionLayer;
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -12,8 +17,9 @@ use utoipa_axum::routes;
 use crate::account::SignInAttempts;
 use crate::auth::Auth;
 use crate::cluster::{Cluster, Executor};
+use crate::config::Timeouts;
 use crate::db::Db;
-use crate::error::{method_not_allowed, not_found};
+use crate::error::{ApiError, TIMED_OUT, method_not_allowed, not_found};
 use crate::health::{__path_health, __path_ready, health, ready};
 use crate::images::Images;
 use crate::locale::localize;
@@ -55,7 +61,11 @@ impl AppState {
 /// Every route of the api: the probes of the node, then the commands and
 /// reads under their version, each described in the document served next to
 /// them (see `api/README.md` for what they all follow).
-pub fn router(state: AppState) -> Router {
+///
+/// A request not answered within `request_timeout` is ended. Answers go out
+/// compressed (gzip or brotli) to who accepts it, the pictures excepted:
+/// they are WebP already.
+pub fn router(state: AppState, request_timeout: Duration) -> Router {
     let (routes, mut document) = OpenApiRouter::with_openapi(Document::openapi())
         .routes(routes!(health))
         .routes(routes!(ready))
@@ -80,21 +90,44 @@ pub fn router(state: AppState) -> Router {
         .merge(openapi::routes(document))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
+        // Under `localize`, which words the refusal of a request ended.
+        .layer(axum::middleware::from_fn(
+            move |request: Request, next: Next| end_late(request_timeout, request, next),
+        ))
         .layer(axum::middleware::from_fn(localize))
+        .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 
+/// Ends a request that is not answered within `timeout`: whatever it was
+/// waiting for (a body that does not come, a store that does not answer) is
+/// dropped, and with it the slots and the memory it held.
+async fn end_late(timeout: Duration, request: Request, next: Next) -> Response {
+    match tokio::time::timeout(timeout, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => {
+            tracing::warn!(
+                "a request was not answered within {}s, ended",
+                timeout.as_secs()
+            );
+            ApiError::refused(StatusCode::SERVICE_UNAVAILABLE, TIMED_OUT).into_response()
+        }
+    }
+}
+
 /// Serves until `shutdown` resolves, then stops accepting connections and
-/// gives the requests in flight `shutdown_timeout` to finish.
+/// gives the requests in flight `timeouts.shutdown` to finish.
 pub async fn serve(
     listener: TcpListener,
     state: AppState,
-    shutdown_timeout: Duration,
+    timeouts: Timeouts,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
+    let shutdown_timeout = timeouts.shutdown;
     let (stopping_tx, stopping_rx) = tokio::sync::oneshot::channel::<()>();
-    let server = axum::serve(listener, router(state)).with_graceful_shutdown(async move {
+    let router = router(state, timeouts.request);
+    let server = axum::serve(listener, router).with_graceful_shutdown(async move {
         shutdown.await;
         tracing::info!("shutting down");
         let _ = stopping_tx.send(());
