@@ -12,7 +12,10 @@ import {
   refreshTutorial,
   skip,
   stepNumber,
+  tutorialOver,
+  tutorialShown,
   useTutorial,
+  watchTutorial,
 } from '../../lib/tutorial.js';
 import { Button } from '../../ui/Button.js';
 import { Meter } from '../../ui/Meter.js';
@@ -69,40 +72,27 @@ const GUIDES: Record<Step, { title: MessageKey; text: MessageKey; ways: Way[] }>
  * it is skipped, and until the api said where the user is.
  *
  * It is the api's, so it is the same on every device, the web application
- * included: who leaves finds it where they left it. It is read again each
- * time it may have moved: the tab changes, the app or the shell is back in
- * front (a screen pushed on top wrote a recipe), a command of a tab went
- * through. It is skipped from here, and skipped or started over from the
- * settings.
+ * included: who leaves finds it where they left it. The shell keeps it as
+ * the api says it (`useTutorialWatch`), and every tab shows it at its top.
+ * It is skipped from here, and skipped or started over from the settings.
  */
-export function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => void }) {
+export function Tutorial({
+  tab,
+  onTab,
+  all = false,
+  onAll,
+}: {
+  tab: TabKey;
+  onTab: (tab: TabKey) => void;
+  /** Every step, or only the one the user is at: the same on every tab. */
+  all?: boolean;
+  onAll?: (all: boolean) => void;
+}) {
   const tutorial = useTutorial();
-  // Every step, or only the one the user is at.
-  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   // Told apart from `busy`, which only changes with the next render.
   const running = useRef(false);
   const [failure, setFailure] = useState<unknown>(null);
-
-  useEffect(() => {
-    const stop = onCommand(followTutorial);
-    return () => {
-      stop();
-      forgetTutorial();
-    };
-  }, []);
-
-  // Another device may have moved it since the last tab.
-  useEffect(() => {
-    void refreshTutorial();
-  }, [tab]);
-
-  // Back in front: a screen pushed on top may have done a step, which the
-  // api notes a moment later.
-  useShown(() => {
-    followTutorial();
-    void refreshTutorial();
-  });
 
   if (tutorial === null || tutorial.skipped) return null;
 
@@ -223,13 +213,39 @@ export function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => 
         <Link
           id="tutorial-steps"
           label={t(all ? 'tutorial.one_step' : 'tutorial.all_steps')}
-          onTap={() => setAll(!all)}
+          onTap={() => onAll?.(!all)}
         />
         <Link id="tutorial-skip" label={t('tutorial.skip')} off={busy} quiet={true} onTap={leave} />
       </view>
       {refused}
     </view>
   );
+}
+
+/**
+ * Keeps the tutorial as the api says it, for the shell: read when the app
+ * starts, and again each time it may have moved. A command of a tab went
+ * through: a moment later, for the api to have noted the step. The tab
+ * changes: another device may have moved it, unless it is over. The app or
+ * the shell is back in front: once, and a moment later when a screen pushed
+ * on top did what the step asks for (`tutorialShown`). It is forgotten with
+ * the shell.
+ */
+export function useTutorialWatch(tab: TabKey): void {
+  useEffect(() => {
+    void watchTutorial();
+    const stop = onCommand(() => followTutorial());
+    return () => {
+      stop();
+      forgetTutorial();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!tutorialOver()) void refreshTutorial();
+  }, [tab]);
+
+  useShown(() => void tutorialShown());
 }
 
 /** Something the tutorial offers beside what the step is there to do. */

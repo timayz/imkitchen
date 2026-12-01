@@ -3,20 +3,15 @@ import { useEffect, useState } from '@lynx-js/react';
 import { t } from '../../lib/i18n/index.js';
 import {
   type Refused,
+  type Waiting as Waits,
   dismissRefusal,
   onWaitingChange,
   refusedWrites,
-  useWaiting,
 } from '../../lib/waiting.js';
 import './Waiting.css';
 
-/**
- * What was done without a connection, above every tab: how many commands
- * wait for the api to be told (`lib/writes.ts`), and those it refused once
- * it was, each with what it said, until the user has read it.
- */
-export function Waiting() {
-  const waiting = useWaiting();
+/** The commands the api refused once it was told, until the user read them. */
+export function useRefused(): Refused[] {
   const [refused, setRefused] = useState<Refused[]>([]);
 
   useEffect(() => {
@@ -25,6 +20,15 @@ export function Waiting() {
     return onWaitingChange(read);
   }, []);
 
+  return refused;
+}
+
+/**
+ * What was done without a connection, above every tab: how many commands
+ * wait for the api to be told (`lib/writes.ts`), and those it refused once
+ * it was, each with what it said, until the user has read it.
+ */
+export function Waiting({ waiting, refused }: { waiting: Waits[]; refused: Refused[] }) {
   const count = waiting.length;
   if (count === 0 && refused.length === 0) return null;
 

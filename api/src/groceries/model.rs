@@ -290,6 +290,38 @@ pub async fn check<E: Executor>(
     .await
 }
 
+/// Puts each item of `said` of the groceries of `user_id` in the basket
+/// (`true`) or back among what is to buy, in one write; those that already
+/// are as said are not written, and nothing is when they all are. An item
+/// is in `said` once.
+pub async fn check_all<E: Executor>(
+    executor: &E,
+    user_id: &str,
+    said: &[(Item, bool)],
+) -> ApiResult<()> {
+    write(executor, user_id, |groceries, write| {
+        let mut written = false;
+        for (item, checked) in said {
+            if groceries.mark(item).checked == *checked {
+                continue;
+            }
+            if *checked {
+                write.event(&Checked {
+                    item_id: item.id.to_owned(),
+                    needed: item.quantity,
+                });
+            } else {
+                write.event(&Unchecked {
+                    item_id: item.id.to_owned(),
+                });
+            }
+            written = true;
+        }
+        written
+    })
+    .await
+}
+
 /// Has `user_id` buy `quantity` of `item`, `None` for what the list calls
 /// for; the same as it stands writes nothing.
 pub async fn adjust<E: Executor>(

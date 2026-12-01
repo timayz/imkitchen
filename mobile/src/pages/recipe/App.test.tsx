@@ -22,7 +22,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap, type } from '../../test/screen.js';
 import { App } from './App.js';
 
 const soup = {
@@ -161,7 +161,7 @@ describe('recipe', () => {
     render(<App />);
     await waitFor(() => expect(find('recipe-title')).not.toBeNull());
     fetchMock.mockResolvedValue(answer(200, { ...soup, title: 'Hot soup' }));
-    lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
+    comeBack();
     await waitFor(() => expect(find('recipe-title')!.textContent).toBe('Hot soup'));
   });
 
@@ -258,7 +258,7 @@ describe('recipe', () => {
 
     // Back from the cooking screen, which keeps where the user is.
     kept.set('cooking.r1', JSON.stringify({ step: 1, timers: {}, title: 'Soup', steps: 2 }));
-    lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
+    comeBack();
     await waitFor(() =>
       expect(find('recipe-cook')!.getAttribute('accessibility-label')).toBe('Reprendre la cuisine')
     );

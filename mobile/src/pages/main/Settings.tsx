@@ -18,6 +18,7 @@ import {
   keepLanguage,
 } from '../../lib/api/settings.js';
 import { LOCALES, type Locale, type MessageKey, spoken, t } from '../../lib/i18n/index.js';
+import { STALE_MS, useFront } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { keepRead, keptRead } from '../../lib/reads.js';
 import { whole } from '../../lib/recipe-form.js';
@@ -27,6 +28,7 @@ import { helpUrl, readPage } from '../../lib/web-page.js';
 import { keptSettings, readSettings, say } from '../../lib/writes.js';
 import { Button } from '../../ui/Button.js';
 import { TextField } from '../../ui/TextField.js';
+import { TabPage, type TabProps } from './tab.js';
 import './Settings.css';
 
 /** A part of the settings: what one command of the api sets. */
@@ -70,7 +72,9 @@ const LANGUAGES: (Locale | null)[] = [null, ...(Object.keys(LOCALES) as Locale[]
 export function Settings({
   session,
   onTutorialRestart,
-}: {
+  active = true,
+  above,
+}: TabProps & {
   session: Session;
   /** The tutorial was started over: it is shown again, above the tabs. */
   onTutorialRestart?: () => void;
@@ -116,7 +120,11 @@ export function Settings({
     setStanding(read);
   };
 
+  // When the api was last asked.
+  const readAt = useRef(0);
+
   const load = () => {
+    readAt.current = Date.now();
     setUnread(null);
     readSettings().then(
       (read) => {
@@ -149,6 +157,12 @@ export function Settings({
     });
     load();
   }, []);
+
+  // In front again long after they were read: another device may have set
+  // them, or signed in.
+  useFront(active, () => {
+    if (Date.now() - readAt.current > STALE_MS) load();
+  });
 
   /**
    * Sets `part` with `command`, and says how it went in the part: `waiting`
@@ -253,7 +267,7 @@ export function Settings({
   const tutorialError = refused('tutorial');
 
   return (
-    <>
+    <TabPage id="settings-scroll" above={above}>
       <text className="h2 settings__first">{t('settings.list')}</text>
       <text className="muted">{t('settings.list.hint')}</text>
       {unread !== null && (
@@ -514,7 +528,7 @@ export function Settings({
           <text className="muted">›</text>
         </view>
       </view>
-    </>
+    </TabPage>
   );
 }
 

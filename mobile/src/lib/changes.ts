@@ -34,3 +34,20 @@ export function lastChange(what: Changed): Promise<string> {
     });
   });
 }
+
+/**
+ * How long the lists of the api take to follow its commands: what a mark
+ * says changed is in them that long after it was left.
+ */
+const SETTLE_MS = 1500;
+
+/**
+ * How long until the api's lists show what `marks` say changed, 0 once
+ * they do: a list read before would be read again.
+ */
+export function settlesIn(...marks: string[]): number {
+  const now = Date.now();
+  const left = marks.map((mark) => Number(mark) + SETTLE_MS - now);
+  // A mark from a clock that was ahead waits no longer than any other.
+  return Math.min(SETTLE_MS, Math.max(0, ...left.filter((ms) => !Number.isNaN(ms))));
+}

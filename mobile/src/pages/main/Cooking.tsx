@@ -6,20 +6,34 @@ import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import './Cooking.css';
 
+/** A recipe being cooked, and where the user left it. */
+export interface Cooked {
+  id: string;
+  cooking: Left;
+}
+
 /**
  * The recipes the user is cooking, as the device keeps them
- * (`lib/cooking.ts`): each opens its cooking screen on the step they left,
- * with or without a connection. Nothing when they cook nothing.
+ * (`lib/cooking.ts`), read again when the container is back in front: the
+ * cooking screen may have started, moved or ended one.
  */
-export function Cooking() {
-  const [cooked, setCooked] = useState<{ id: string; cooking: Left }[]>([]);
+export function useCooked(): Cooked[] {
+  const [cooked, setCooked] = useState<Cooked[]>([]);
 
   const load = () => void beingCooked().then(setCooked);
 
   useEffect(load, []);
-  // Back in front: the cooking screen may have started, moved or ended one.
   useShown(load);
 
+  return cooked;
+}
+
+/**
+ * The recipes the user is cooking: each opens its cooking screen on the
+ * step they left, with or without a connection. Nothing when they cook
+ * nothing.
+ */
+export function Cooking({ cooked }: { cooked: Cooked[] }) {
   if (cooked.length === 0) return null;
 
   return (

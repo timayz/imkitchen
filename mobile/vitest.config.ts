@@ -14,6 +14,7 @@ const config = defineConfig({
     __DEV_TOOLS__: JSON.stringify(true),
   },
   test: {
+    setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'lcov', 'html'],

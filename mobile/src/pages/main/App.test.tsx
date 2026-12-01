@@ -16,7 +16,9 @@ vi.mock('sparkling-storage', () => ({
   },
 }));
 // The recipes tab is tested on its own (Recipes.test.tsx): here it lists none.
-vi.mock('./Recipes.js', () => ({ Recipes: () => null }));
+vi.mock('./Recipes.js', () => ({
+  Recipes: ({ above }: { above?: unknown }) => above ?? null,
+}));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
   secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),
@@ -24,6 +26,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { setOffline } from '../../lib/api/reachability.js';
+import { forgetShown } from '../../lib/lifecycle.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { forgetTutorial, onTutorialChange } from '../../lib/tutorial.js';
 import { say } from '../../lib/writes.js';
@@ -51,6 +54,9 @@ const tutorial = {
 
 const fetchMock = vi.fn<typeof fetch>();
 
+/** The title of the tab that is shown: the others are kept, hidden. */
+const TITLE = '.shell__tab:not(.shell__tab--away) .h1';
+
 /** The api of a user whose settings say `language`, when they chose one. */
 function api(language?: string) {
   fetchMock.mockImplementation(async (url) =>
@@ -60,7 +66,11 @@ function api(language?: string) {
         ? answer(200, JSON.stringify(tutorial))
         : String(url).endsWith('/v1/account/sessions')
           ? answer(200, JSON.stringify({ sessions: [] }))
-          : answer(200, me)
+          : String(url).endsWith('/v1/list')
+            ? answer(200, JSON.stringify({ entries: [] }))
+            : String(url).endsWith('/v1/plats')
+              ? answer(200, JSON.stringify({ plats: [] }))
+              : answer(200, me)
   );
 }
 
@@ -122,27 +132,88 @@ afterEach(() => vi.unstubAllGlobals());
 describe('main, signed in', () => {
   it('opens on the recipes', async () => {
     const { container } = await signedInApp();
-    expect(container.querySelector('.h1')!.textContent).toBe('Recipes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Recipes');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('Recipes');
   });
 
   it('opens on the tab the container was asked for', async () => {
     lynx.__globalProps = { language: 'en-US', queryItems: { tab: 'groceries' } };
     const { container } = await signedInApp();
-    expect(container.querySelector('.h1')!.textContent).toBe('Groceries');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Groceries');
   });
 
   it('moves from one tab to another', async () => {
     const { container } = await signedInApp();
     tap('tab-list');
-    expect(container.querySelector('.h1')!.textContent).toBe('List');
+    expect(container.querySelector(TITLE)!.textContent).toBe('List');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('List');
+  });
+
+  it('keeps a tab as it was left while another is shown, and asks the api nothing for it', async () => {
+    const { container } = await signedInApp();
+    tap('tab-list');
+    await waitFor(() => expect(find('list-generate')).not.toBeNull());
+    tap('list-generate');
+    await waitFor(() => expect(find('list-generate-card')).not.toBeNull());
+    const list = find('list-scroll');
+
+    // Only the tabs that were shown are drawn.
+    expect(find('shell-settings')).toBeNull();
+    tap('tab-settings');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Settings');
+    expect(find('shell-list')!.getAttribute('class')).toBe('shell__tab shell__tab--away');
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+
+    fetchMock.mockClear();
+    tap('tab-list');
+    expect(container.querySelector(TITLE)!.textContent).toBe('List');
+    // The same one, where it was: nothing was read again to show it.
+    expect(find('list-scroll')).toBe(list);
+    expect(find('list-generate-card')).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(urls().filter((url) => url.endsWith('/v1/list'))).toEqual([]);
+  });
+
+  it('asks the api each thing once when it is back in front, whatever says so', async () => {
+    await signedInApp();
+    tap('tab-groceries');
+    await waitFor(() => expect(urls()).toContain('http://api.test/v1/groceries'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    fetchMock.mockClear();
+    const emitter = lynx.getJSModule('GlobalEventEmitter');
+    forgetShown();
+    ['onEnterForeground', 'onShow', 'viewAppeared', 'onShow'].forEach((event) =>
+      emitter.emit(event, [])
+    );
+    await waitFor(() => expect(urls()).toHaveLength(4));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(urls().sort()).toEqual([
+      'http://api.test/v1/account',
+      'http://api.test/v1/groceries',
+      'http://api.test/v1/settings',
+      'http://api.test/v1/tutorial',
+    ]);
+  });
+
+  it('no longer reads a tutorial that is done as the tabs change', async () => {
+    tutorial.steps.forEach((step) => (step.completed = true));
+    tutorial.completed = true;
+    await signedInApp();
+    await waitFor(() => expect(find('tutorial')).not.toBeNull());
+    fetchMock.mockClear();
+    tap('tab-dishes');
+    tap('tab-recipes');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(urls().filter((url) => url.endsWith('/v1/tutorial'))).toEqual([]);
+    tutorial.steps.forEach((step) => (step.completed = step.step === 'recipe'));
+    tutorial.completed = false;
   });
 
   it('speaks French on a French device', async () => {
     lynx.__globalProps = { language: 'fr-FR' };
     const { container } = await signedInApp();
-    expect(container.querySelector('.h1')!.textContent).toBe('Recettes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Recettes');
   });
 
   it('is dark when the system is', async () => {
@@ -202,7 +273,7 @@ describe('main, signed in', () => {
     tap('offline-retry');
     await waitFor(() => expect(urls()).toContain('http://api.test/v1/groceries/items/salt/check'));
     await waitFor(() => expect(local.get('groceries.waiting')).toBe('{}'));
-    expect(container().querySelector('.h1')!.textContent).toBe('Recipes');
+    expect(container().querySelector(TITLE)!.textContent).toBe('Recipes');
   });
 
   it('shows the step of the tutorial the user is at above every tab, and leads to where it is done', async () => {
@@ -214,7 +285,7 @@ describe('main, signed in', () => {
 
     tap('tutorial-steps');
     tap('tutorial-groceries-open');
-    expect(container().querySelector('.h1')!.textContent).toBe('Groceries');
+    expect(container().querySelector(TITLE)!.textContent).toBe('Groceries');
     expect(find('tutorial')).not.toBeNull();
     // Where the user already is.
     expect(find('tutorial-groceries-open')).toBeNull();
@@ -250,7 +321,7 @@ describe('main, signed in', () => {
   it('is read in the language the user chose, whatever the device speaks', async () => {
     api('fr');
     const { container } = await signedInApp();
-    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Recettes'));
+    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Recettes'));
     expect(urls().sort()).toEqual([
       'http://api.test/v1/account',
       'http://api.test/v1/settings',
@@ -268,7 +339,7 @@ describe('main, signed in', () => {
     );
     const { container } = render(<App />);
     await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
-    expect(container.querySelector('.h1')!.textContent).toBe('Recettes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Recettes');
   });
 
   it('goes back to the language of the device once the user chose none', async () => {
@@ -277,7 +348,7 @@ describe('main, signed in', () => {
       JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
     );
     const { container } = render(<App />);
-    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Recipes'));
+    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Recipes'));
     expect(JSON.parse(store.get('session')!).language).toBeUndefined();
   });
 
@@ -287,7 +358,7 @@ describe('main, signed in', () => {
     await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
     fetchMock.mockResolvedValue(answer(204));
     tap('settings-language-fr');
-    await waitFor(() => expect(container.querySelector('.h1')!.textContent).toBe('Réglages'));
+    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Réglages'));
     const [url, init] = fetchMock.mock.calls.at(-1)!;
     expect(String(url)).toBe('http://api.test/v1/settings/language');
     expect(JSON.parse(String(init!.body))).toEqual({ language: 'fr' });

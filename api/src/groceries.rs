@@ -41,6 +41,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(groceries))
         .routes(routes!(check, uncheck))
+        .routes(routes!(check_all))
         .routes(routes!(adjust, unadjust))
 }
 
@@ -92,6 +93,26 @@ struct QuantityBody {
     #[validate(range(min = 0.001, max = 1000000.0))]
     #[schema(example = 500)]
     quantity: f64,
+}
+
+/// What a user says of one item among several.
+#[derive(Deserialize, Serialize, Validate, ToSchema)]
+struct CheckBody {
+    /// The item's id.
+    #[validate(length(min = 1, max = 64))]
+    #[schema(example = "5e0f2c1d9a7b4e3f8a6c0b1d2e3f4a5b")]
+    id: String,
+    /// In the basket, or to buy again.
+    checked: bool,
+}
+
+/// What a user says of several items at once.
+#[derive(Deserialize, Validate, ToSchema)]
+struct ChecksBody {
+    /// The items, 200 at most. Of an item that is there twice, the last
+    /// stands.
+    #[validate(length(min = 1, max = 200, code = "too_many"), nested)]
+    items: Vec<CheckBody>,
 }
 
 /// The item `id` of the groceries of `owner_id`, as the list now calls for
@@ -200,6 +221,50 @@ async fn uncheck(
     let item = item(&state, owner_id, &id).await?;
     model::check(&state.executor, owner_id, &item, false).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Puts several items of the groceries in the basket, or back
+///
+/// What was said of them while the api could not be reached, all at
+/// once: each item is put in the basket (`checked`) or back among what is
+/// to buy, as its own route would, in one write. An item the list calls
+/// for no more is left out, and refuses nothing of the others.
+#[utoipa::path(
+    put,
+    path = "/groceries/checks",
+    tag = GROCERIES,
+    security(("session" = [])),
+    request_body = ChecksBody,
+    responses((status = NO_CONTENT, description = "The items are as they were said"))
+)]
+async fn check_all(
+    State(state): State<AppState>,
+    session: Session,
+    Body(form): Body<ChecksBody>,
+) -> ApiResult<StatusCode> {
+    let owner_id = &session.user.id;
+    // The whole groceries once, whatever the number of items: as this
+    // node holds them, and through the cluster when it does not know one.
+    let mut items = items::of(&state.reads(), Some(&state.db), owner_id, None).await?;
+    if !known(&items, &form.items) {
+        items = items::of(&state.executor, None, owner_id, None).await?;
+    }
+    let mut said: Vec<(items::Item, bool)> = Vec::new();
+    for one in &form.items {
+        let Some(item) = items.iter().find(|item| item.id == one.id) else {
+            continue;
+        };
+        said.retain(|(other, _)| other.id != item.id);
+        said.push((item.clone(), one.checked));
+    }
+    model::check_all(&state.executor, owner_id, &said).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether the list calls for every item of `said`.
+fn known(items: &[items::Item], said: &[CheckBody]) -> bool {
+    said.iter()
+        .all(|one| items.iter().any(|item| item.id == one.id))
 }
 
 /// Sets how much of an item the user buys

@@ -6,7 +6,7 @@ import { onOfflineChange } from '../../lib/api/reachability.js';
 import { imageUrl } from '../../lib/api/recipes.js';
 import { lastChange } from '../../lib/changes.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
-import { useShown } from '../../lib/lifecycle.js';
+import { STALE_MS, useFront } from '../../lib/lifecycle.js';
 import { keepListed } from '../../lib/listed.js';
 import { push } from '../../lib/nav.js';
 import { keepRead, keptRead } from '../../lib/reads.js';
@@ -18,6 +18,7 @@ import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { Loading } from '../../ui/Loading.js';
 import { TextField } from '../../ui/TextField.js';
+import { TabPage, type TabProps } from './tab.js';
 import '../../ui/RecipeCard.css';
 import './List.css';
 
@@ -79,7 +80,7 @@ function shown(entry: Entry) {
  * connection is shown so at once, and the api told later (`lib/writes.ts`);
  * generating takes the api.
  */
-export function List() {
+export function List({ active = true, above }: TabProps) {
   // The meals as the api last said them: `null` until it or the device did.
   const [said, setSaid] = useState<Entry[] | null>(null);
   const [unread, setUnread] = useState<unknown>(null);
@@ -108,12 +109,15 @@ export function List() {
   const turn = useRef(0);
   // The marks the other screens left when the list was last read.
   const seen = useRef('');
+  // When the api last said the list.
+  const readAt = useRef(0);
 
   /** The list as the api says it, kept for the next time, and its recipes. */
   const hold = async (list: Kept) => {
     // Something that answers in the place of the api says no list.
     if (!Array.isArray(list?.entries)) return;
     await keepRead('list', list);
+    readAt.current = Date.now();
     setSaid(list.entries);
     setUnread(null);
     void keepListed(list.entries);
@@ -125,13 +129,19 @@ export function List() {
     if (Array.isArray(list?.entries)) setSaid(list.entries);
   };
 
+  // How many times the list is being read.
+  const asking = useRef(0);
+
   const load = () => {
     const asked = ++turn.current;
+    asking.current++;
     afterWrites(getList).then(
       (list) => {
+        asking.current--;
         if (asked === turn.current) void hold(list);
       },
       (err: unknown) => {
+        asking.current--;
         if (asked !== turn.current) return;
         setUnread(err);
       }
@@ -148,7 +158,8 @@ export function List() {
     load();
     // The api answers again: it is asked what it could not say.
     return onOfflineChange((offline) => {
-      if (!offline && missed.current) load();
+      // Unless it is the answer to what is being asked that says so.
+      if (!offline && missed.current && asking.current === 0) load();
     });
   }, []);
 
@@ -158,16 +169,19 @@ export function List() {
     void showKept();
   }, [waiting]);
 
-  // Back in front: read again when a screen pushed on top picked a meal, or
-  // wrote one of the dishes or of the recipes. The list reads as the last
-  // command left it: once is enough.
-  useShown(() => {
+  // In front again: read again when another screen picked a meal, or wrote
+  // one of the dishes or of the recipes, and when it was read long ago. The
+  // list reads as the last command left it: at once, and once.
+  useFront(active, () => {
     void marks().then((mark) => {
-      if (mark === seen.current) return;
-      seen.current = mark;
-      setDone(null);
-      setFailure(null);
-      load();
+      if (mark !== seen.current) {
+        seen.current = mark;
+        setDone(null);
+        setFailure(null);
+        load();
+      } else if (Date.now() - readAt.current > STALE_MS) {
+        load();
+      }
     });
   });
 
@@ -254,7 +268,7 @@ export function List() {
   const offline = unread instanceof NetworkError && entries !== null;
 
   return (
-    <>
+    <TabPage id="list-scroll" above={above}>
       {drawing ? (
         <view id="list-generate-card" className="card list__generate">
           <text className="body">{t('list.generate.hint')}</text>
@@ -463,6 +477,6 @@ export function List() {
           </view>
         );
       })}
-    </>
+    </TabPage>
   );
 }

@@ -19,7 +19,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, find, tap, type } from '../../test/screen.js';
+import { answer, comeBack, find, scrollToEnd, tap, type } from '../../test/screen.js';
 import { Recipes } from './Recipes.js';
 
 const soup = {
@@ -49,11 +49,6 @@ const fetchMock = vi.fn<typeof fetch>();
 
 function urls(): string[] {
   return fetchMock.mock.calls.map(([url]) => String(url));
-}
-
-/** The container is back in front. */
-function show() {
-  lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
 }
 
 beforeEach(() => {
@@ -102,6 +97,22 @@ describe('recipes', () => {
     expect(urls()[1]).toBe('http://api.test/v1/recipes?after=c1');
     expect(find('recipe-r1')).not.toBeNull();
     expect(find('recipes-more')).toBeNull();
+  });
+
+  it('reads the page that follows as the end of the list is scrolled to, once', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [soup], next: 'c1' }));
+    render(<Recipes />);
+    await waitFor(() => expect(find('recipes-more')).not.toBeNull());
+
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [bread] }));
+    scrollToEnd('recipes-list');
+    scrollToEnd('recipes-list');
+    await waitFor(() => expect(find('recipe-r2')).not.toBeNull());
+    expect(urls()).toEqual(['http://api.test/v1/recipes', 'http://api.test/v1/recipes?after=c1']);
+
+    // There is no page after the last.
+    scrollToEnd('recipes-list');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('searches what is typed, once it is typed', async () => {
@@ -156,14 +167,72 @@ describe('recipes', () => {
     render(<Recipes />);
     await waitFor(() => expect(find('recipes-none')).not.toBeNull());
 
-    show();
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Written a while ago: the list of the api has followed.
+    fetchMock.mockResolvedValue(answer(200, { recipes: [soup] }));
+    kept.set('changed.recipes', String(Date.now() - 5000));
+    comeBack();
+    await waitFor(() => expect(find('recipe-r1')).not.toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the list of the api to have followed a recipe just written, and reads it once', async () => {
+    fetchMock.mockResolvedValue(answer(200, { recipes: [] }));
+    render(<Recipes />);
+    await waitFor(() => expect(find('recipes-none')).not.toBeNull());
+
+    fetchMock.mockResolvedValue(answer(200, { recipes: [soup] }));
+    await noteChange('recipes');
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(find('recipe-r1')).not.toBeNull(), { timeout: 3000 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks nothing while another tab is shown, and reads again when it comes back changed', async () => {
+    fetchMock.mockResolvedValue(answer(200, { recipes: [] }));
+    const { rerender } = render(<Recipes active={true} />);
+    await waitFor(() => expect(find('recipes-none')).not.toBeNull());
+
+    rerender(<Recipes active={false} />);
+    kept.set('changed.recipes', String(Date.now() - 5000));
+    comeBack();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockResolvedValue(answer(200, { recipes: [soup] }));
-    await noteChange('recipes');
-    show();
+    rerender(<Recipes active={true} />);
     await waitFor(() => expect(find('recipe-r1')).not.toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again what was read long ago, and leaves the pages read since when nothing changed', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [soup], next: 'c1' }));
+    render(<Recipes />);
+    await waitFor(() => expect(find('recipes-more')).not.toBeNull());
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [bread] }));
+    tap('recipes-more');
+    await waitFor(() => expect(find('recipe-r2')).not.toBeNull());
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 120_000);
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [soup], next: 'c1' }));
+    comeBack();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(find('recipe-r2')).not.toBeNull();
+
+    // Written on another device meanwhile.
+    vi.setSystemTime(Date.now() + 120_000);
+    fetchMock.mockResolvedValueOnce(answer(200, { recipes: [bread] }));
+    comeBack();
+    await waitFor(() => expect(find('recipe-r1')).toBeNull());
+    expect(find('recipe-r2')).not.toBeNull();
   });
 
   it('lists the recipes the device has read while the api cannot be reached', async () => {

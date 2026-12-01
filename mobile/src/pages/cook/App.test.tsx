@@ -27,7 +27,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap } from '../../test/screen.js';
 import { App } from './App.js';
 
 const soup = {
@@ -178,7 +178,7 @@ describe('cook', () => {
     // At its time the system rings: the alarm is left alone.
     // The countdown stood still meanwhile: it is counted again once in front.
     vi.setSystemTime(1_700_000);
-    act(() => lynx.getJSModule('GlobalEventEmitter').emit('onShow', []));
+    act(() => comeBack());
     expect(text('cook-timer-rung')).toBe('Time is up');
     expect(cancel).not.toHaveBeenCalled();
 
