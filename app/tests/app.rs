@@ -4340,6 +4340,40 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     assert!(page.contains("data-done=\"changed\""), "{page}");
     assert_eq!(items(&page).len(), 2, "{page}");
 
+    // The script says an item at an address that answers without a page:
+    // put there it is checked, deleted from it unchecked.
+    assert!(
+        page.contains("data-changed-at=\"/groceries?done=changed\""),
+        "{page}"
+    );
+    let said = format!("/groceries/{flour}/check");
+    for (method, checked) in [("PUT", "true"), ("PUT", "true"), ("DELETE", "false")] {
+        let answer = cook.send(&router, method, &said, None).await;
+        assert_eq!(
+            (
+                answer.status,
+                answer.body.as_str(),
+                answer.location.as_str()
+            ),
+            (StatusCode::NO_CONTENT, "", ""),
+            "{method}"
+        );
+        let page = cook.get(&router, GROCERIES).await.body;
+        assert!(
+            item(&page, flour).contains(&format!("data-checked=\"{checked}\"")),
+            "{method}: {page}"
+        );
+    }
+    // An item the list no longer calls for is a conflict, which the script
+    // answers by reading the groceries again.
+    let answer = cook
+        .send(&router, "PUT", &format!("/groceries/{eggs}/check"), None)
+        .await;
+    assert_eq!(
+        (answer.status, answer.body.as_str()),
+        (StatusCode::CONFLICT, "")
+    );
+
     // A rewritten recipe is in the groceries too.
     let rewritten = json!({
         "title": "Bread",
@@ -4393,6 +4427,10 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     );
     let answer = Browser::reading("en")
         .post(&router, &format!("/groceries/{flour}/check"), &[])
+        .await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN));
+    let answer = Browser::reading("en")
+        .send(&router, "PUT", &format!("/groceries/{flour}/check"), None)
         .await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN));
 

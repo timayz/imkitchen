@@ -8,9 +8,10 @@
 //!
 //! An item is checked once it is in the basket, and unchecked to buy it
 //! again: a command of the api's, so it is checked on every device. Without
-//! a script each item is a form that posts to its page; with it
-//! (`groceries.js`) the item is checked at once and the command sent behind
-//! the page, which is not read again.
+//! a script each item is a form that posts to its page, which sends the
+//! browser back to the groceries; with it (`groceries.js`) the item is
+//! checked at once and the command sent behind the page, to an address that
+//! answers without a page: nothing is read again.
 //!
 //! The script says nothing itself: every sentence it shows is in the page,
 //! in the language it is read in.
@@ -25,7 +26,7 @@ use topcoat::{
     asset::{Asset, asset},
     context::Cx,
     metadata::Metadata,
-    router::{error::see_other, href, page, path_param, query_params},
+    router::{StatusCode, error::see_other, href, page, path_param, query_params, route},
     view::{View, component, view},
 };
 
@@ -76,11 +77,21 @@ pub(crate) async fn standing(cx: &Cx) -> Result<Vec<Grocery>> {
     .await
 }
 
+/// What became of an item said in the basket, or out of it.
+enum Said {
+    /// The api did it.
+    Done,
+    /// The list changed since the page was read, and calls for no such
+    /// item any more.
+    Changed,
+    /// The api did not do it.
+    Failed(Failure),
+}
+
 /// Puts the item of the address in the basket (`checked`) or back among
-/// what is to buy, then sends the browser back to the groceries, which show
-/// what the api did, once it noted the step of the tutorial when the item
-/// changed; or says what the api refused.
-async fn said(cx: &Cx, checked: bool) -> Result<Failure> {
+/// what is to buy, and says what became of it, once the api noted the step
+/// of the tutorial when the item changed.
+async fn said(cx: &Cx, checked: bool) -> Result<Said> {
     let language = language(cx);
     let id = item_id(cx);
     // An item said as it already was writes nothing, and does no step of
@@ -106,15 +117,41 @@ async fn said(cx: &Cx, checked: bool) -> Result<Failure> {
             if changes {
                 tutorial::noted(cx, Step::Groceries).await;
             }
-            Err(see_other(href!(show).resolve(cx)).into())
+            Ok(Said::Done)
         }
-        // The list changed since the page was read, and calls for no such
-        // item any more: the groceries are shown as they now stand.
-        Err(CommandError::Refused(refusal)) if refusal.code == ITEM_NOT_FOUND => {
-            Err(see_other(href!(show).query([("done", CHANGED)]).resolve(cx)).into())
-        }
-        Err(err) => Failure::of(cx, err),
+        Err(CommandError::Refused(refusal)) if refusal.code == ITEM_NOT_FOUND => Ok(Said::Changed),
+        Err(err) => Failure::of(cx, err).map(Said::Failed),
     }
+}
+
+/// Where the groceries say the list changed since the page was read.
+fn changed(cx: &Cx) -> String {
+    href!(show)
+        .query([("done", CHANGED)])
+        .resolve(cx)
+        .to_string()
+}
+
+/// What a form answers an item said with: the browser is sent back to the
+/// groceries, which show what the api did, or as they now stand when the
+/// list changed; or what the api refused, for the page to say.
+async fn posted(cx: &Cx, checked: bool) -> Result<Failure> {
+    match said(cx, checked).await? {
+        Said::Done => Err(see_other(href!(show).resolve(cx)).into()),
+        Said::Changed => Err(see_other(changed(cx)).into()),
+        Said::Failed(failure) => Ok(failure),
+    }
+}
+
+/// What the script is answered an item said with: no page, the status says
+/// it all. A list that changed is a conflict, and the script reads the
+/// groceries again.
+async fn told(cx: &Cx, checked: bool) -> Result<StatusCode> {
+    Ok(match said(cx, checked).await? {
+        Said::Done => StatusCode::NO_CONTENT,
+        Said::Changed => StatusCode::CONFLICT,
+        Said::Failed(failure) => failure.status(),
+    })
 }
 
 #[page(with(Metadata::new().title(t!(groceries_meta_title))))]
@@ -122,20 +159,32 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     Ok(view! { content(failure: None) })
 }
 
-/// Puts an item in the basket.
+/// Puts an item in the basket, for a form.
 #[page(POST "./{item_id}/check", with(Metadata::new().title(t!(groceries_meta_title))))]
 async fn check(cx: &Cx) -> Result<impl View> {
-    let failure = said(cx, true).await?;
+    let failure = posted(cx, true).await?;
 
     Ok(view! { content(failure: Some(failure)) })
 }
 
-/// Takes an item out of the basket: it is to buy again.
+/// Takes an item out of the basket, for a form: it is to buy again.
 #[page(POST "./{item_id}/uncheck", with(Metadata::new().title(t!(groceries_meta_title))))]
 async fn uncheck(cx: &Cx) -> Result<impl View> {
-    let failure = said(cx, false).await?;
+    let failure = posted(cx, false).await?;
 
     Ok(view! { content(failure: Some(failure)) })
+}
+
+/// Puts an item in the basket, for the script.
+#[route(PUT "./{item_id}/check")]
+async fn put_in(cx: &Cx) -> Result<StatusCode> {
+    told(cx, true).await
+}
+
+/// Takes an item out of the basket, for the script.
+#[route(DELETE "./{item_id}/check")]
+async fn taken_out(cx: &Cx) -> Result<StatusCode> {
+    told(cx, false).await
 }
 
 /// An item of the groceries, as it is shown.
@@ -182,13 +231,15 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
         .collect();
     let total = rows.len();
     let checked = rows.iter().filter(|row| row.checked).count();
+    let changed_at = changed(cx);
     let changed = failure.is_none()
         && query_params::<Query>(cx)
             .ok()
             .is_some_and(|query| query.done.as_deref() == Some(CHANGED));
 
     Ok(view! {
-        <main class="page" data-groceries="">
+        // Where the script goes when the list changed under it.
+        <main class="page" data-groceries="" data-changed-at=(changed_at)>
             <h1 class="h1">(t!(groceries_title))</h1>
             <p class="small mt-3">(t!(groceries_text))</p>
             if changed {
@@ -256,6 +307,8 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                         <form
                             method="post"
                             action=(if row.checked { row.uncheck.as_str() } else { row.check.as_str() })
+                            // The script says both to the first: put there, or
+                            // deleted from it.
                             data-check=(row.check.as_str())
                             data-uncheck=(row.uncheck.as_str())
                         >
