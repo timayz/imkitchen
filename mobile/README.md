@@ -27,7 +27,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/theme.ts`, `src/styles/tokens.css`, `src/lib/tokens.ts` | Light and dark themes following the system, in the design tokens of imkitchen (`design/tokens.toml`, written here by `make tokens`); a screen only uses the tokens (below) |
 | `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, what a step takes, meter, loading shape, empty state, tab bar, offline banner, what puts a meal on the list) |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
-| `src/lib/api/auth.ts` | Registering, signing in and out, who the session signs in, and their account: name, password, the other devices |
+| `src/lib/api/auth.ts` | Registering, signing in and out, a forgotten password, who the session signs in, and their account: name, password, the other devices |
 | `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
@@ -317,7 +317,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated once confirmed, for so many meals and people, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
+| `main` | `tab?` | The sign-in form (sign in, create an account, set a new password for one forgotten) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated once confirmed, for so many meals and people, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
 | `about` | — | Version of the app and what the host reports (platform, language, theme); in a build with the development tools, the way to the gallery |
 | `gallery` | `section?` | Development only (below): every component and every token, a section a screen |
 | `recipe` | `id` | A recipe, all it says; put on the list for so many people, edit, delete (confirmed) |
