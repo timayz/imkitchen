@@ -17,6 +17,33 @@ export function ingredientAmount(ingredient: Ingredient): string {
   return ingredient.unit ? `${quantity} ${ingredient.unit}` : quantity;
 }
 
+/** The most a meal is cooked for, as the api has it. */
+const MAX_SERVINGS = 1000;
+
+/** For how many an address says a recipe is cooked: `undefined` when it says nothing sound. */
+export function servingsOf(param: string | undefined): number | undefined {
+  const servings = Number((param ?? '').trim() || NaN);
+  return Number.isInteger(servings) && servings >= 1 && servings <= MAX_SERVINGS
+    ? servings
+    : undefined;
+}
+
+/**
+ * What a recipe written for `written` people takes when it is cooked for
+ * `cooked`, in the order it lists it: to two decimals, as `app` shows it.
+ */
+export function takenFor(ingredients: Ingredient[], written: number, cooked: number): Ingredient[] {
+  if (written <= 0 || written === cooked) return ingredients;
+  return ingredients.map((ingredient) =>
+    ingredient.quantity === undefined
+      ? ingredient
+      : {
+          ...ingredient,
+          quantity: Math.round(((ingredient.quantity * cooked) / written) * 100) / 100,
+        }
+  );
+}
+
 /** How many recipes a dish is made of: `3 recipes`, `1 recipe`, `No recipe`. */
 export function recipesCount(count: number): string {
   if (count === 0) return t('dish.recipes_count.none');

@@ -25,6 +25,8 @@ export interface Cooking {
   /** What the recipe was when it was last shown, for the app to say it. */
   title: string;
   steps: number;
+  /** How many it is cooked for, when it was started from a meal of the list. */
+  servings?: number;
 }
 
 /**
@@ -130,6 +132,7 @@ export async function cookingOf(id: string): Promise<Cooking | null> {
     timers: left.timers && typeof left.timers === 'object' ? left.timers : {},
     title: typeof left.title === 'string' ? left.title : '',
     steps: typeof left.steps === 'number' ? left.steps : 0,
+    servings: typeof left.servings === 'number' ? left.servings : undefined,
   };
 }
 
