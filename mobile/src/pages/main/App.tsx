@@ -1,4 +1,4 @@
-import { useEffect, useState } from '@lynx-js/react';
+import { type ReactNode, useEffect, useState } from '@lynx-js/react';
 
 import dishesIcon from '../../assets/icons/dishes.png';
 import groceriesIcon from '../../assets/icons/groceries.png';
@@ -12,19 +12,20 @@ import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { pageParams } from '../../lib/nav.js';
 import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
+import { useWaiting } from '../../lib/waiting.js';
 import { sendWrites, startSending } from '../../lib/writes.js';
 import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
-import { Cooking } from './Cooking.js';
+import { Cooking, useCooked } from './Cooking.js';
 import { Dishes } from './Dishes.js';
 import { Groceries } from './Groceries.js';
 import { List } from './List.js';
 import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
-import { Tutorial } from './Tutorial.js';
-import { Waiting } from './Waiting.js';
+import { Tutorial, useTutorialWatch } from './Tutorial.js';
+import { Waiting, useRefused } from './Waiting.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
@@ -92,8 +93,14 @@ export function App() {
 /**
  * The shell: one native container hosting the tabs, each a screen of its
  * own feature. Screens opened from a tab are separate bundles, pushed on top.
- * Above every tab, the step of the tutorial the user is at, and the recipes
- * being cooked, to come back to.
+ * At the top of every tab, the step of the tutorial the user is at, and the
+ * recipes being cooked, to come back to.
+ *
+ * A tab is drawn the first time it is shown, and stays: the others are only
+ * hidden, so that coming back to one shows it at once, as it was left, with
+ * what it had read, what was typed in it and where it was scrolled to. Each
+ * scrolls on its own. A hidden tab asks the api nothing; one that comes in
+ * front again reads what may have changed (`useFront`).
  *
  * Whatever the tab, what was done without a connection is sent once the
  * api answers again: the commands that wait (`lib/writes.ts`), then the
@@ -102,7 +109,20 @@ export function App() {
  */
 function Shell({ session }: { session: Session }) {
   const [tab, setTab] = useState<TabKey>(initialTab);
+  // The tabs that were shown, and are kept as they were left.
+  const [opened, setOpened] = useState<TabKey[]>(() => [tab]);
   const [offline, setOffline] = useState(isOffline);
+  // What every tab shows at its top is kept here, once for them all.
+  const cooked = useCooked();
+  const waiting = useWaiting();
+  const refused = useRefused();
+  const [steps, setSteps] = useState(false);
+  useTutorialWatch(tab);
+
+  const select = (key: TabKey) => {
+    setTab(key);
+    setOpened((had) => (had.includes(key) ? had : [...had, key]));
+  };
 
   useEffect(() => onOfflineChange(setOffline), []);
 
@@ -134,7 +154,7 @@ function Shell({ session }: { session: Session }) {
     try {
       lynx
         .createSelectorQuery()
-        .select('#shell-scroll')
+        .select('#settings-scroll')
         .invoke({ method: 'scrollTo', params: { offset: 0, smooth: true } })
         .exec();
     } catch {
@@ -148,31 +168,47 @@ function Shell({ session }: { session: Session }) {
     icon: ICONS[key],
   }));
 
+  /** What the tab `key` shows at its top, above what it is. */
+  const above = (key: TabKey): ReactNode => (
+    <>
+      <Tutorial tab={tab} onTab={select} all={steps} onAll={setSteps} />
+      <Cooking cooked={cooked} />
+      <Waiting waiting={waiting} refused={refused} />
+      <text className="h1">{t(`tabs.${key}`)}</text>
+    </>
+  );
+
+  const screen = (key: TabKey) => {
+    const shown = { active: key === tab, above: above(key) };
+    switch (key) {
+      case 'recipes':
+        return <Recipes {...shown} />;
+      case 'dishes':
+        return <Dishes {...shown} />;
+      case 'list':
+        return <List {...shown} />;
+      case 'groceries':
+        return <Groceries {...shown} />;
+      case 'settings':
+        return <Settings session={session} onTutorialRestart={toTop} {...shown} />;
+    }
+  };
+
   return (
     <Screen>
       {offline && <OfflineBanner onRetry={() => void refreshSession()} />}
       <view className="shell__body">
-        <scroll-view id="shell-scroll" className="shell__scroll" scroll-orientation="vertical">
-          <view className="content">
-            <Tutorial tab={tab} onTab={setTab} />
-            <Cooking />
-            <Waiting />
-            <text className="h1">{t(`tabs.${tab}`)}</text>
-            {tab === 'settings' ? (
-              <Settings session={session} onTutorialRestart={toTop} />
-            ) : tab === 'recipes' ? (
-              <Recipes />
-            ) : tab === 'dishes' ? (
-              <Dishes />
-            ) : tab === 'list' ? (
-              <List />
-            ) : (
-              <Groceries />
-            )}
+        {TABS.filter((key) => opened.includes(key)).map((key) => (
+          <view
+            key={key}
+            id={`shell-${key}`}
+            className={key === tab ? 'shell__tab' : 'shell__tab shell__tab--away'}
+          >
+            {screen(key)}
           </view>
-        </scroll-view>
+        ))}
       </view>
-      <BottomTabs tabs={tabs} active={tab} onSelect={setTab} />
+      <BottomTabs tabs={tabs} active={tab} onSelect={select} />
     </Screen>
   );
 }

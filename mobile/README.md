@@ -33,7 +33,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
 | `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
 | `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), for each recipe being cooked the step the user is on and the timers they started, and for each recipe read where the user was on its page (how far down, the step they tapped), so that it opens there again |
-| `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked that the api has not taken yet, sent once it answers again |
+| `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked since; a tap is one request, what was checked without a connection is sent together once the api answers again |
 | `src/lib/api/tutorial.ts`, `src/lib/tutorial.ts` | The tutorial of the user, which is the api's: read, skip, start over; held for the `main` bundle and read again each time it may have moved (below) |
 | `src/lib/reads.ts`, `src/lib/listed.ts` | What the api last said, kept on the device by resource for every screen to show at once and without a connection; the recipes of the meals of the list, read whole to be cooked without one (below) |
 | `src/lib/waiting.ts`, `src/lib/writes.ts` | The commands that can wait for the api: kept on the device in the order they were made, shown as done meanwhile, sent once it answers again (below) |
@@ -87,15 +87,29 @@ light and in dark (`ios-smoke` artifact).
 
 ### Adding a screen
 
-A tab is a component rendered by `src/pages/main/App.tsx`. A screen opened on
-top of the tabs is its own bundle, so it keeps the native back gesture: add
+A tab is a component rendered by `src/pages/main/App.tsx`, which draws it the
+first time it is shown and keeps it: the other tabs are only hidden
+(`visibility`, one over the other, so that each stays laid out), and coming
+back to one shows it at once with what it had read, what was typed in it and
+where it was scrolled to. Each tab scrolls on its own (`TabPage`, or a
+`<list>` for the recipes and the dishes, which draws the cards on the screen
+only and reads the page that follows as its end comes near) and puts what the
+shell hands it (`above`: the tutorial, what is being cooked, what waits, its
+title) at its top. A hidden tab asks the api nothing: it takes `active`, and
+reads again when it comes in front (`useFront`, `src/lib/lifecycle.ts`), only
+what may have changed.
+
+A screen opened on top of the tabs is its own bundle, so it keeps the native back gesture: add
 `src/pages/<name>/index.tsx`, declare it in `source.entry` of `app.config.ts`
 and in `Bundle` of `src/lib/nav.ts`, then open it with `push('<name>', params)`
 and read the parameters with `pageParams()`. Each bundle is its own JS
 runtime: nothing in memory survives a push. A screen that writes something a
 tab lists leaves a mark (`noteChange`, `src/lib/changes.ts`); the tab reads it
-when it is back in front (`useShown`) and reads its list again, twice: the
-lists of the api follow its commands a moment later.
+when it is in front again and reads its list again, once: the lists of the
+api follow its commands a moment later, so it waits until the mark is 1.5 s
+old (`settlesIn`). Without a mark, a tab only reads again what it read more
+than a minute ago (`STALE_MS`), and leaves what it shows as it is when the
+api says the same.
 
 Wrap every page in `Screen`, take every colour from `src/styles/tokens.css`
 and every text from `t()`.
@@ -131,10 +145,11 @@ from the settings.
 
 No command does a step for its own sake, and the api notes one a moment after
 the command that does it. So the tutorial is read again when the tab changes,
-when `main` is back in front (a screen pushed on top wrote a recipe), and
-1.5 s after any command of `main` went through (`onCommand` of the client),
-once more at 4 s should the api be late. Nothing is asked once it is skipped
-or done. It is kept on the device as the api last said it, so an app started
+once when `main` is back in front, and 1.5 s after any command of `main`
+went through (`onCommand` of the client) or after a screen pushed on top
+wrote what the step asks for (its mark), once more at 4 s should the api be
+late. Once it is skipped or done, nothing is asked as the tabs change or
+after a command, and back in front only when it was read over a minute ago. It is kept on the device as the api last said it, so an app started
 without a connection shows it where it was; skipped or started over then, it
 is so at once and the api is told later (below).
 
@@ -352,7 +367,15 @@ it without fetching anything (`POST /v1/recipes/import`).
   `timers.forEach(clearTimeout)` passes the index and the array too. Wrap it.
 - Sparkling (Android) tells a page it is back in front with its own
   `viewAppeared` global event; Lynx's `onShow` never comes. `useShown`
-  listens to both.
+  listens to both, and to `onEnterForeground`: several may tell of the same
+  return, which is said once (those within a second of the first are it).
+- A tab hidden with `display: none` is laid out anew when it is shown again,
+  and a `<list>` then scrolls to about where it was, not where it was:
+  `visibility: hidden` on tabs laid one over the other keeps it to the
+  pixel, takes no touch and is not read by TalkBack.
+- In vitest a `<list>` draws no item until asked: `find` of
+  `src/test/screen.ts` draws them all (`drawLists`), and `scrollToEnd` says
+  its end was reached.
 - A keyboard's confirm may fire twice in a row (a hardware Enter does), before
   the page has rendered again: what must not be sent twice is guarded by a
   ref, not by state.

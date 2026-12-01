@@ -46,3 +46,16 @@ export function getGroceries(): Promise<Groceries> {
 export function checkItem(id: string, checked: boolean): Promise<void> {
   return command(checked ? 'PUT' : 'DELETE', ['groceries', 'items', id, 'check']);
 }
+
+/** How many items `checkItems` says at once: what the api takes. */
+export const CHECKS_AT_ONCE = 200;
+
+/**
+ * Says of several items at once whether each is in the basket, in one
+ * request: what was checked while the api could not be reached. An item the
+ * list no longer calls for is left out by the api, which refuses nothing of
+ * the others.
+ */
+export function checkItems(items: { id: string; checked: boolean }[]): Promise<void> {
+  return command('PUT', ['groceries', 'checks'], { items });
+}

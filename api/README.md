@@ -233,6 +233,11 @@ is in the next answer.
   the user buys (`adjusted_quantity`, next to what the list calls for),
   `DELETE` goes back to what the list calls for. Each may be sent again:
   the same as it stands writes nothing.
+- `PUT /v1/groceries/checks` says it of several items at once, 200 at
+  most, in one write: `{ "items": [{ "id": "5e0f…", "checked": true }] }`.
+  It is for what was checked without a connection. An item the list no
+  longer calls for is left out and refuses nothing of the others; of one
+  that is there twice the last stands.
 - What is said of an item is said of the amount the list then called for,
   and holds for as long as it calls for that much. A list change that
   leaves an item as it was leaves it checked and adjusted; one that changes

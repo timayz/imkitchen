@@ -528,6 +528,75 @@ async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
 }
 
 #[tokio::test]
+async fn several_items_are_checked_in_one_write() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, user_id) = register(&api, &outbox, "alice@example.com").await;
+    let crepes = recipe(&api, &token, "Crêpes", 4, crepes()).await;
+    pick(&api, &token, json!({ "recipe_id": crepes })).await;
+    let flour = item_id(&api, &token, "Flour", Some("g")).await;
+    let eggs = item_id(&api, &token, "eggs", None).await;
+    let salt = item_id(&api, &token, "salt", None).await;
+    let checks = format!("{GROCERIES}/checks");
+    let said = |items: Value| Some(json!({ "items": items }));
+    let checked = |items: Vec<Value>| -> Vec<String> {
+        let in_basket = items.iter().filter(|item| item["checked"] == true);
+        in_basket
+            .map(|item| item["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // What was checked in the shop, without a connection: one write, of
+    // the items that are not as said yet. One the list does not call for
+    // is left out, and of one said twice the last stands.
+    check(&api, &token, &eggs).await;
+    let body = said(json!([
+        { "id": flour, "checked": true },
+        { "id": eggs, "checked": true },
+        { "id": "0".repeat(32), "checked": true },
+        { "id": salt, "checked": false },
+        { "id": salt, "checked": true },
+    ]));
+    call(&api, &token, Method::PUT, &checks, body.clone()).await;
+    assert_eq!(events(&api, &user_id).await, 3);
+    assert_eq!(
+        checked(shown(&api, &token).await),
+        ["eggs", "Flour", "salt"]
+    );
+    let stream = evento::read::<Groceries>(&user_id)
+        .execute(&api.state.executor)
+        .await
+        .unwrap();
+    let written: Vec<_> = stream.iter().map(|event| event.timestamp).collect();
+    assert_eq!(written[1], written[2], "one write: {written:?}");
+
+    // The same again writes nothing; back among what is to buy as well.
+    call(&api, &token, Method::PUT, &checks, body).await;
+    assert_eq!(events(&api, &user_id).await, 3);
+    let body = said(json!([{ "id": flour, "checked": false }, { "id": eggs, "checked": true }]));
+    call(&api, &token, Method::PUT, &checks, body).await;
+    assert_eq!(events(&api, &user_id).await, 4);
+    assert_eq!(checked(shown(&api, &token).await), ["eggs", "salt"]);
+
+    // Something is said, of no more items than a list holds.
+    let (status, body) = api
+        .call(Method::PUT, &checks, Some(&token), said(json!([])))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["fields"][0]["field"], "items", "{body}");
+    let many: Vec<Value> = (0..201)
+        .map(|_| json!({ "id": flour, "checked": true }))
+        .collect();
+    let (status, body) = api
+        .call(Method::PUT, &checks, Some(&token), said(json!(many)))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["fields"][0]["code"], "too_many", "{body}");
+    assert_eq!(events(&api, &user_id).await, 4);
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn groceries_are_their_user_s_alone() {
     let (api, outbox, _node, _dir) = start().await;
     let (alice, _) = register(&api, &outbox, "alice@example.com").await;
@@ -557,6 +626,10 @@ async fn groceries_are_their_user_s_alone() {
             "{method} {path}"
         );
     }
+    // Said of several, her item is none of his: left out.
+    let checks = format!("{GROCERIES}/checks");
+    let several = json!({ "items": [{ "id": flour, "checked": true }] });
+    call(&api, &bob, Method::PUT, &checks, Some(several.clone())).await;
     assert_eq!(events(&api, &bob_id).await, 0);
     let hers = shown(&api, &alice).await;
     assert!(hers.iter().all(|item| item["checked"] == false), "{hers:?}");
@@ -593,6 +666,7 @@ async fn groceries_are_their_user_s_alone() {
     // Nobody signed in reads or writes anything.
     for (method, path, body) in [
         (Method::GET, GROCERIES, None),
+        (Method::PUT, checks.as_str(), Some(several)),
         (Method::PUT, checking.as_str(), None),
         (Method::DELETE, checking.as_str(), None),
         (Method::PUT, adjusting.as_str(), Some(quantity)),

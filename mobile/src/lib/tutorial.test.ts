@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { store } = vi.hoisted(() => ({ store: new Map<string, string>() }));
+vi.mock('sparkling-storage', () => ({
+  getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
+    answer({ code: 1, data: { data: store.get(asked.key) } }),
+  setItem: (asked: { key: string; data: string }, answer: (res: unknown) => void) => {
+    store.set(asked.key, asked.data);
+    answer({ code: 1 });
+  },
+}));
+
 const api = vi.hoisted(() => ({
   getTutorial: vi.fn(),
   skipTutorial: vi.fn(async () => {}),
@@ -19,6 +29,8 @@ import {
   refreshTutorial,
   restart,
   skip,
+  tutorialShown,
+  watchTutorial,
 } from './tutorial.js';
 
 const STEPS: Step[] = ['recipe', 'plat', 'settings', 'list', 'groceries'];
@@ -36,6 +48,7 @@ let held: Tutorial | null = null;
 let stop = () => {};
 
 beforeEach(() => {
+  store.clear();
   vi.useFakeTimers();
   api.getTutorial.mockReset();
   api.skipTutorial.mockClear();
@@ -105,6 +118,63 @@ describe('the tutorial held', () => {
     followTutorial();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(api.getTutorial).toHaveBeenCalledTimes(1);
+  });
+
+  it('is read once when the container is back in front', async () => {
+    api.getTutorial.mockResolvedValue(tutorial());
+    await refreshTutorial();
+    await watchTutorial();
+
+    await tutorialShown();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.getTutorial).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the api to have noted the step a screen pushed on top just did', async () => {
+    api.getTutorial.mockResolvedValue(tutorial());
+    await refreshTutorial();
+    await watchTutorial();
+
+    // A recipe written half a second ago, the step the user is at.
+    store.set('changed.recipes', String(Date.now() - 500));
+    api.getTutorial.mockResolvedValue(tutorial(['recipe']));
+    await tutorialShown();
+    expect(api.getTutorial).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(held).toEqual(tutorial(['recipe']));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.getTutorial).toHaveBeenCalledTimes(2);
+
+    // A dish composed long ago: the api has noted it, it is asked now.
+    store.set('changed.plats', String(Date.now() - 60_000));
+    api.getTutorial.mockResolvedValue(tutorial(['recipe', 'plat']));
+    await tutorialShown();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.getTutorial).toHaveBeenCalledTimes(3);
+  });
+
+  it('is read once all the same when what was written is not what the step asks for', async () => {
+    api.getTutorial.mockResolvedValue(tutorial(['recipe']));
+    await refreshTutorial();
+    await watchTutorial();
+    store.set('changed.recipes', String(Date.now()));
+    await tutorialShown();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.getTutorial).toHaveBeenCalledTimes(2);
+  });
+
+  it('is left alone once it is over, until it was read long ago', async () => {
+    api.getTutorial.mockResolvedValue(tutorial(STEPS));
+    await refreshTutorial();
+    await watchTutorial();
+    await tutorialShown();
+    expect(api.getTutorial).toHaveBeenCalledTimes(1);
+
+    // Started over on another device meanwhile.
+    await vi.advanceTimersByTimeAsync(61_000);
+    api.getTutorial.mockResolvedValue(tutorial());
+    await tutorialShown();
+    expect(held).toEqual(tutorial());
   });
 
   it('is skipped at the api, the steps done staying done', async () => {

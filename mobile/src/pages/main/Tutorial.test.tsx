@@ -1,3 +1,4 @@
+import { useState } from '@lynx-js/react';
 import { render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +29,14 @@ import { waitingWrites } from '../../lib/waiting.js';
 import { sendWrites } from '../../lib/writes.js';
 import { answer, asked, find, refusal, tap } from '../../test/screen.js';
 import type { TabKey } from './App.js';
-import { Tutorial } from './Tutorial.js';
+import { Tutorial as Card, useTutorialWatch } from './Tutorial.js';
+
+/** The card, with what the shell keeps for it. */
+function Tutorial({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => void }) {
+  const [all, setAll] = useState(false);
+  useTutorialWatch(tab);
+  return <Card tab={tab} onTab={onTab} all={all} onAll={setAll} />;
+}
 
 const STEPS = ['recipe', 'plat', 'settings', 'list', 'groceries'];
 

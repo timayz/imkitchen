@@ -20,7 +20,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 import { setOffline } from '../../lib/api/reachability.js';
 import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap, type } from '../../test/screen.js';
 import { waitingWrites } from '../../lib/waiting.js';
 import { say, sendWrites } from '../../lib/writes.js';
 import { List } from './List.js';
@@ -55,11 +55,6 @@ const tuesday = { id: 'e2', servings: 1, recipe: bread };
 const settings = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
 
 const fetchMock = vi.fn<typeof fetch>();
-
-/** The container is back in front. */
-function show() {
-  lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
-}
 
 function texts(container: Element, selector: string): (string | null)[] {
   return [...container.querySelectorAll(selector)].map((el) => el.textContent);
@@ -250,20 +245,20 @@ describe('list', () => {
     render(<List />);
     await waitFor(() => expect(find('list-none')).not.toBeNull());
 
-    show();
+    comeBack();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockResolvedValue(answer(200, { entries: [tuesday] }));
     await noteChange('list');
-    show();
+    comeBack();
     await waitFor(() => expect(find('meal-e2')).not.toBeNull());
 
     // A recipe that was deleted left the list.
     fetchMock.mockResolvedValue(answer(200, { entries: [] }));
     await new Promise((resolve) => setTimeout(resolve, 2));
     await noteChange('recipes');
-    show();
+    comeBack();
     await waitFor(() => expect(find('meal-e2')).toBeNull());
   });
 

@@ -17,9 +17,8 @@ vi.mock('../../lib/secure-store.js', () => ({
   secretRemove: vi.fn(async () => {}),
 }));
 
-import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, find, tap, type } from '../../test/screen.js';
+import { answer, comeBack, find, tap, type } from '../../test/screen.js';
 import { say } from '../../lib/writes.js';
 import { Dishes } from './Dishes.js';
 
@@ -53,11 +52,6 @@ const fetchMock = vi.fn<typeof fetch>();
 
 function urls(): string[] {
   return fetchMock.mock.calls.map(([url]) => String(url));
-}
-
-/** The container is back in front. */
-function show() {
-  lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
 }
 
 beforeEach(() => {
@@ -154,20 +148,19 @@ describe('dishes', () => {
     render(<Dishes />);
     await waitFor(() => expect(find('dishes-none')).not.toBeNull());
 
-    show();
+    comeBack();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockResolvedValue(answer(200, { plats: [supper] }));
-    await noteChange('plats');
-    show();
+    kept.set('changed.plats', String(Date.now() - 5000));
+    comeBack();
     await waitFor(() => expect(find('dish-p1')).not.toBeNull());
 
     // A recipe that was deleted left the dish.
     fetchMock.mockResolvedValue(answer(200, { plats: [{ ...supper, recipes: [soup] }] }));
-    await new Promise((resolve) => setTimeout(resolve, 2));
-    await noteChange('recipes');
-    show();
+    kept.set('changed.recipes', String(Date.now() - 5000));
+    comeBack();
     await waitFor(() =>
       expect(find('dish-p1')!.querySelector('.rcard__meta')!.textContent).toBe('1 recipe')
     );

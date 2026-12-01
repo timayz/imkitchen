@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from '@lynx-js/react';
 import { NetworkError, errorMessage } from '../../lib/api/client.js';
 import { type Plat, type PlatPage, listPlats } from '../../lib/api/plats.js';
 import { onOfflineChange } from '../../lib/api/reachability.js';
-import { lastChange } from '../../lib/changes.js';
+import { lastChange, settlesIn } from '../../lib/changes.js';
 import { t } from '../../lib/i18n/index.js';
-import { useShown } from '../../lib/lifecycle.js';
+import { STALE_MS, useFront } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
 import { keepRead, keptRead } from '../../lib/reads.js';
 import { overPlats, useWaiting } from '../../lib/waiting.js';
@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { DishCard } from '../../ui/DishCard.js';
 import { TextField } from '../../ui/TextField.js';
+import { NEXT_PAGE_AT, type TabProps } from './tab.js';
 
 /** How long the search waits for the next keystroke before it asks. */
 const SEARCH_DELAY_MS = 350;
@@ -24,9 +25,15 @@ const SETTLE_MS = 1500;
  * The marks the other screens left about what the list shows: the dishes,
  * and the recipes they are made of.
  */
-async function marks(): Promise<string> {
-  const [plats, recipes] = await Promise.all([lastChange('plats'), lastChange('recipes')]);
-  return `${plats}/${recipes}`;
+function marks(): Promise<string[]> {
+  return Promise.all([lastChange('plats'), lastChange('recipes')]);
+}
+
+/** Whether `page` is what the list already starts with, and ends as it does. */
+function shows(shown: Plat[] | null, next: string | undefined, page: PlatPage): boolean {
+  if (shown === null || shown.length < page.plats.length) return false;
+  if (shown.length === page.plats.length && next !== page.next) return false;
+  return JSON.stringify(shown.slice(0, page.plats.length)) === JSON.stringify(page.plats);
 }
 
 /**
@@ -34,12 +41,16 @@ async function marks(): Promise<string> {
  * is typed searched in their names. A dish is opened and composed on a
  * screen of its own, pushed on top.
  *
+ * They are a `<list>`, read a page at a time as it is scrolled, and read
+ * again once when they come back in front changed or long after they were
+ * read, as the recipes are (`Recipes.tsx`).
+ *
  * The first page is kept on the device as the api last said it
  * (`lib/reads.ts`): it is shown at once, then as the api says it, and alone
  * when the api cannot be reached. A dish deleted without a connection is
  * no longer listed, and the api told later (`lib/writes.ts`).
  */
-export function Dishes() {
+export function Dishes({ active = true, above }: TabProps) {
   // `null` until the device or the api said them.
   const [read, setPlats] = useState<Plat[] | null>(null);
   // The dishes that wait to be deleted are already gone, and stay so once
@@ -54,6 +65,8 @@ export function Dishes() {
   const [next, setNext] = useState<string | undefined>(undefined);
   const [failure, setFailure] = useState<unknown>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Told apart from `loadingMore`, which only changes with the next render.
+  const reading = useRef(false);
   // What is typed, and what the dishes shown were searched for.
   const q = useRef('');
   const [searched, setSearched] = useState('');
@@ -62,14 +75,31 @@ export function Dishes() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The marks the other screens left when the list was last read.
   const seen = useRef('');
+  // When the api last said the first page, and what is shown since.
+  const readAt = useRef(0);
+  const shown = useRef<{ plats: Plat[] | null; next: string | undefined }>({
+    plats: null,
+    next: undefined,
+  });
+  shown.current = { plats: read, next };
 
-  /** Reads the first page again, in place of what is shown. */
-  const load = () => {
+  /**
+   * Reads the first page again, in place of what is shown; `quietly`, what
+   * is shown stays when the api says the same, pages read since included.
+   */
+  const load = (quietly = false) => {
     const asked = ++turn.current;
     const typed = q.current;
+    reading.current = false;
+    asking.current++;
     afterWrites(() => listPlats({ q: typed })).then(
       (page) => {
+        asking.current--;
         if (asked !== turn.current) return;
+        readAt.current = Date.now();
+        setFailure(null);
+        setLoadingMore(false);
+        if (quietly && shows(shown.current.plats, shown.current.next, page)) return;
         setSearched(typed);
         if (followed.current) {
           followed.current = false;
@@ -77,11 +107,10 @@ export function Dishes() {
         }
         setPlats(page.plats);
         setNext(page.next);
-        setFailure(null);
-        setLoadingMore(false);
         if (typed === '') void keepRead('plats', page);
       },
       (err: unknown) => {
+        asking.current--;
         if (asked !== turn.current) return;
         setFailure(err);
         setLoadingMore(false);
@@ -89,45 +118,57 @@ export function Dishes() {
     );
   };
 
+  // How many times the first page is being read.
+  const asking = useRef(0);
   // Whether the api did not answer the last thing it was asked.
   const unread = useRef(false);
   unread.current = failure !== null;
 
   const more = () => {
-    if (loadingMore || next === undefined) return;
+    if (reading.current || next === undefined) return;
+    reading.current = true;
     const asked = ++turn.current;
     setLoadingMore(true);
     listPlats({ q: q.current, after: next }).then(
       (page) => {
         if (asked !== turn.current) return;
-        setPlats((shown) => [...(shown ?? []), ...page.plats]);
+        reading.current = false;
+        setPlats((had) => [...(had ?? []), ...page.plats]);
         setNext(page.next);
         setFailure(null);
         setLoadingMore(false);
       },
       (err: unknown) => {
         if (asked !== turn.current) return;
+        reading.current = false;
         setFailure(err);
         setLoadingMore(false);
       }
     );
   };
 
-  const later = (ms: number) => {
+  const later = (ms: number, then: () => void = load) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(load, ms);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      then();
+    }, ms);
   };
 
+  /** Whether nothing is being read, nor about to be. */
+  const idle = () => timer.current === undefined && !reading.current;
+
   useEffect(() => {
-    void marks().then((mark) => (seen.current = mark));
+    void marks().then((mark) => (seen.current = mark.join('/')));
     // What the device keeps is shown at once, until the api answers.
     void keptRead<PlatPage>('plats').then((page) => {
-      if (Array.isArray(page?.plats)) setPlats((shown) => shown ?? page.plats);
+      if (Array.isArray(page?.plats)) setPlats((had) => had ?? page.plats);
     });
     load();
     // The api answers again: it is asked what it could not say.
     const stop = onOfflineChange((offline) => {
-      if (!offline && unread.current) load();
+      // Unless it is the answer to what is being asked that says so.
+      if (!offline && unread.current && asking.current === 0) load();
     });
     return () => {
       stop();
@@ -135,15 +176,17 @@ export function Dishes() {
     };
   }, []);
 
-  // Back in front: read again when a screen pushed on top wrote a dish or
-  // one of the recipes, and once more for the list of the api to have
-  // followed.
-  useShown(() => {
+  // In front again: read again when another screen wrote a dish or one of
+  // the recipes, once the list of the api has followed, or when it was read
+  // long ago.
+  useFront(active, () => {
     void marks().then((mark) => {
-      if (mark === seen.current) return;
-      seen.current = mark;
-      load();
-      later(SETTLE_MS);
+      if (mark.join('/') !== seen.current) {
+        seen.current = mark.join('/');
+        later(settlesIn(...mark));
+      } else if (idle() && Date.now() - readAt.current > STALE_MS) {
+        load(true);
+      }
     });
   });
 
@@ -155,11 +198,10 @@ export function Dishes() {
     waited.current = deleting;
     if (sent.length === 0) return;
     deleted.current = [...deleted.current, ...sent];
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
+    later(SETTLE_MS, () => {
       followed.current = true;
       load();
-    }, SETTLE_MS);
+    });
   }, [deleting.join()]);
 
   const search = (typed: string) => {
@@ -173,50 +215,76 @@ export function Dishes() {
   const offline = failure instanceof NetworkError && plats !== null && q.current === '';
 
   return (
-    <>
-      <Button id="dishes-new" label={t('dishes.new')} onTap={() => void push('dish-edit')} />
-      <TextField
-        id="dishes-search"
-        label={t('dishes.search')}
-        bare={true}
-        placeholder={t('dishes.search')}
-        value=""
-        onChange={search}
-        maxlength={100}
-        confirmType="search"
-        onConfirm={load}
-      />
-      {offline && (
-        <text id="dishes-offline" className="notice notice--quiet">
-          {t('offline.kept')}
-        </text>
-      )}
-      {failure !== null && !offline && (
-        <view className="failure">
-          <text id="dishes-error" className="notice notice--error">
-            {errorMessage(failure)}
-          </text>
-          <Button id="dishes-retry" kind="quiet" label={t('common.retry')} onTap={load} />
+    <list
+      id="dishes-list"
+      className="shell__scroll"
+      list-type="single"
+      span-count={1}
+      scroll-orientation="vertical"
+      lower-threshold-item-count={NEXT_PAGE_AT}
+      bindscrolltolower={more}
+    >
+      <list-item key="head" item-key="head">
+        <view className="listed listed--head">
+          {above}
+          <Button id="dishes-new" label={t('dishes.new')} onTap={() => void push('dish-edit')} />
+          <TextField
+            id="dishes-search"
+            label={t('dishes.search')}
+            bare={true}
+            placeholder={t('dishes.search')}
+            value=""
+            onChange={search}
+            maxlength={100}
+            confirmType="search"
+            onConfirm={() => load()}
+          />
+          {offline && (
+            <text id="dishes-offline" className="notice notice--quiet">
+              {t('offline.kept')}
+            </text>
+          )}
+          {failure !== null && !offline && (
+            <view className="failure">
+              <text id="dishes-error" className="notice notice--error">
+                {errorMessage(failure)}
+              </text>
+              <Button
+                id="dishes-retry"
+                kind="quiet"
+                label={t('common.retry')}
+                onTap={() => load()}
+              />
+            </view>
+          )}
+          {plats !== null && plats.length === 0 && (failure === null || offline) && (
+            <EmptyState
+              id="dishes-none"
+              text={t(searched === '' ? 'dishes.empty' : 'dishes.none_found')}
+            />
+          )}
         </view>
-      )}
-      {plats !== null && plats.length === 0 && (failure === null || offline) && (
-        <EmptyState
-          id="dishes-none"
-          text={t(searched === '' ? 'dishes.empty' : 'dishes.none_found')}
-        />
-      )}
-      {plats?.map((plat) => (
-        <DishCard key={plat.id} plat={plat} onTap={() => void push('dish', { id: plat.id })} />
+      </list-item>
+      {(plats ?? []).map((plat) => (
+        <list-item key={plat.id} item-key={`dish-${plat.id}`}>
+          <view className="listed">
+            <DishCard plat={plat} onTap={() => void push('dish', { id: plat.id })} />
+          </view>
+        </list-item>
       ))}
-      {next !== undefined && (
-        <Button
-          id="dishes-more"
-          kind="quiet"
-          label={t('dishes.more')}
-          onTap={more}
-          disabled={loadingMore}
-        />
-      )}
-    </>
+      <list-item key="foot" item-key="foot">
+        <view className="listed listed--foot">
+          {next !== undefined && (
+            <Button
+              id="dishes-more"
+              kind="quiet"
+              label={t('dishes.more')}
+              onTap={more}
+              disabled={loadingMore}
+            />
+          )}
+        </view>
+      </list-item>
+    </list>
   );
 }

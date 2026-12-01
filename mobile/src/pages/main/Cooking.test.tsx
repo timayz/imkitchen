@@ -13,8 +13,13 @@ vi.mock('sparkling-storage', () => ({
 }));
 
 import { endCooking, saveCooking } from '../../lib/cooking.js';
-import { find, tap } from '../../test/screen.js';
-import { Cooking } from './Cooking.js';
+import { comeBack, find, tap } from '../../test/screen.js';
+import { Cooking as Card, useCooked } from './Cooking.js';
+
+/** The card, with what the shell reads for it. */
+function Cooking() {
+  return <Card cooked={useCooked()} />;
+}
 
 beforeEach(() => {
   open.mockReset();
@@ -46,7 +51,7 @@ describe('being cooked', () => {
     render(<Cooking />);
     await waitFor(() => expect(find('cooking-r1')).not.toBeNull());
     await endCooking('r1');
-    lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
+    comeBack();
     await waitFor(() => expect(find('cooking')).toBeNull());
   });
 });

@@ -1,9 +1,44 @@
 .shell__body {
   flex: 1;
+  position: relative;
 }
 
+/* A tab that was shown stays as it was left: only hidden while another is.
+   The tabs lie one over the other, each laid out whether it is seen or not:
+   one taken out of the layout (`display: none`) is laid out anew when it
+   comes back, and a list then scrolls to about where it was. */
+.shell__tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.shell__tab--away {
+  visibility: hidden;
+}
+
+/* What a tab scrolls: a page of its own, or a list. */
 .shell__scroll {
   height: 100%;
+}
+
+/* An item of a list: as far from the edges and from the next as what a
+   page holds (`.content`). */
+.listed {
+  padding: 0 var(--space-5) var(--space-4) var(--space-5);
+}
+
+.listed--head {
+  padding-top: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.listed--foot {
+  padding-bottom: var(--space-5);
 }
 
 /* The sign-in form: the name of the app, then what the form does. */

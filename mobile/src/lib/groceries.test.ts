@@ -19,7 +19,7 @@ import { answer, asked, refusal } from '../test/screen.js';
 import { NetworkError } from './api/client.js';
 import type { Item } from './api/groceries.js';
 import { setOffline } from './api/reachability.js';
-import { check, keptGroceries, sendChecks, syncGroceries } from './groceries.js';
+import { check, keptGroceries, sendChecks, syncGroceries, tellChecks } from './groceries.js';
 
 const flour: Item = { id: 'flour', name: 'flour', unit: 'g', quantity: 350, checked: false };
 const salt: Item = { id: 'salt', name: 'salt', checked: false };
@@ -92,12 +92,16 @@ describe('groceries', () => {
     await sendChecks();
     expect(commands()).toEqual([]);
 
+    // Together: one request for the two of them.
     api([flour, salt]);
     await sendChecks();
-    expect(commands()).toEqual([
-      'PUT /v1/groceries/items/flour/check',
-      'PUT /v1/groceries/items/salt/check',
-    ]);
+    expect(commands()).toEqual(['PUT /v1/groceries/checks']);
+    expect(asked(fetchMock).at(-1)!.body).toEqual({
+      items: [
+        { id: 'flour', checked: true },
+        { id: 'salt', checked: true },
+      ],
+    });
     expect((await keptGroceries())!.waiting).toBe(0);
     expect((await keptGroceries())!.items.map((item) => item.checked)).toEqual([true, true]);
   });
@@ -132,39 +136,95 @@ describe('groceries', () => {
     expect(commands()).toEqual([]);
   });
 
-  it('forgets what the api says is of no item, and still tells the rest', async () => {
+  it('forgets what the api says is of no item', async () => {
     api([flour, salt]);
     await syncGroceries();
     await check(flour, true);
-    await check(salt, true);
-    fetchMock.mockImplementation(async (url, init) => {
-      if ((init?.method ?? 'GET') === 'GET') return answer(200, { items: [flour, salt] });
-      return String(url).includes('flour')
-        ? refusal(404, 'grocery_item_not_found', 'Your list calls for no such item.')
-        : answer(204);
-    });
+    fetchMock.mockImplementation(async (_url, init) =>
+      (init?.method ?? 'GET') === 'GET'
+        ? answer(200, { items: [flour, salt] })
+        : refusal(404, 'grocery_item_not_found', 'Your list calls for no such item.')
+    );
     const kept = await syncGroceries();
     expect(kept.waiting).toBe(0);
-    expect(kept.items.map((item) => item.checked)).toEqual([false, true]);
+    expect(kept.items.map((item) => item.checked)).toEqual([false, false]);
   });
 
-  it('keeps what the api did not take when it stops answering midway', async () => {
+  it('keeps what the api did not take when it stops answering', async () => {
     api([flour, salt]);
     await syncGroceries();
     await check(flour, true);
     await check(salt, true);
-    fetchMock.mockImplementation(async (url, init) => {
-      if ((init?.method ?? 'GET') === 'GET') return answer(200, { items: [flour, salt] });
-      return String(url).includes('flour') ? answer(204) : answer(499);
-    });
+    fetchMock.mockImplementation(async (_url, init) =>
+      (init?.method ?? 'GET') === 'GET' ? answer(200, { items: [flour, salt] }) : answer(499)
+    );
     await expect(syncGroceries()).rejects.toBeInstanceOf(NetworkError);
     expect(await keptGroceries()).toEqual({
       items: [
         { ...flour, checked: true },
         { ...salt, checked: true },
       ],
-      waiting: 1,
+      waiting: 2,
     });
+  });
+
+  it('tells the api of a tap in one request, without reading or rewriting the groceries', async () => {
+    api([flour, salt]);
+    await syncGroceries();
+    const items = store.get('groceries.items');
+    fetchMock.mockClear();
+
+    await check(flour, true);
+    await tellChecks();
+    expect(asked(fetchMock).map((one) => `${one.method} ${one.url}`)).toEqual([
+      'PUT http://api.test/v1/groceries/items/flour/check',
+    ]);
+    // The items are as the api last said them; the check is kept beside.
+    expect(store.get('groceries.items')).toBe(items);
+    expect(await keptGroceries()).toEqual({
+      items: [{ ...flour, checked: true }, salt],
+      waiting: 0,
+    });
+
+    // Nothing waits: nothing more is told.
+    await tellChecks();
+    await sendChecks();
+    expect(asked(fetchMock)).toHaveLength(1);
+
+    // Once the api says the groceries again, they are kept as it says them.
+    api([{ ...flour, checked: true }, salt]);
+    fetchMock.mockClear();
+    await syncGroceries();
+    expect(commands()).toEqual([]);
+    expect(store.get('groceries.waiting')).toBe('{}');
+    expect(JSON.parse(store.get('groceries.items')!)[0].checked).toBe(true);
+  });
+
+  it('lets what the api took stand over a read that is a moment behind, and no longer', async () => {
+    api([flour]);
+    await syncGroceries();
+    await check(flour, true);
+    await tellChecks();
+
+    // The node that answers has not heard of it yet.
+    expect((await syncGroceries()).items[0]!.checked).toBe(true);
+    expect(commands()).toHaveLength(1);
+
+    // Later, unchecked is what another device said.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 10_000);
+    expect((await syncGroceries()).items[0]!.checked).toBe(false);
+    expect(commands()).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it('keeps a tap the api could not be told of, to be sent later', async () => {
+    api([flour]);
+    await syncGroceries();
+    fetchMock.mockResolvedValue(answer(499));
+    await check(flour, true);
+    await expect(tellChecks()).rejects.toBeInstanceOf(NetworkError);
+    expect((await keptGroceries())!.waiting).toBe(1);
   });
 
   it('does not lose what is said of an item while the api is being told of it', async () => {

@@ -19,7 +19,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 import type { Item } from '../../lib/api/groceries.js';
 import { setOffline } from '../../lib/api/reachability.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap } from '../../test/screen.js';
 import { Groceries } from './Groceries.js';
 
 const eggs: Item = { id: 'eggs', name: 'eggs', quantity: 2, checked: false };
@@ -52,11 +52,6 @@ function commands(): string[] {
   return asked(fetchMock)
     .filter((one) => one.method !== 'GET')
     .map((one) => `${one.method} ${one.url.replace('http://api.test', '')}`);
-}
-
-/** The container is back in front. */
-function show() {
-  lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
 }
 
 function texts(container: Element, selector: string): (string | null)[] {
@@ -123,6 +118,8 @@ describe('groceries', () => {
     expect(texts(container, '.grocery__name--checked')).toEqual(['eggs']);
     await waitFor(() => expect(commands()).toEqual(['PUT /v1/groceries/items/eggs/check']));
     expect(find('groceries-count')!.textContent).toBe('1 / 2 in the basket');
+    // The tap is one request: the groceries are not read again.
+    expect(asked(fetchMock)).toHaveLength(2);
 
     tap('grocery-eggs');
     expect(texts(container, '.grocery__name--checked')).toEqual([]);
@@ -153,7 +150,8 @@ describe('groceries', () => {
         '1 item will be sent once the connection is back.'
       )
     );
-    expect(commands()).toEqual([]);
+    // The api was asked to take it, in vain.
+    expect(commands()).toEqual(['PUT /v1/groceries/items/salt/check']);
   });
 
   it('sends what was checked without a connection once the api answers again', async () => {
@@ -171,7 +169,8 @@ describe('groceries', () => {
     expect(texts(container, '.grocery__name--checked')).toEqual(['salt']);
 
     api([eggs, salt]);
-    show();
+    fetchMock.mockClear();
+    comeBack();
     await waitFor(() => expect(commands()).toEqual(['PUT /v1/groceries/items/salt/check']));
     await waitFor(() => expect(find('groceries-offline')).toBeNull());
     expect(texts(container, '.grocery__name--checked')).toEqual(['salt']);
@@ -184,9 +183,54 @@ describe('groceries', () => {
 
     // Checked on another device, and the list has changed.
     api([{ ...eggs, checked: true }, salt]);
-    show();
+    comeBack();
     await waitFor(() => expect(find('grocery-salt')).not.toBeNull());
     expect(texts(container, '.grocery__name--checked')).toEqual(['eggs']);
+  });
+
+  it('sends what was checked without a connection together, in one request', async () => {
+    api([eggs, salt]);
+    render(<Groceries />);
+    await waitFor(() => expect(find('grocery-eggs')).not.toBeNull());
+    fetchMock.mockResolvedValue(answer(499));
+    tap('grocery-salt');
+    tap('grocery-eggs');
+    await waitFor(() =>
+      expect(find('groceries-offline')!.textContent).toBe(
+        '2 items will be sent once the connection is back.'
+      )
+    );
+
+    api([eggs, salt]);
+    fetchMock.mockClear();
+    comeBack();
+    await waitFor(() => expect(find('groceries-offline')).toBeNull());
+    expect(asked(fetchMock).map((one) => `${one.method} ${one.url}`)).toEqual([
+      'GET http://api.test/v1/groceries',
+      'PUT http://api.test/v1/groceries/checks',
+    ]);
+    expect(asked(fetchMock)[1]!.body).toEqual({
+      items: [
+        { id: 'salt', checked: true },
+        { id: 'eggs', checked: true },
+      ],
+    });
+  });
+
+  it('asks nothing while another tab is shown, and reads again when it comes back', async () => {
+    api([eggs]);
+    const { rerender } = render(<Groceries active={true} />);
+    await waitFor(() => expect(find('grocery-eggs')).not.toBeNull());
+
+    rerender(<Groceries active={false} />);
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // The list changed on another tab meanwhile.
+    api([eggs, salt]);
+    rerender(<Groceries active={true} />);
+    await waitFor(() => expect(find('grocery-salt')).not.toBeNull());
   });
 
   it('says what the api refused, and asks again', async () => {

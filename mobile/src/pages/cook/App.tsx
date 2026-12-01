@@ -12,11 +12,9 @@ import {
   saveCooking,
   timerId,
 } from '../../lib/cooking.js';
-import { formatClock, remainingSeconds } from '../../lib/countdown.js';
 import { insets } from '../../lib/device.js';
 import { t } from '../../lib/i18n/index.js';
 import { setKeepAwake } from '../../lib/keep-awake.js';
-import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams } from '../../lib/nav.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
@@ -26,10 +24,8 @@ import { Loading } from '../../ui/Loading.js';
 import { Meter } from '../../ui/Meter.js';
 import { Screen } from '../../ui/Screen.js';
 import { Uses, usedBy } from '../../ui/Uses.js';
+import { OtherTimer, Timer } from './Timer.js';
 import './App.css';
-
-/** How often the countdown of a running timer is shown anew. */
-const TICK_MS = 500;
 
 /**
  * A recipe being cooked, the phone on the counter: `cook.lynx.bundle`,
@@ -39,7 +35,9 @@ const TICK_MS = 500;
  *
  * A step that has something to wait for has a timer the user starts. The
  * system rings it (`lib/timer-alarm.ts`), the app in front or not; this
- * screen only shows what is left, counted from the time it rings at.
+ * screen only shows what is left, counted from the time it rings at by
+ * what shows it (`Timer.tsx`): the screen itself is not drawn again as the
+ * seconds go by.
  *
  * The step the user is on and the timers they started are kept on the
  * device (`lib/cooking.ts`), and so is the recipe as it was last read:
@@ -54,7 +52,6 @@ export function App() {
   // `undefined` until the device said where the user left it.
   const [cooking, setCooking] = useState<Cooking | undefined>(undefined);
   const [failure, setFailure] = useState<unknown>(null);
-  const [now, setNow] = useState(() => Date.now());
   const turn = useRef(0);
   // Finished, stopped, or of a recipe that is gone: nothing is kept anymore.
   const over = useRef(false);
@@ -113,20 +110,7 @@ export function App() {
     void saveCooking(id, { ...cooking, step: at, title: recipe.title, steps: count });
   }, [recipe, cooking]);
 
-  // While a timer runs, what is left of it is counted again and again.
   const timers = cooking?.timers;
-  useEffect(() => {
-    const running = () => Object.values(timers ?? {}).some((rings) => rings > Date.now());
-    if (!running()) return;
-    const handle = setInterval(() => {
-      setNow(Date.now());
-      if (!running()) clearInterval(handle);
-    }, TICK_MS);
-    return () => clearInterval(handle);
-  }, [timers]);
-
-  // Back in front: the countdown stood still while the app was away.
-  useShown(() => setNow(Date.now()));
 
   const go = (step: number) => {
     if (cooking) setCooking({ ...cooking, step });
@@ -135,7 +119,6 @@ export function App() {
   const start = (step: number, minutes: number) => {
     if (!cooking || !recipe) return;
     const rings = Date.now() + minutes * 60_000;
-    setNow(Date.now());
     setCooking({ ...cooking, timers: { ...cooking.timers, [step]: rings } });
     ring(step, rings, recipe.title);
   };
@@ -160,10 +143,9 @@ export function App() {
   const shown = recipe !== undefined && cooking !== undefined && !gone;
   const current = steps[at];
   const rings = timers?.[String(at)];
-  const left = rings === undefined ? 0 : remainingSeconds(rings, now);
   // The timers of the other steps, still running or rung.
   const others = Object.entries(timers ?? {})
-    .map(([step, when]) => ({ step: Number(step), left: remainingSeconds(when, now) }))
+    .map(([step, when]) => ({ step: Number(step), rings: when }))
     .filter((timer) => timer.step !== at && timer.step < count)
     .sort((a, b) => a.step - b.step);
 
@@ -199,19 +181,12 @@ export function App() {
                       {t('cook.step_of', { number: at + 1, count })}
                     </text>
                     {others.map((timer) => (
-                      <text
+                      <OtherTimer
                         key={timer.step}
-                        id={`cook-timer-${timer.step}`}
-                        className={timer.left > 0 ? 'cook__other' : 'cook__other cook__other--rung'}
-                        accessibility-element={true}
-                        accessibility-traits="button"
-                        bindtap={() => go(timer.step)}
-                      >
-                        {t('cook.timer.other', {
-                          number: timer.step + 1,
-                          time: timer.left > 0 ? formatClock(timer.left) : t('cook.timer.rung'),
-                        })}
-                      </text>
+                        step={timer.step}
+                        rings={timer.rings}
+                        onGo={() => go(timer.step)}
+                      />
                     ))}
                     <text id="cook-step" className="cook__text">
                       {current.text}
@@ -222,36 +197,7 @@ export function App() {
                       ingredients={usedBy(current, recipe.ingredients)}
                     />
                     {rings !== undefined ? (
-                      <view id="cook-timer" className="card cook__timer">
-                        {left > 0 ? (
-                          <>
-                            <text className="muted cook__timer-label">
-                              {t('cook.timer.running')}
-                            </text>
-                            <text id="cook-timer-clock" className="cook__clock">
-                              {formatClock(left)}
-                            </text>
-                            <Button
-                              id="cook-timer-stop"
-                              kind="quiet"
-                              label={t('cook.timer.stop')}
-                              onTap={() => drop(at)}
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <text id="cook-timer-rung" className="cook__clock cook__clock--rung">
-                              {t('cook.timer.rung')}
-                            </text>
-                            <Button
-                              id="cook-timer-dismiss"
-                              kind="quiet"
-                              label={t('cook.timer.dismiss')}
-                              onTap={() => drop(at)}
-                            />
-                          </>
-                        )}
-                      </view>
+                      <Timer rings={rings} onDrop={() => drop(at)} />
                     ) : (
                       current.timer_minutes !== undefined && (
                         <Button

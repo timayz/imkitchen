@@ -1,6 +1,8 @@
 import { useEffect, useState } from '@lynx-js/react';
 
 import { STEPS, type Step, type Tutorial, getTutorial } from './api/tutorial.js';
+import { type Changed, lastChange } from './changes.js';
+import { STALE_MS } from './lifecycle.js';
 import { keepRead, keptRead } from './reads.js';
 import { overTutorial, waitingWrites } from './waiting.js';
 import { afterWrites, say } from './writes.js';
@@ -16,14 +18,23 @@ import { afterWrites, say } from './writes.js';
  * (`lib/writes.ts`).
  *
  * A step is noted by the api a moment after the command that does it: what
- * follows a command reads again a little later (`followTutorial`).
+ * follows a command reads again a little later (`followTutorial`). Back in
+ * front it is read once (`tutorialShown`), and a little later only when a
+ * screen pushed on top wrote what the step the user is at asks for.
  */
 
 /** How long after a command the tutorial is read again, and once more. */
 const SETTLE_MS = [1500, 4000];
 
+/** What a screen pushed on top leaves a mark about when it does a step. */
+const MARKS: Partial<Record<Step, Changed>> = { recipe: 'recipes', plat: 'plats', list: 'list' };
+
 // `null` until the api answered.
 let held: Tutorial | null = null;
+// When the api last said it.
+let readAt = 0;
+// The marks the other screens had left when they were last looked at.
+let seen: Partial<Record<Changed, string>> = {};
 // Only the last thing asked is held: an answer that comes late is dropped.
 let turn = 0;
 let timers: ReturnType<typeof setTimeout>[] = [];
@@ -74,6 +85,7 @@ export async function refreshTutorial(): Promise<void> {
     // Something that answers in the place of the api says no tutorial.
     if (asked !== turn || !Array.isArray(read?.steps)) return;
     await keepRead('tutorial', read);
+    readAt = Date.now();
     const waiting = await waitingWrites();
     if (asked === turn) hold(overTutorial(read, waiting));
   } catch {
@@ -81,21 +93,67 @@ export async function refreshTutorial(): Promise<void> {
   }
 }
 
+/** Whether the tutorial is skipped or done: only its own commands move it then. */
+export function tutorialOver(): boolean {
+  return held !== null && (held.skipped || held.completed);
+}
+
 /**
  * Reads the tutorial again once the api has had the time to note a step,
  * and once more should it be late: called when a command of the user went
- * through. Nothing is asked once the tutorial is skipped or done, which no
- * command but its own changes, nor once it has moved.
+ * through, now or at `since` (epoch ms). Nothing is asked once the tutorial
+ * is skipped or done, which no command but its own changes, nor once it has
+ * moved.
  */
-export function followTutorial(): void {
+export function followTutorial(since: number = Date.now()): void {
   stopFollowing();
-  if (held !== null && (held.skipped || held.completed)) return;
+  if (tutorialOver()) return;
   const before = said(held);
-  timers = SETTLE_MS.map((ms) =>
-    setTimeout(() => {
-      if (said(held) === before) void refreshTutorial();
-    }, ms)
-  );
+  const now = Date.now();
+  const waits = SETTLE_MS.map((ms) => since + ms - now);
+  // The api has had the time already: it is asked now, once.
+  if (waits.some((ms) => !(ms > 0))) void refreshTutorial();
+  timers = waits
+    .filter((ms) => ms > 0)
+    .map((ms) =>
+      setTimeout(() => {
+        if (said(held) === before) void refreshTutorial();
+      }, ms)
+    );
+}
+
+async function marks(): Promise<Partial<Record<Changed, string>>> {
+  const [recipes, plats, list] = await Promise.all([
+    lastChange('recipes'),
+    lastChange('plats'),
+    lastChange('list'),
+  ]);
+  return { recipes, plats, list };
+}
+
+/** Notes the marks the other screens have left: what comes after is new. */
+export async function watchTutorial(): Promise<void> {
+  seen = await marks();
+}
+
+/**
+ * The container is back in front: the tutorial is read again, once. When a
+ * screen pushed on top wrote what the step the user is at asks for, it is
+ * read once the api has had the time to note it, as after a command. Once
+ * skipped or done, it is only read when it was long ago.
+ */
+export async function tutorialShown(): Promise<void> {
+  const before = seen;
+  const now = await marks();
+  seen = now;
+  const step = held === null ? undefined : currentStep(held);
+  const what = step === undefined ? undefined : MARKS[step];
+  if (what !== undefined && now[what] !== before[what]) {
+    followTutorial(Number(now[what]) || undefined);
+    return;
+  }
+  if (tutorialOver() && Date.now() - readAt < STALE_MS) return;
+  await refreshTutorial();
 }
 
 /**
@@ -123,6 +181,8 @@ export async function restart(): Promise<void> {
 export function forgetTutorial(): void {
   stopFollowing();
   turn++;
+  readAt = 0;
+  seen = {};
   hold(null);
 }
 

@@ -22,7 +22,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap } from '../../test/screen.js';
 import { waitingWrites } from '../../lib/waiting.js';
 import { App } from './App.js';
 
@@ -127,7 +127,7 @@ describe('dish', () => {
     render(<App />);
     await waitFor(() => expect(find('dish-name')).not.toBeNull());
     fetchMock.mockResolvedValue(answer(200, { ...supper, name: 'Late supper' }));
-    lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
+    comeBack();
     await waitFor(() => expect(find('dish-name')!.textContent).toBe('Late supper'));
   });
 
