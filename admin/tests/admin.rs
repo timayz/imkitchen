@@ -490,14 +490,19 @@ impl Api {
             .unwrap();
     }
 
-    async fn shutdown(self) {
-        if let Some(http) = self.http {
+    /// Stops answering HTTP, and what it does on its own time with it.
+    async fn stop_http(&mut self) {
+        if let Some(http) = self.http.take() {
             for subscription in http.subscriptions {
                 subscription.shutdown().await.unwrap();
             }
             let _ = http.stop.send(());
             http.served.await.unwrap();
         }
+    }
+
+    async fn shutdown(mut self) {
+        self.stop_http().await;
         if let Some(server) = self.server {
             server.shutdown().await;
         }
@@ -1106,10 +1111,12 @@ async fn a_user_who_is_not_an_administrator_reads_no_page() {
         page.body
     );
 
-    // One no more, the session she has reads nothing further, and is
-    // taken from her browser.
+    // One no more, wherever that was decided. Who she is was asked of the
+    // api a moment ago, and a page goes by it; a command does not: the
+    // session she has does nothing further, and is taken from her browser.
     api.set_role(&alice, "user").await;
-    let answer = browser.get(&router, "/").await;
+    assert_eq!(browser.get(&router, "/").await.status, StatusCode::OK);
+    let answer = browser.post(&router, "/users/root/sign-out", &[]).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER);
     assert_eq!(answer.location, "/sign-in?refused=1");
     assert!(browser.cookies.is_empty(), "{:?}", answer.set_cookies);
@@ -1166,6 +1173,40 @@ async fn nobody_is_let_through_while_the_api_is_away() {
         (StatusCode::SEE_OTHER, "/sign-in")
     );
     assert!(root.cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    admin.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_administrator_reads_on_while_the_api_is_stopped() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut admin = Admin::start(api.addr, &dir.path().join("admin.db")).await;
+    admin.api = api.serve_http().await;
+    let router = admin.router();
+    let mut root = Browser::default();
+    let answer = root
+        .sign_in(&router, &api, ROOT_EMAIL, ROOT_PASSWORD, 0)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(root.get(&router, "/").await.status, StatusCode::OK);
+
+    api.stop_http().await;
+    api.stop_listening().await;
+
+    // Who reads was asked of the api a moment ago: the pages are read
+    // from what admin holds.
+    for path in ["/", "/users", "/recipes", "/messages"] {
+        let page = root.get(&router, path).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}: {}", page.body);
+    }
+    // A command asks the api again, which does not answer: admin goes by
+    // what it last said, and the page says the command was not done.
+    let answer = root.post(&router, "/users/root/sign-out", &[]).await;
+    assert_eq!(answer.status, StatusCode::BAD_GATEWAY, "{}", answer.body);
+    assert!(answer.body.contains("data-not-done"), "{}", answer.body);
+    assert!(!root.cookies.is_empty(), "the session is kept for later");
 
     admin.stop().await;
     api.shutdown().await;

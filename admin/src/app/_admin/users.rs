@@ -8,7 +8,7 @@
 use timada_core::ROOT_USER_ID;
 use topcoat::{
     Result,
-    context::Cx,
+    context::{Cx, context},
     router::{error::not_found, href, page, path_param, query_params},
     view::{View, class, view},
 };
@@ -18,6 +18,7 @@ use super::{
     DONE, account, act, act_for_good, done, followed, not_done, notice, pager, read, search, token,
     when,
 };
+use crate::accounts::Accounts;
 use crate::api::CommandError;
 use crate::app::{api, db};
 use crate::db::Db;
@@ -409,6 +410,13 @@ async fn user_is(db: &Db, id: &str, is: impl Fn(&UserRow) -> bool) -> anyhow::Re
         .is_none_or(|user| is(&user)))
 }
 
+/// Forgets what admin remembers of who the sessions of the user `id` sign
+/// in: a command just ended them, or took from the user what lets them
+/// read admin.
+fn forgotten(cx: &Cx, id: &str) {
+    context::<Accounts>(cx).forget_user(id);
+}
+
 /// Sends the browser back to the user `id` once `outcome` is done, to be
 /// told `what` was; the page of what was not otherwise.
 fn back(cx: &Cx, id: &str, outcome: Result<(), CommandError>, what: &str) -> Result<impl View> {
@@ -422,6 +430,7 @@ async fn suspend(cx: &Cx) -> Result<impl View> {
     let id = user_id(cx);
     let outcome = api(cx).suspend_user(&token(cx)?, id).await;
     if outcome.is_ok() {
+        forgotten(cx, id);
         followed(|| user_is(db(cx), id, UserRow::is_suspended)).await;
     }
     back(cx, id, outcome, "suspended")
@@ -442,6 +451,7 @@ async fn delete(cx: &Cx) -> Result<impl View> {
     let id = user_id(cx);
     let outcome = api(cx).delete_user(&token(cx)?, id).await;
     if outcome.is_ok() {
+        forgotten(cx, id);
         followed(|| user_is(db(cx), id, |user| user.deleted)).await;
     }
     back(cx, id, outcome, "deleted")
@@ -452,6 +462,7 @@ async fn sign_out(cx: &Cx) -> Result<impl View> {
     let id = user_id(cx);
     let outcome = api(cx).sign_out_user(&token(cx)?, id).await;
     if outcome.is_ok() {
+        forgotten(cx, id);
         let now = timada_core::unix_now() as i64;
         followed(|| async {
             let signed_in = crate::users::is_signed_in(db(cx), id, now).await?;
@@ -477,6 +488,7 @@ async fn remove_administrator(cx: &Cx) -> Result<impl View> {
     let id = user_id(cx);
     let outcome = api(cx).set_role(&token(cx)?, id, false).await;
     if outcome.is_ok() {
+        forgotten(cx, id);
         followed(|| user_is(db(cx), id, |user| !user.is_admin)).await;
     }
     back(cx, id, outcome, "user")

@@ -73,7 +73,7 @@ pub struct DatabaseConfig {
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ApiConfig {
     /// Where the api answers HTTP: where administrators are signed in and
-    /// out, and asked about on every page.
+    /// out, and asked about.
     pub url: String,
     /// Where the browsers of the administrators reach the api: what the
     /// pictures of the recipes are shown from. Absent: admin shows none.

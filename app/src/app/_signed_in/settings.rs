@@ -6,7 +6,8 @@
 //! `/settings` and saved as a whole by a command of the api's. What the api
 //! refuses is said in the part it was asked of, the others as they stand.
 //!
-//! The settings are read from the store of app, which follows them: what
+//! The settings are read from the store of app, which follows them (once
+//! for the page and its language, before it: [`standing`]): what
 //! is set here is set on every device the user signs in on, the language
 //! among it ([`super::signed_in_only`] reads every page in it). The account
 //! is the api's alone: its name comes with who the session signs in, and
@@ -28,9 +29,9 @@ use topcoat::{
 };
 
 use super::recipes::_form::Number;
-use super::{Failure, account, asking, failed, fresh, home, signed_out, spoken, tutorial};
+use super::{Failure, account, asking, failed, home, settings_of, signed_out, spoken, tutorial};
 use crate::api::CommandError;
-use crate::app::{api, db, events, language, t};
+use crate::app::{api, language, t};
 use crate::settings::{SOURCES, Settings};
 
 /// A part of the settings: what one form sets.
@@ -68,28 +69,9 @@ struct Query {
     done: Option<String>,
 }
 
-/// The settings of who reads the page, as the commands they handed the api
-/// left them.
-pub(crate) async fn standing(cx: &Cx) -> Result<Settings> {
-    let (db, user_id) = (db(cx), account(cx).id.as_str());
-    fresh(
-        cx,
-        crate::settings::of(events(cx), db, user_id),
-        crate::settings::row_of(db, user_id),
-    )
-    .await
-}
-
-/// Waits for the step of the tutorial the settings do when the api left
-/// them other than they were (`before`, read before the form was handed to
-/// it): saved as they stood, they write nothing, and do no step.
-async fn step_noted(cx: &Cx, before: Option<Settings>) {
-    let Ok(after) = standing(cx).await else {
-        return;
-    };
-    if before.is_some_and(|before| before != after) {
-        tutorial::noted(cx, Step::Settings).await;
-    }
+/// The settings of who reads the page, as they were read before the page.
+pub(crate) fn standing(cx: &Cx) -> &Settings {
+    settings_of(cx)
 }
 
 /// How a form that was posted went, when it did not send the browser on.
@@ -145,7 +127,10 @@ async fn set_list(cx: &Cx, Form(posted): Form<ListForm>) -> Result<impl View> {
         meals: Number::whole(&posted.meals),
         sources: &posted.sources,
     };
-    let before = standing(cx).await.ok();
+    let standing = standing(cx);
+    let changes = posted.servings.trim().parse() != Ok(standing.servings)
+        || posted.meals.trim().parse() != Ok(standing.meals)
+        || posted.sources != standing.sources;
     let done = api(cx)
         .command(
             asking(cx, &language),
@@ -154,8 +139,10 @@ async fn set_list(cx: &Cx, Form(posted): Form<ListForm>) -> Result<impl View> {
             Some(&body),
         )
         .await;
-    if done.is_ok() {
-        step_noted(cx, before).await;
+    // Saved as they stood, they write nothing, and do no step of the
+    // tutorial.
+    if done.is_ok() && changes {
+        tutorial::noted(cx, Step::Settings).await;
     }
     let failure = set(cx, Part::List, done)?;
 
@@ -188,7 +175,7 @@ async fn set_language(cx: &Cx, Form(posted): Form<LanguageForm>) -> Result<impl 
     let body = LanguageBody {
         language: posted.language.as_deref().filter(|tag| !tag.is_empty()),
     };
-    let before = standing(cx).await.ok();
+    let changes = body.language != standing(cx).language.as_deref();
     let done = api(cx)
         .command(
             asking(cx, &language),
@@ -197,9 +184,10 @@ async fn set_language(cx: &Cx, Form(posted): Form<LanguageForm>) -> Result<impl 
             Some(&body),
         )
         .await;
-    if done.is_ok() {
-        // The page the browser is sent to is read in it.
-        step_noted(cx, before).await;
+    // Saved as they stood, they write nothing, and do no step of the
+    // tutorial.
+    if done.is_ok() && changes {
+        tutorial::noted(cx, Step::Settings).await;
     }
     let failure = set(cx, Part::Language, done)?;
 
@@ -461,7 +449,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
         list,
         name,
     } = again;
-    let settings = standing(cx).await?;
+    let settings = standing(cx).clone();
     let done = query_params::<Query>(cx)
         .ok()
         .and_then(|query| query.done.clone())
@@ -527,7 +515,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
         })
         .collect();
     let of_the_device = chosen.is_none();
-    let progress = tutorial::progress(cx).await?;
+    let progress = tutorial::progress(cx);
     let completed = progress.completed();
     let (state, progress_said, under_way) = match progress.current() {
         _ if completed => ("completed", t!(settings_tutorial_completed), false),

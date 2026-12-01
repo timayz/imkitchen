@@ -8,11 +8,12 @@
 //! signed in.
 //!
 //! Every page is read from the store of app, which its subscriptions fill
-//! from the api's events. The lists are read from the tables, a moment
-//! behind the commands; one dish, recipe or list of who reads the page is
-//! loaded from its row and the events written after it, so the page a
-//! command sends the browser to shows what it did. The api is asked who
-//! reads the pages, and handed what they do.
+//! from the api's events, a moment behind the commands. The pages that
+//! follow a command are the ones that cannot wait: there, one dish, recipe
+//! or list of who reads the page is loaded from its row and the events
+//! written after it, so the page a command sends the browser to shows what
+//! it did. The api is asked who reads the pages, which is remembered a
+//! moment, and handed what they do.
 //!
 //! A page is read in the language the browser prefers among those app
 //! speaks: its address is the same in each. The sentences are in
@@ -35,6 +36,7 @@ use topcoat::{
     view::{View, view},
 };
 
+use crate::accounts::Accounts;
 use crate::api::Api;
 use crate::db::Db;
 use crate::events::{Events, Executor};
@@ -62,6 +64,7 @@ pub fn router(db: Db, events: Events, api: Api, sessions: Sessions, www: Www) ->
         .with(db)
         .with(events)
         .with(api)
+        .with(Accounts::default())
         .with(www)
         .with(sessions.key)
         .with(Secure(sessions.secure))

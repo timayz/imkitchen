@@ -13,7 +13,8 @@
 //!
 //! The module adds nothing to the addresses of its pages (its name starts
 //! with `_`). What it adds is who may read them: whatever is declared here
-//! or below is behind [`administrators_only`].
+//! or below is behind [`administrators_only`], which asks the api who
+//! reads a page once in a while, and before every command.
 
 pub mod images;
 pub mod imports;
@@ -24,23 +25,25 @@ pub mod users;
 use std::future::Future;
 use std::time::Duration;
 
+use anyhow::anyhow;
 use timada_core::civil::format_time;
 use tokio::time::{Instant, sleep, timeout};
 use topcoat::{
     Error, Result,
     context::{Cx, context},
     router::{
-        Body, Next, Slot, StatusCode,
+        Body, Method, Next, Slot, StatusCode,
         error::{NotFoundError, see_other, service_unavailable},
         href, layer, layout, not_found, page,
-        request::uri,
+        request::{method, uri},
         response::Response,
     },
     view::{View, class, component, error_boundary, view},
 };
 
 use super::{api, db, sign_in, sign_out};
-use crate::api::{Account, CommandError};
+use crate::accounts::{Accounts, Remembered};
+use crate::api::{Account, CommandError, Me};
 use crate::events::Events;
 use crate::listing::Pages;
 use crate::session::{self, Kept};
@@ -65,16 +68,63 @@ pub(crate) fn account(cx: &Cx) -> &Account {
     context(cx)
 }
 
-/// Lets an administrator through, and nobody else: the api is asked whose
-/// session the browser keeps on every request, so one that ended, or whose
-/// user is an administrator no more, reads nothing further.
+/// Who the session `kept` signs in: `None` once it ended.
+///
+/// A page goes by what the api said of it a moment ago, without asking it
+/// again. The api is asked when that was a while ago, and before every
+/// command (`commanding`): nothing is done on the word of a session that
+/// ended, or of somebody who is an administrator no more. When it cannot
+/// be asked, what it last said is gone by a moment longer; when it never
+/// said anything, nobody is let through.
+async fn reader(cx: &Cx, kept: &Kept, commanding: bool) -> anyhow::Result<Option<Me>> {
+    let accounts = context::<Accounts>(cx);
+    let before = match accounts.of(&kept.token) {
+        Some(Remembered::Now(me)) if !commanding => return Ok(Some(me)),
+        Some(Remembered::Now(me) | Remembered::Before(me)) => Some(me),
+        None => None,
+    };
+    let asked = api(cx).account(&kept.token);
+    let said = match &before {
+        // With something to go by, the page does not wait for long.
+        Some(_) => timeout(LOADED_WITHIN, asked)
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("the api did not say who reads admin in time"))),
+        None => asked.await,
+    };
+    match (said, before) {
+        (Ok(Some(me)), _) => {
+            accounts.keep(&kept.token, me.clone());
+            Ok(Some(me))
+        }
+        (Ok(None), _) => {
+            accounts.forget(&kept.token);
+            Ok(None)
+        }
+        (Err(err), Some(me)) => {
+            tracing::warn!(
+                err = format!("{err:#}"),
+                "the api does not say who reads admin: going by what it last said"
+            );
+            accounts.put_off(&kept.token);
+            Ok(Some(me))
+        }
+        (Err(err), None) => Err(err),
+    }
+}
+
+/// Lets an administrator through, and nobody else. Whose session the
+/// browser keeps is the api's to say: it is asked, and what it says is
+/// remembered a moment ([`reader`]), so a session that ended, or whose
+/// user is an administrator no more, reads little further, and does
+/// nothing.
 #[layer]
 async fn administrators_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     let sign_in = href!(sign_in::sign_in);
     let Some(kept) = session::kept(cx) else {
         return Err(see_other(sign_in.resolve(cx)).into());
     };
-    let me = match api(cx).account(&kept.token).await {
+    let commanding = !matches!(*method(cx), Method::GET | Method::HEAD);
+    let me = match reader(cx, &kept, commanding).await {
         Ok(Some(me)) => me,
         Ok(None) => {
             session::forget(cx);
@@ -93,6 +143,7 @@ async fn administrators_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Resp
         if let Err(err) = api(cx).sign_out(&kept.token).await {
             tracing::warn!(err = format!("{err:#}"), "a session was not ended");
         }
+        context::<Accounts>(cx).forget(&kept.token);
         session::forget(cx);
         let refused = sign_in.query([(sign_in::REFUSED, "1")]);
         return Err(see_other(refused.resolve(cx)).into());
@@ -131,6 +182,9 @@ pub(crate) fn done(cx: &Cx, outcome: Result<(), CommandError>, then: String) -> 
     match outcome {
         Ok(()) => Err(see_other(then).into()),
         Err(CommandError::Refused(refusal)) if refusal.status == 401 => {
+            if let Some(kept) = session::kept(cx) {
+                context::<Accounts>(cx).forget(&kept.token);
+            }
             session::forget(cx);
             Err(see_other(href!(sign_in::sign_in).resolve(cx)).into())
         }
