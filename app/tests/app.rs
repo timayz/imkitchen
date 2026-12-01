@@ -80,6 +80,7 @@ const HEALTH: &str = "/_app/health";
 /// Where a visitor signs in.
 const SIGN_IN: &str = "/auth/sign-in";
 const REGISTER: &str = "/auth/register";
+const PASSWORD_RESET: &str = "/auth/password-reset";
 const SIGN_OUT: &str = "/auth/sign-out";
 
 /// The screens, as their addresses, with their names in English and in
@@ -1368,6 +1369,11 @@ async fn nobody_reads_a_page_without_signing_in() {
         "{}",
         page.body
     );
+    assert!(
+        page.body.contains("href=\"/auth/password-reset\""),
+        "{}",
+        page.body
+    );
     assert!(!page.body.contains("home-latest"), "{}", page.body);
     // And leads back to the public pages, in the language it is read in.
     for public in ["/en", "/en/help", "/en/terms", "/en/privacy"] {
@@ -1612,6 +1618,223 @@ async fn a_visitor_registers_and_stays_signed_in() {
         answer.body
     );
     assert!(answer.set_cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_user_who_forgot_their_password_sets_a_new_one() {
+    const NEW_PASSWORD: &str = "staple battery horse";
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut elsewhere = Browser::reading("en");
+    let answer = elsewhere
+        .fill(&router, &api, REGISTER, "carol@example.com", PASSWORD, 0)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let mut carol = Browser::reading("fr");
+
+    // The page asks for the address alone, and leads back to where one
+    // signs in.
+    let page = carol.get(&router, PASSWORD_RESET).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.body
+            .contains("<title>Mot de passe oublié — imkitchen</title>"),
+        "{}",
+        page.body
+    );
+    assert!(
+        page.body.contains("action=\"/auth/password-reset\""),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("name=\"email\""), "{}", page.body);
+    assert!(!page.body.contains("name=\"password\""), "{}", page.body);
+    assert!(!page.body.contains("name=\"code\""), "{}", page.body);
+    assert!(
+        page.body.contains("href=\"/auth/sign-in\""),
+        "{}",
+        page.body
+    );
+
+    // What is not an address is refused under the field, as the api words
+    // it, and nothing more is asked for.
+    let answer = carol
+        .post(&router, PASSWORD_RESET, &[("email", "not an address")])
+        .await;
+    assert_eq!(
+        answer.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        answer.body
+    );
+    let page = &answer.body;
+    assert!(
+        page.contains("data-field=\"email\">Cette adresse e-mail n"),
+        "{page}"
+    );
+    assert!(page.contains("value=\"not an address\""), "{page}");
+    assert!(!page.contains("name=\"code\""), "{page}");
+
+    // An address nobody registered is answered as any other: the page
+    // tells nothing of who has an account.
+    let answer = Browser::reading("en")
+        .post(&router, PASSWORD_RESET, &[("email", "nobody@example.com")])
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert!(
+        answer.body.contains("data-auth=\"code-sent\""),
+        "{}",
+        answer.body
+    );
+
+    // Her address: a code is mailed, and asked for with the new password.
+    let answer = carol
+        .post(&router, PASSWORD_RESET, &[("email", "carol@example.com")])
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let page = &answer.body;
+    assert!(page.contains("data-auth=\"code-sent\""), "{page}");
+    assert!(page.contains("Si cette adresse a un compte"), "{page}");
+    assert!(page.contains("value=\"carol@example.com\""), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(page.contains(">Nouveau mot de passe</label>"), "{page}");
+    assert!(page.contains("autocomplete=\"new-password\""), "{page}");
+    assert!(!carol.keeps("session"), "nothing is kept before the code");
+
+    // Asked for again at once, the api mails no other: the one it mailed
+    // is still asked for.
+    let answer = carol
+        .post(&router, PASSWORD_RESET, &[("email", "carol@example.com")])
+        .await;
+    assert!(answer.status.is_client_error(), "{}", answer.status);
+    let page = &answer.body;
+    assert!(page.contains("data-code=\"code_recently_sent\""), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(page.contains("name=\"password\""), "{page}");
+
+    // A password the api does not take is refused under its field, and
+    // the code is still asked for. Not another one is mailed.
+    let code = api.code("carol@example.com", 1).await;
+    let answer = carol
+        .post(
+            &router,
+            PASSWORD_RESET,
+            &[
+                ("email", "carol@example.com"),
+                ("password", "short"),
+                ("code", &code),
+            ],
+        )
+        .await;
+    assert_eq!(
+        answer.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        answer.body
+    );
+    let page = &answer.body;
+    assert!(
+        page.contains(
+            "data-field=\"password\">Le mot de passe doit contenir entre 8 et 128 caractères.</p>"
+        ),
+        "{page}"
+    );
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("short"), "{page}");
+
+    // A wrong code, and none at all, are refused the same way.
+    for wrong in ["000000", ""] {
+        let answer = carol
+            .post(
+                &router,
+                PASSWORD_RESET,
+                &[
+                    ("email", "carol@example.com"),
+                    ("password", NEW_PASSWORD),
+                    ("code", wrong),
+                ],
+            )
+            .await;
+        assert!(
+            answer.status.is_client_error(),
+            "{wrong:?}: {}",
+            answer.status
+        );
+        let page = &answer.body;
+        assert!(
+            page.contains("data-code=\"invalid_code\""),
+            "{wrong:?}: {page}"
+        );
+        assert!(page.contains("name=\"code\""), "{wrong:?}: {page}");
+        assert!(page.contains("name=\"password\""), "{wrong:?}: {page}");
+        assert!(!carol.keeps("session"), "{wrong:?}");
+    }
+
+    // The code and a new password: she is signed in.
+    let answer = carol
+        .post(
+            &router,
+            PASSWORD_RESET,
+            &[
+                ("email", "carol@example.com"),
+                ("password", NEW_PASSWORD),
+                ("code", &code),
+            ],
+        )
+        .await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, "/"),
+        "{}",
+        answer.body
+    );
+    assert!(
+        carol.keeps("session") && carol.keeps(MARKER),
+        "{:?}",
+        carol.cookies
+    );
+    let page = carol.get(&router, "/settings").await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.body.contains("data-account=\"carol@example.com\""),
+        "{}",
+        page.body
+    );
+    // Signed in, the page has nothing for her.
+    let answer = carol.get(&router, PASSWORD_RESET).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+
+    // The new password signs her in from then on, the forgotten one does
+    // not.
+    let answer = carol.post(&router, SIGN_OUT, &[]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    let answer = carol
+        .post(
+            &router,
+            SIGN_IN,
+            &[("email", "carol@example.com"), ("password", PASSWORD)],
+        )
+        .await;
+    assert!(
+        answer.body.contains("data-code=\"invalid_credentials\""),
+        "{}",
+        answer.body
+    );
+    let answer = carol
+        .fill(&router, &api, SIGN_IN, "carol@example.com", NEW_PASSWORD, 2)
+        .await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, "/"),
+        "{}",
+        answer.body
+    );
 
     app.stop().await;
     api.shutdown().await;

@@ -104,11 +104,11 @@ when topcoat moves its own.
 | `src/app/_signed_in/groceries.rs`, `src/app/_signed_in/groceries.js` | The groceries: what the list takes, and the items checked in the shop, with the script that checks them without reloading. |
 | `src/app/_signed_in/settings.rs` | The settings: how the list is generated, the language, the tutorial, and the account. |
 | `src/app/_signed_in/tutorial.rs` | The tutorial: its steps on the home, the one the reader is at above the other pages, and skipping it. |
-| `src/app/auth.rs`, `src/app/auth/` | What a visitor is shown, under `/auth`: signing in, registering, and signing out. |
+| `src/app/auth.rs`, `src/app/auth/` | What a visitor is shown, under `/auth`: signing in, registering, a forgotten password, and signing out. |
 | `src/app/_app.rs`, `src/app/_app/` | What is not a page, under `/_app`: the health. |
 | `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen and of the groceries), served under `/_app/assets`. |
 | `src/app/l10n/` | The sentences of the pages, one Fluent file per language. |
-| `src/api.rs` | The api over HTTP: registering, signing in and out, who a session is, and the commands. |
+| `src/api.rs` | The api over HTTP: registering, signing in and out, a forgotten password, who a session is, and the commands. |
 | `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
 | `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
@@ -192,6 +192,13 @@ Signing in is the api's (`api/README.md`): app hands it what the forms of
 `/auth/sign-in` and `/auth/register` post and keeps the token it answers.
 Both take an address and a password, then the code the api mails to the
 address.
+
+Who forgot their password sets a new one at `/auth/password-reset`, linked
+from the form that signs in: the address has a code mailed to it, and the
+code with a new password changes it, signs them in and ends their sessions
+everywhere else (`POST /v1/auth/password-reset`). An address nobody
+registered is answered the same, so the page tells nothing of who has an
+account.
 
 A signed-in browser keeps two cookies, for as long as the api says the
 session lasts, closed or not:

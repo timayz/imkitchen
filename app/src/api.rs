@@ -117,7 +117,20 @@ pub struct Credentials {
     pub code: Option<String>,
 }
 
-/// How far a registration or a sign-in went.
+/// What sets a new password for whoever reads the address: the body of
+/// `POST /v1/auth/password-reset`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Reset {
+    pub email: String,
+    /// The new password: given with the code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    /// The mailed code: left out to ask for it, given to finish.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// How far a registration, a sign-in or the reset of a password went.
 #[derive(Debug)]
 pub enum SignIn {
     /// A code was mailed to the address: the same again with the code
@@ -200,12 +213,26 @@ impl Api {
             .await
     }
 
-    /// The two steps registering and signing in share: a 202 says a code
-    /// was mailed, a 201 the session.
-    async fn open_session(
+    /// Sets the password of `reset` for the account of its address, which
+    /// is signed in from the browser that names itself `user_agent`, and
+    /// out everywhere else. The api says a code was mailed whether the
+    /// address has an account or not.
+    pub async fn reset_password(
+        &self,
+        reset: &Reset,
+        user_agent: Option<&str>,
+        language: &str,
+    ) -> Result<SignIn, CommandError> {
+        self.open_session("/v1/auth/password-reset", reset, user_agent, language)
+            .await
+    }
+
+    /// The two steps registering, signing in and resetting a password
+    /// share: a 202 says a code was mailed, a 201 the session.
+    async fn open_session<B: Serialize + ?Sized>(
         &self,
         path: &str,
-        credentials: &Credentials,
+        credentials: &B,
         user_agent: Option<&str>,
         language: &str,
     ) -> Result<SignIn, CommandError> {

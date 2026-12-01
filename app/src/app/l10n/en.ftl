@@ -12,20 +12,29 @@ public_help = Help
 public_terms = Terms of use
 public_privacy = Privacy
 
-## Signing in and registering
+## Signing in, registering and a forgotten password
 
 sign_in_meta_title = Sign in — imkitchen
 sign_in_title = Sign in
 sign_in_submit = Sign in
 sign_in_to_register = No account yet? Create one
+sign_in_to_password_reset = Forgot your password?
 
 register_meta_title = Create an account — imkitchen
 register_title = Create an account
 register_submit = Create my account
 register_to_sign_in = Already have an account? Sign in
 
+password_reset_meta_title = Forgotten password — imkitchen
+password_reset_title = Forgotten password
+password_reset_ask = Mail me a code
+password_reset_submit = Change my password
+password_reset_code_sent = If this address has an account, a code was mailed to it. Type it below, with a new password.
+password_reset_to_sign_in = Back to sign in
+
 auth_email = Email
 auth_password = Password
+auth_new_password = New password
 auth_code = Code
 auth_code_sent = A code was mailed to this address. Type it below, with your password again.
 auth_failed = This is not possible right now. Try again in a moment.
