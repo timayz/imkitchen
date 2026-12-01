@@ -183,6 +183,10 @@ jobs:
             xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
             xcrun simctl spawn "$udid" log show --style compact --last 5m \
               --predicate "process == \"SparklingGo\"" > smoke/system.log 2>&1 || true
+            # Why the system says a launch ended, when the app left no word.
+            xcrun simctl spawn "$udid" log show --style compact --last 3m \
+              --predicate "process != \"SparklingGo\" AND (eventMessage CONTAINS[c] \"imkitchen\" OR eventMessage CONTAINS[c] \"SparklingGo\")" \
+              > smoke/exits.log 2>&1 || true
             xcrun simctl shutdown "$udid" 2>/dev/null || true
             cp ~/Library/Logs/DiagnosticReports/SparklingGo* smoke/ 2>/dev/null || true
           ' EXIT
