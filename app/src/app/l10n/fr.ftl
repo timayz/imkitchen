@@ -12,20 +12,29 @@ public_help = Aide
 public_terms = Conditions d’utilisation
 public_privacy = Confidentialité
 
-## Signing in and registering
+## Signing in, registering and a forgotten password
 
 sign_in_meta_title = Connexion — imkitchen
 sign_in_title = Connexion
 sign_in_submit = Se connecter
 sign_in_to_register = Pas encore de compte ? Créez-en un
+sign_in_to_password_reset = Mot de passe oublié ?
 
 register_meta_title = Créer un compte — imkitchen
 register_title = Créer un compte
 register_submit = Créer mon compte
 register_to_sign_in = Déjà un compte ? Connectez-vous
 
+password_reset_meta_title = Mot de passe oublié — imkitchen
+password_reset_title = Mot de passe oublié
+password_reset_ask = Recevoir un code
+password_reset_submit = Changer mon mot de passe
+password_reset_code_sent = Si cette adresse a un compte, un code lui a été envoyé. Saisissez-le ci-dessous, avec un nouveau mot de passe.
+password_reset_to_sign_in = Retour à la connexion
+
 auth_email = Adresse e-mail
 auth_password = Mot de passe
+auth_new_password = Nouveau mot de passe
 auth_code = Code
 auth_code_sent = Un code a été envoyé à cette adresse. Saisissez-le ci-dessous, avec votre mot de passe à nouveau.
 auth_failed = Ce n’est pas possible pour le moment. Réessayez dans un instant.

@@ -1,6 +1,7 @@
 //! `/auth`: what app shows a visitor who is not signed in, and where a
-//! session starts and ends. `/auth/sign-in` and `/auth/register` are the
-//! two pages, `POST /auth/sign-out` ends the session.
+//! session starts and ends. `/auth/sign-in`, `/auth/register` and
+//! `/auth/password-reset` are the three pages, `POST /auth/sign-out` ends
+//! the session.
 //!
 //! Everything a visitor is shown is under this one prefix: it is what the
 //! gateway in front of imkitchen routes to app whether the browser keeps
@@ -14,7 +15,12 @@
 //! written back into the page. What the api refuses is said as it words it,
 //! in the language the page is read in, a field that is not valid under
 //! the field.
+//!
+//! Who forgot their password sets a new one the same way, the api's too:
+//! the address alone has a code mailed to it, and the address again with
+//! the code and a new password changes it and opens a session.
 
+pub mod password_reset;
 pub mod register;
 pub mod sign_in;
 
@@ -31,10 +37,13 @@ use topcoat::{
 };
 
 use super::{_signed_in, api, language, public, t};
-use crate::api::{CommandError, Credentials, Refusal, SignIn};
+use crate::api::{CommandError, Credentials, Refusal, Reset, SignIn};
 use crate::session::{self, Kept};
 
-/// What the two forms post.
+/// How the api refuses to mail a code so soon after another.
+const CODE_RECENTLY_SENT: &str = "code_recently_sent";
+
+/// What the three forms post.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Posted {
@@ -43,11 +52,14 @@ pub(crate) struct Posted {
     code: String,
 }
 
-/// Which of the two a form does.
+/// Which of the three a form does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Doing {
     SigningIn,
     Registering,
+    /// Setting a new password: the address alone first, the password with
+    /// the code.
+    Resetting,
 }
 
 /// How a page stands with who fills its form.
@@ -66,7 +78,8 @@ pub(crate) enum Outcome {
 pub(crate) struct Filled {
     email: String,
     /// Whether the code is asked for: once one was mailed, and again when
-    /// it was wrong.
+    /// it was wrong. With it, the form of a forgotten password asks for
+    /// the new one.
     asks_code: bool,
     outcome: Outcome,
 }
@@ -93,19 +106,40 @@ pub(crate) fn visitors_only(cx: &Cx) -> Result<()> {
 /// Hands what a form posted to the api. A session opened is kept on the
 /// browser, which is sent to the home; anything else is the form again.
 pub(crate) async fn attempt(cx: &Cx, doing: Doing, posted: Posted) -> Result<Filled> {
-    let code = Some(posted.code.trim()).filter(|code| !code.is_empty());
-    let credentials = Credentials {
-        email: posted.email.trim().to_owned(),
-        password: posted.password,
-        code: code.map(str::to_owned),
-    };
+    let email = posted.email.trim().to_owned();
+    let code = Some(posted.code.trim()).filter(|code| match doing {
+        Doing::SigningIn | Doing::Registering => !code.is_empty(),
+        // A new password is typed with the code only: without the code it
+        // is the api's to refuse, not another code to mail.
+        Doing::Resetting => !code.is_empty() || !posted.password.is_empty(),
+    });
+    let code = code.map(str::to_owned);
+    let asked_code = code.is_some();
     let user_agent = headers(cx)
         .get(USER_AGENT)
         .and_then(|value| value.to_str().ok());
     let language = language(cx);
     let asked = match doing {
-        Doing::SigningIn => api(cx).sign_in(&credentials, user_agent, &language).await,
-        Doing::Registering => api(cx).register(&credentials, user_agent, &language).await,
+        Doing::SigningIn | Doing::Registering => {
+            let credentials = Credentials {
+                email: email.clone(),
+                password: posted.password,
+                code,
+            };
+            if doing == Doing::SigningIn {
+                api(cx).sign_in(&credentials, user_agent, &language).await
+            } else {
+                api(cx).register(&credentials, user_agent, &language).await
+            }
+        }
+        Doing::Resetting => {
+            let reset = Reset {
+                email: email.clone(),
+                password: asked_code.then_some(posted.password),
+                code,
+            };
+            api(cx).reset_password(&reset, user_agent, &language).await
+        }
     };
 
     let outcome = match asked {
@@ -128,12 +162,15 @@ pub(crate) async fn attempt(cx: &Cx, doing: Doing, posted: Posted) -> Result<Fil
     };
     let asks_code = match outcome {
         Outcome::CodeSent => true,
-        Outcome::Refused(_) | Outcome::Failed => credentials.code.is_some(),
+        // A code asked for again too soon: the one mailed before is still
+        // the one to type.
+        Outcome::Refused(ref refusal) if refusal.code == CODE_RECENTLY_SENT => true,
+        Outcome::Refused(_) | Outcome::Failed => asked_code,
         Outcome::Blank => false,
     };
 
     Ok(Filled {
-        email: credentials.email,
+        email,
         asks_code,
         outcome,
     })
@@ -174,9 +211,10 @@ async fn visitor(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     })
 }
 
-/// One of the two forms: its `title`, where it posts (`action`), what its
-/// button says (`submit`), and the way to the other (`other`, behind
-/// `other_label`).
+/// One of the three forms: its `title`, where it posts (`action`), what
+/// its button says (`submit`), and the way to another (`other`, behind
+/// `other_label`). The one that signs in leads to the one of a forgotten
+/// password too.
 #[component]
 pub(crate) async fn form(
     cx: &Cx,
@@ -214,8 +252,19 @@ pub(crate) async fn form(
     };
     let password_autocomplete = match doing {
         Doing::SigningIn => "current-password",
-        Doing::Registering => "new-password",
+        Doing::Registering | Doing::Resetting => "new-password",
     };
+    // A new password is asked for with the code, not before.
+    let asks_password = doing != Doing::Resetting || asks_code;
+    let (password_label, code_sent_text) = match doing {
+        Doing::SigningIn | Doing::Registering => (t!(auth_password), t!(auth_code_sent)),
+        Doing::Resetting => (t!(auth_new_password), t!(password_reset_code_sent)),
+    };
+    let forgotten = (doing == Doing::SigningIn).then(|| {
+        href!(password_reset::password_reset)
+            .resolve(cx)
+            .to_string()
+    });
     Ok(view! {
         (status)
         <h1 class="h1 mt-8">(title)</h1>
@@ -245,7 +294,7 @@ pub(crate) async fn form(
                     role="status"
                     data-auth="code-sent"
                 >
-                    (t!(auth_code_sent))
+                    (code_sent_text)
                 </p>
             }
             <div>
@@ -264,21 +313,23 @@ pub(crate) async fn form(
                     <p class="field-error" data-field="email">(message)</p>
                 }
             </div>
-            <div>
-                <label class="label" for="auth-password">(t!(auth_password))</label>
-                <input
-                    id="auth-password"
-                    class="input"
-                    type="password"
-                    name="password"
-                    autocomplete=(password_autocomplete)
-                    aria-invalid=(password_refused.is_some().then_some("true"))
-                    required=""
-                >
-                if let Some(message) = password_refused {
-                    <p class="field-error" data-field="password">(message)</p>
-                }
-            </div>
+            if asks_password {
+                <div>
+                    <label class="label" for="auth-password">(password_label)</label>
+                    <input
+                        id="auth-password"
+                        class="input"
+                        type="password"
+                        name="password"
+                        autocomplete=(password_autocomplete)
+                        aria-invalid=(password_refused.is_some().then_some("true"))
+                        required=""
+                    >
+                    if let Some(message) = password_refused {
+                        <p class="field-error" data-field="password">(message)</p>
+                    }
+                </div>
+            }
             if asks_code {
                 <div>
                     <label class="label" for="auth-code">(t!(auth_code))</label>
@@ -306,6 +357,11 @@ pub(crate) async fn form(
                 </button>
             </div>
         </form>
+        if let Some(forgotten) = forgotten {
+            <p class="small mt-8">
+                <a class="link" href=(forgotten)>(t!(sign_in_to_password_reset))</a>
+            </p>
+        }
         <p class="small mt-8">
             <a class="link" href=(other)>(other_label)</a>
         </p>
