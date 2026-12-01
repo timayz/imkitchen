@@ -2,8 +2,9 @@
 // the page being read again.
 //
 // Each item is a form that posts to its page. Here the item is shown as it
-// was just said at once, and its form sent behind the page: one that was
-// not done is shown as it was again, and the page says so. Every sentence
+// was just said at once, and said behind the page, which is not rendered
+// for it: one that was not done is shown as it was again, and the page
+// says so. Every sentence
 // shown is the page's: nothing is worded here.
 (() => {
   const root = document.querySelector("[data-groceries]");
@@ -30,27 +31,26 @@
     if (done) done.hidden = checked < items;
   };
 
-  // Says `checked` of `item` to its page, and answers whether it was done.
-  // The page answers by sending the browser back to the groceries: anywhere
-  // else is for the browser itself to go.
+  // Says `checked` of `item`, and answers whether it was done. What is
+  // asked answers without a page: the item is put at its address, or
+  // deleted from it. Sent anywhere else, the session ended: that is for the
+  // browser itself to follow.
   const say = async (item, checked) => {
-    const action = checked ? item.form.dataset.check : item.form.dataset.uncheck;
     try {
-      const response = await fetch(action, {
-        method: "POST",
+      const response = await fetch(item.form.dataset.check, {
+        method: checked ? "PUT" : "DELETE",
         credentials: "same-origin",
+        redirect: "manual",
         // Sent to its end, were the page left meanwhile.
         keepalive: true,
       });
-      const at = new URL(response.url);
-      if (at.pathname !== location.pathname) {
-        // The session ended.
+      if (response.type === "opaqueredirect") {
         location.reload();
         return true;
       }
-      if (response.ok && at.search) {
+      if (response.status === 409) {
         // The list changed: its groceries as they now stand.
-        location.replace(at.href);
+        location.replace(root.dataset.changedAt);
         return true;
       }
       return response.ok;
