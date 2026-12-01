@@ -1,7 +1,8 @@
 //! The pages: what a signed-in user reads ([`_signed_in`]: the home at `/`
 //! and each screen of the application at the address of its module), what
 //! a visitor who is not is shown ([`auth`], all of it under `/auth`), and
-//! what is not a page ([`_app`], under `/_app`): the health, for the probes.
+//! what is not a page ([`_app`], under `/_app`): the health, for the probes,
+//! and what a browser installs app and reads it without network with.
 //!
 //! The public pages of imkitchen are www's: app links to them where www
 //! always answers ([`Www`]), the main domain being app for whoever is
@@ -31,7 +32,9 @@ use topcoat::{
     cookie::CookieLayer,
     l10n::{Locale, accept_language, locale, negotiate},
     metadata::{Metadata, Robots},
-    router::{Body, Next, RouterBuilder, Slot, layer, layout, module_router, response::Response},
+    router::{
+        Body, Next, RouterBuilder, Slot, href, layer, layout, module_router, response::Response,
+    },
     tailwind,
     view::{View, view},
 };
@@ -125,6 +128,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             <head>
                 topcoat::metadata::tags()
                 imkitchen_design::web::icons()
+                // What a browser installs app with.
+                <link rel="manifest" href=(href!(_app::_installed::manifest))>
                 imkitchen_design::web::fonts()
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()

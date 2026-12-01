@@ -40,6 +40,21 @@ const TOUCH_ICON: Asset = asset!("../icons/touch-icon.png");
 /// it is.
 pub const PREVIEW: (&str, Asset) = ("preview.png", asset!("../icons/preview.png"));
 
+/// The icons of an application that is installed, on a home screen or a
+/// desktop: the file, how wide and high it is in pixels, and what it is for
+/// in a web manifest (`any`, or `maskable` for the one a system cuts its
+/// own shape out of). `design/icons/render.sh` draws them too.
+pub const INSTALLED: [(&str, Asset, u32, &str); 3] = [
+    ("icon-192.png", asset!("../icons/icon-192.png"), 192, "any"),
+    ("icon-512.png", asset!("../icons/icon-512.png"), 512, "any"),
+    (
+        "icon-maskable.png",
+        asset!("../icons/icon-maskable.png"),
+        512,
+        "maskable",
+    ),
+];
+
 /// The width and the height of [`PREVIEW`], in pixels.
 pub const PREVIEW_SIZE: (u32, u32) = (1200, 630);
 
@@ -62,6 +77,12 @@ pub fn files() -> impl Iterator<Item = (&'static str, &'static str, Asset)> {
 
 /// The tokens, read once.
 static TOKENS: LazyLock<Tokens> = LazyLock::new(Tokens::load);
+
+/// The paper of the tokens, in light: what an installed application is
+/// drawn on while it opens.
+pub fn paper() -> Option<String> {
+    TOKENS.color.light.get("paper").map(ToString::to_string)
+}
 
 /// The file the tokens name `file`.
 ///

@@ -26,6 +26,7 @@ use imkitchen_api::recipes::{PageError, Pages};
 use imkitchen_api::server::{self, AppState};
 use imkitchen_api::sidecars;
 use imkitchen_app::api::{Api as Commands, Asking, CommandError};
+use imkitchen_app::app::_app::_installed::{KEEP, READER};
 use imkitchen_app::config::ApiConfig;
 use imkitchen_app::db::{self, Db};
 use imkitchen_app::events::Events;
@@ -82,6 +83,12 @@ const SIGN_IN: &str = "/auth/sign-in";
 const REGISTER: &str = "/auth/register";
 const PASSWORD_RESET: &str = "/auth/password-reset";
 const SIGN_OUT: &str = "/auth/sign-out";
+
+/// What a browser installs app with, the service worker that keeps what
+/// was read, and the page it shows for what was not.
+const MANIFEST: &str = "/_app/manifest.webmanifest";
+const WORKER: &str = "/_app/worker.js";
+const OFFLINE: &str = "/_app/offline";
 
 /// The screens, as their addresses, with their names in English and in
 /// French.
@@ -540,8 +547,9 @@ impl App {
     }
 
     /// What a bundle says of the assets: the stylesheet, the scripts of the
-    /// cooking screen and of the groceries, and the fonts and the icons of
-    /// the design.
+    /// cooking screen, of the groceries and of what registers the service
+    /// worker, and the fonts and the icons of the design, those of app
+    /// installed among them.
     fn assets() -> Manifest {
         let design = imkitchen_design::web::files().map(|(file, kind, asset)| ManifestEntry {
             id: asset.id(),
@@ -549,6 +557,14 @@ impl App {
             hash: String::new(),
             content_type: kind.to_owned(),
         });
+        let installed = imkitchen_design::web::INSTALLED
+            .into_iter()
+            .map(|(file, asset, _, _)| ManifestEntry {
+                id: asset.id(),
+                file: file.to_owned(),
+                hash: String::new(),
+                content_type: "image/png".to_owned(),
+            });
         let mut assets = vec![
             ManifestEntry {
                 id: app::STYLESHEET.id(),
@@ -568,8 +584,15 @@ impl App {
                 hash: String::new(),
                 content_type: "text/javascript".to_owned(),
             },
+            ManifestEntry {
+                id: KEEP.id(),
+                file: "keep.js".to_owned(),
+                hash: String::new(),
+                content_type: "text/javascript".to_owned(),
+            },
         ];
         assets.extend(design);
+        assets.extend(installed);
         Manifest {
             version: MANIFEST_VERSION,
             assets,
@@ -601,6 +624,8 @@ struct Answer {
     location: String,
     /// The cookies it set, as it wrote them.
     set_cookies: Vec<String>,
+    /// Whose page it says it is, when it says so.
+    reader: Option<String>,
     body: String,
 }
 
@@ -862,11 +887,13 @@ impl Browser {
                 self.cookies.push((name.to_owned(), pair.to_owned()));
             }
         }
+        let reader = response.headers().get(&READER).map(header);
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         Answer {
             status,
             location,
             set_cookies,
+            reader,
             body: String::from_utf8(body.to_vec()).unwrap(),
         }
     }
@@ -1055,7 +1082,11 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     std::fs::write(bundle.join("tailwind.css"), "body{}").unwrap();
     std::fs::write(bundle.join("cook.js"), "cook()").unwrap();
     std::fs::write(bundle.join("groceries.js"), "groceries()").unwrap();
+    std::fs::write(bundle.join("keep.js"), "keep()").unwrap();
     for (file, _, _) in imkitchen_design::web::files() {
+        std::fs::write(bundle.join(file), file).unwrap();
+    }
+    for (file, _, _, _) in imkitchen_design::web::INSTALLED {
         std::fs::write(bundle.join(file), file).unwrap();
     }
     let router = assets::serve(app.pages(false), AssetBundle::load_dir(&bundle).unwrap()).build();
@@ -1094,8 +1125,13 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     assert_eq!(&body[..], b"body{}");
 
-    // So are the scripts of the cooking screen and of the groceries.
-    for (script, holds) in [("cook.js", "cook()"), ("groceries.js", "groceries()")] {
+    // So are the scripts of the cooking screen, of the groceries and of
+    // what registers the service worker.
+    for (script, holds) in [
+        ("cook.js", "cook()"),
+        ("groceries.js", "groceries()"),
+        ("keep.js", "keep()"),
+    ] {
         let request = Request::builder()
             .uri(format!("/_app/assets/{script}"))
             .body(Body::empty())
@@ -1134,6 +1170,39 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     }
     assert!(!page.contains("fonts.googleapis.com"), "{page}");
 
+    // The service worker keeps them from there: every one it is told to
+    // keep at once is served.
+    let (status, _, worker) = get(&router, WORKER, "en").await;
+    assert_eq!(status, StatusCode::OK);
+    let told = told(&worker);
+    assert_eq!(told["assets_at"], "/_app/assets/");
+    let kept = told["assets"].as_array().unwrap();
+    for file in [
+        "tailwind.css",
+        "cook.js",
+        "groceries.js",
+        "keep.js",
+        "Inter.woff2",
+        "Fraunces.woff2",
+        "icon.svg",
+    ] {
+        assert!(
+            kept.contains(&json!(format!("/_app/assets/{file}"))),
+            "{file}: {kept:?}"
+        );
+    }
+    for asset in kept {
+        let request = Request::builder()
+            .uri(asset.as_str().unwrap())
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            router.handle(request).await.status(),
+            StatusCode::OK,
+            "{asset}"
+        );
+    }
+
     // And nowhere else.
     let (status, location, _) = get(&router, "/_topcoat/assets/tailwind.css", "en").await;
     assert_eq!(
@@ -1160,13 +1229,215 @@ fn the_gateways_route_what_app_serves() {
         for prefix in ["/auth", "/_app"] {
             assert!(routes.contains(prefix), "{gateway}: {prefix}");
             assert!(
-                [SIGN_IN, REGISTER, SIGN_OUT, HEALTH, assets::PREFIX]
-                    .iter()
-                    .any(|served| served.starts_with(&format!("{prefix}/"))),
+                [
+                    SIGN_IN,
+                    REGISTER,
+                    SIGN_OUT,
+                    HEALTH,
+                    assets::PREFIX,
+                    MANIFEST,
+                    WORKER,
+                    OFFLINE,
+                ]
+                .iter()
+                .any(|served| served.starts_with(&format!("{prefix}/"))),
                 "{prefix}"
             );
         }
     }
+}
+
+/// What the service worker is told of app: the first line of its script.
+fn told(worker: &str) -> serde_json::Value {
+    let line = worker.lines().next().unwrap();
+    let told = line
+        .strip_prefix("const APP = ")
+        .and_then(|told| told.strip_suffix(';'));
+    serde_json::from_str(told.unwrap_or_else(|| panic!("{line}"))).unwrap()
+}
+
+#[tokio::test]
+async fn app_is_installed_from_any_page() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+
+    // Every page names the manifest, the ones of a visitor too: under
+    // `/_app`, which is app's whoever asks.
+    let named = format!("<link rel=\"manifest\" href=\"{MANIFEST}\">");
+    let (_, _, page) = get(&router, SIGN_IN, "en").await;
+    assert!(page.contains(&named), "{page}");
+    let mut reader = Browser::signed_in(&router, "en").await;
+    let page = reader.get(&router, "/").await.body;
+    assert!(page.contains(&named), "{page}");
+
+    // It is served to a browser that sends no cookie, as a manifest.
+    let request = Request::builder()
+        .uri(MANIFEST)
+        .body(Body::empty())
+        .unwrap();
+    let response = router.handle(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "application/manifest+json"
+    );
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    // app opens on the home, in a window of its own, over the whole main
+    // domain, on the paper of the design.
+    assert_eq!(manifest["name"], "imkitchen");
+    assert_eq!(manifest["start_url"], "/");
+    assert_eq!(manifest["scope"], "/");
+    assert_eq!(manifest["display"], "standalone");
+    let paper = imkitchen_design::web::paper().unwrap();
+    assert_eq!(manifest["background_color"], paper.as_str());
+    assert_eq!(manifest["theme_color"], paper.as_str());
+    // With the icons a browser asks for before it offers to install: 192
+    // and 512 pixels, and one a system cuts its own shape out of.
+    assert_eq!(
+        manifest["icons"],
+        json!([
+            {
+                "src": "https://assets.test/icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any",
+            },
+            {
+                "src": "https://assets.test/icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any",
+            },
+            {
+                "src": "https://assets.test/icon-maskable.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+        ])
+    );
+    // The files are there, as large as the manifest says.
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../design/icons");
+    for (file, _, size, _) in imkitchen_design::web::INSTALLED {
+        let icon = image::open(icons.join(file)).unwrap();
+        assert_eq!((icon.width(), icon.height()), (size, size), "{file}");
+    }
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_service_worker_keeps_what_was_read_for_one_user_alone() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+
+    // The worker is served to a browser that sends no cookie, as a script
+    // allowed to answer for the whole main domain, and asked for again
+    // whenever the browser checks for a new one.
+    let request = Request::builder().uri(WORKER).body(Body::empty()).unwrap();
+    let response = router.handle(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "text/javascript; charset=utf-8"
+    );
+    assert_eq!(response.headers()["service-worker-allowed"], "/");
+    assert_eq!(response.headers()[CACHE_CONTROL], "no-cache");
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let worker = String::from_utf8(body.to_vec()).unwrap();
+    assert!(worker.contains("addEventListener(\"fetch\""), "{worker}");
+    // What it is told of app: the page it shows without a copy, where the
+    // pictures are shown from, how a page says whose it is, and where a
+    // user signs out.
+    let told = told(&worker);
+    assert_eq!(told["release"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(told["offline"], OFFLINE);
+    assert_eq!(told["pictures"], format!("{PICTURES}/v1/images/"));
+    assert_eq!(told["reader"], READER.as_str());
+    assert_eq!(told["sign_out"], SIGN_OUT);
+    assert!(
+        told["assets"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("https://assets.test/tailwind.css")),
+        "{told}"
+    );
+
+    // The page it shows without a copy is nobody's, read in the language
+    // of the browser, and leads to the address that was asked for again.
+    for (language, title) in [
+        ("en", "This page was not read on this device yet"),
+        ("fr", "Cette page n’a pas encore été lue sur cet appareil"),
+    ] {
+        let answer = Browser::reading(language).get(&router, OFFLINE).await;
+        assert_eq!(answer.status, StatusCode::OK);
+        assert_eq!(answer.reader, None);
+        assert!(answer.body.contains(title), "{}", answer.body);
+        assert!(
+            answer.body.contains("<a class=\"btn\" href=\"\">"),
+            "{}",
+            answer.body
+        );
+        assert!(
+            answer
+                .body
+                .contains("href=\"https://assets.test/tailwind.css\""),
+            "{}",
+            answer.body
+        );
+    }
+
+    // A page of a visitor is nobody's, and registers no worker.
+    let answer = Browser::reading("en").get(&router, SIGN_IN).await;
+    assert_eq!(answer.reader, None);
+    assert!(!answer.body.contains("keep.js"), "{}", answer.body);
+
+    // Every page of a signed-in user registers the worker and says whose
+    // it is: the home, a screen, the page of what does not exist.
+    let mut root = Browser::signed_in(&router, "en").await;
+    let home = root.get(&router, "/").await;
+    let whose = home.reader.clone().expect("the home says whose it is");
+    assert!(!whose.is_empty());
+    let registers = format!(
+        "<script src=\"https://assets.test/keep.js\" defer=\"\" data-worker=\"{WORKER}\"></script>"
+    );
+    assert!(home.body.contains(&registers), "{}", home.body);
+    let groceries = root.get(&router, "/groceries").await;
+    assert_eq!(groceries.reader.as_deref(), Some(whose.as_str()));
+    assert!(groceries.body.contains(&registers), "{}", groceries.body);
+    let nothing = root.get(&router, "/recipes/nothing").await;
+    assert_eq!(nothing.status, StatusCode::NOT_FOUND);
+    assert_eq!(nothing.reader.as_deref(), Some(whose.as_str()));
+
+    // Someone else's pages say they are someone else's: the worker drops
+    // what it kept.
+    let mut alice = Browser::reading("en");
+    let answer = alice
+        .fill(&router, &api, REGISTER, "alice@example.com", PASSWORD, 0)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let hers = alice.get(&router, "/").await.reader.expect("hers");
+    assert_ne!(hers, whose);
+
+    // Signing out answers nothing that is anyone's, and neither does what
+    // the browser is sent to next.
+    let answer = root.post(&router, SIGN_OUT, &[]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    assert_eq!(answer.reader, None);
+    let answer = root.get(&router, "/").await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN));
+    assert_eq!(answer.reader, None);
+
+    app.stop().await;
+    api.shutdown().await;
 }
 
 /// The link of the navigation to `address`, when the page has one.
@@ -4157,6 +4428,12 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let cooking = format!("{at}/cook");
     let page = cook.get(&router, &at).await.body;
     assert!(link(&page, &cooking).is_some(), "{page}");
+    // The page it is cooked on is kept with the recipe for when the
+    // network is away.
+    assert!(
+        link(&page, &cooking).unwrap().contains("data-offline"),
+        "{page}"
+    );
 
     // The page holds the whole recipe, for its script to show a step at a
     // time: every step, the timer of the one that has one, the ingredients

@@ -189,6 +189,12 @@ impl Api {
         )
     }
 
+    /// What the address of every picture starts with, where a browser gets
+    /// them.
+    pub fn pictures(&self) -> String {
+        format!("{}/v1/images/", self.public_url)
+    }
+
     /// Creates the account of `credentials`, from the browser that names
     /// itself `user_agent`, and signs it in.
     pub async fn register(

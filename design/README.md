@@ -52,11 +52,14 @@ the Nix shell provides):
 | `icons/icon-32.png` | the tab of a browser that takes no SVG |
 | `icons/touch-icon.png` | the home screen of a phone or a tablet |
 | `icons/preview.png` | the picture a link to www is shown with (`og:image`), where a link is shown with one |
+| `icons/icon-192.png`, `icons/icon-512.png` | app once installed, on a home screen or a desktop |
+| `icons/icon-maskable.png` | the same, for a system that cuts its own shape out of the icon: the pot within the middle, the paper to the edges |
 
 They are kept in the repository, and are assets of each application like
 the fonts: `imkitchen_design::web::icons()` in the `<head>` of a page names
 the icons, and the `theme-color` of the page, the paper in light and in
-dark. `make test.design` fails when the tile is no longer the paper of the
+dark. The icons of an installed application are `web::INSTALLED`, which
+the web manifest of app names. `make test.design` fails when the tile is no longer the paper of the
 tokens.
 
 ## The pages of www, admin and app
