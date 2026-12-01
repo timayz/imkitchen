@@ -286,6 +286,8 @@ describe('list', () => {
     expect(opened()).toHaveLength(1);
     expect(opened()[0]).toContain('bundle=cook.lynx.bundle');
     expect(opened()[0]).toContain('id=r2');
+    // For as many as the meal is, as the groceries were bought for.
+    expect(opened()[0]).toContain('servings=1');
 
     // A dish of several recipes: which one is asked under it.
     tap('meal-e1-cook');
@@ -295,6 +297,7 @@ describe('list', () => {
     tap('meal-e1-cook-r1');
     expect(opened()[1]).toContain('bundle=cook.lynx.bundle');
     expect(opened()[1]).toContain('id=r1');
+    expect(opened()[1]).toContain('servings=4');
     tap('meal-e1-cook');
     expect(find('meal-e1-recipes')).toBeNull();
 
@@ -302,6 +305,7 @@ describe('list', () => {
     tap('meal-e3-cook');
     expect(find('meal-e3-recipes')).toBeNull();
     expect(opened()[2]).toContain('id=r1');
+    expect(opened()[2]).toContain('servings=2');
   });
 
   it('shows the list as the device keeps it at once, and alone while the api cannot be reached', async () => {

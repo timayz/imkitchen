@@ -254,7 +254,7 @@ export function List({ active = true, above }: TabProps) {
     if (entry.plat && recipes.length !== 1) {
       setChoosing((now) => (now === entry.id ? null : entry.id));
     } else if (recipes[0]) {
-      void push('cook', { id: recipes[0].id });
+      void push('cook', { id: recipes[0].id, servings: String(entry.servings) });
     }
   };
 
@@ -461,7 +461,9 @@ export function List({ active = true, above }: TabProps) {
                     accessibility-element={true}
                     accessibility-label={t('cook.start_of', { title: recipe.title })}
                     accessibility-traits="button"
-                    bindtap={() => void push('cook', { id: recipe.id })}
+                    bindtap={() =>
+                      void push('cook', { id: recipe.id, servings: String(entry.servings) })
+                    }
                   >
                     <text className="body">{recipe.title}</text>
                     <text className="muted">›</text>

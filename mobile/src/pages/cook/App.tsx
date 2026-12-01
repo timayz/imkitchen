@@ -16,7 +16,7 @@ import { insets } from '../../lib/device.js';
 import { t } from '../../lib/i18n/index.js';
 import { setKeepAwake } from '../../lib/keep-awake.js';
 import { back, pageParams } from '../../lib/nav.js';
-import { ingredientAmount } from '../../lib/recipe-text.js';
+import { ingredientAmount, serves, servingsOf, takenFor } from '../../lib/recipe-text.js';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
@@ -29,7 +29,10 @@ import './App.css';
 
 /**
  * A recipe being cooked, the phone on the counter: `cook.lynx.bundle`,
- * opened with the `id` of the recipe. One step at a time, in a text read
+ * opened with the `id` of the recipe, and with the `servings` of the meal
+ * when it is one of the list: the quantities are those of that many, as
+ * the groceries were bought for them, and of as many as the recipe is
+ * written for otherwise. One step at a time, in a text read
  * from across the counter, with how much it takes of what it names, every
  * ingredient under it, and the screen kept on for as long as it is shown.
  *
@@ -46,7 +49,10 @@ import './App.css';
  * The api is asked for the recipe, never told anything.
  */
 export function App() {
-  const id = pageParams().id ?? '';
+  const params = pageParams();
+  const id = params.id ?? '';
+  // For how many the meal of the list is, when it was opened from one.
+  const listed = servingsOf(params.servings);
   // `undefined` until the device or the api had it.
   const [recipe, setRecipe] = useState<Recipe | undefined>(undefined);
   // `undefined` until the device said where the user left it.
@@ -90,7 +96,11 @@ export function App() {
     void Promise.all([keptRecipe(id), cookingOf(id)]).then(([read, left]) => {
       // Unless the api was faster than the device.
       setRecipe((had) => had ?? read ?? undefined);
-      setCooking(left ?? { step: 0, timers: {}, title: '', steps: 0 });
+      // A cooking that is come back to stays for as many as it was started for.
+      setCooking({
+        ...(left ?? { step: 0, timers: {}, title: '', steps: 0 }),
+        servings: listed ?? left?.servings,
+      });
       // The system forgets its alarms when the phone restarts: set again.
       Object.entries(left?.timers ?? {}).forEach(([step, at]) => {
         if (at > Date.now()) ring(Number(step), at, left!.title);
@@ -142,6 +152,8 @@ export function App() {
   const gone = failure instanceof ApiError && failure.status === 404;
   const shown = recipe !== undefined && cooking !== undefined && !gone;
   const current = steps[at];
+  const servings = cooking?.servings ?? recipe?.servings ?? 0;
+  const ingredients = recipe ? takenFor(recipe.ingredients, recipe.servings, servings) : [];
   const rings = timers?.[String(at)];
   // The timers of the other steps, still running or rung.
   const others = Object.entries(timers ?? {})
@@ -170,6 +182,9 @@ export function App() {
                 <text id="cook-title" className="cook__title">
                   {recipe.title}
                 </text>
+                <text id="cook-servings" className="small">
+                  {serves(servings)}
+                </text>
                 {count > 1 && <Meter id="cook-marks" value={at + 1} max={count} marks={true} />}
                 {current === undefined ? (
                   <text id="cook-no-step" className="body">
@@ -191,11 +206,7 @@ export function App() {
                     <text id="cook-step" className="cook__text">
                       {current.text}
                     </text>
-                    <Uses
-                      id="cook-uses"
-                      large={true}
-                      ingredients={usedBy(current, recipe.ingredients)}
-                    />
+                    <Uses id="cook-uses" large={true} ingredients={usedBy(current, ingredients)} />
                     {rings !== undefined ? (
                       <Timer rings={rings} onDrop={() => drop(at)} />
                     ) : (
@@ -211,11 +222,11 @@ export function App() {
                   </>
                 )}
 
-                {recipe.ingredients.length > 0 && (
+                {ingredients.length > 0 && (
                   <>
                     <text className="h2">{t('recipe.ingredients')}</text>
                     <view id="cook-ingredients" className="cook__ingredients">
-                      {recipe.ingredients.map((ingredient, index) => (
+                      {ingredients.map((ingredient, index) => (
                         <view key={index} className="cook__ingredient">
                           <text className="cook__amount">{ingredientAmount(ingredient)}</text>
                           <text className="cook__name">{ingredient.name}</text>

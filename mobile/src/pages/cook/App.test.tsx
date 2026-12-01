@@ -123,6 +123,52 @@ describe('cook', () => {
     ]);
   });
 
+  it('shows what the recipe is written for when it is cooked from its own page', async () => {
+    render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    expect(text('cook-servings')).toBe('Serves 2');
+    await waitFor(() => expect(left()).not.toBeNull());
+    expect(left().servings).toBeUndefined();
+  });
+
+  it('shows the quantities of the servings of the meal it is cooked from', async () => {
+    lynx.__globalProps = { language: 'en-US', pageQuery: { id: 'r1', servings: '4' } };
+    const { container } = render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    const texts = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((row) =>
+        [...row.querySelectorAll('text')].map((one) => one.textContent)
+      );
+    expect(text('cook-servings')).toBe('Serves 4');
+    expect(texts('.cook__ingredient')).toEqual([
+      ['3 l', 'water'],
+      ['', 'salt'],
+    ]);
+    expect(texts('#cook-uses .uses__chip')).toEqual([['3 l', 'water']]);
+    // Kept with the cooking: it is come back to for as many.
+    await waitFor(() => expect(left()?.servings).toBe(4));
+  });
+
+  it('comes back to a cooking for as many as it was started for', async () => {
+    kept.set(
+      'cooking.r1',
+      JSON.stringify({ step: 0, timers: {}, title: 'Soup', steps: 3, servings: 3 })
+    );
+    kept.set('cooking.ids', JSON.stringify(['r1']));
+    const { container } = render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    expect(text('cook-servings')).toBe('Serves 3');
+    expect(container.querySelector('.cook__amount')!.textContent).toBe('2.25 l');
+  });
+
+  it('goes by the recipe when the address says no sound servings', async () => {
+    lynx.__globalProps = { language: 'en-US', pageQuery: { id: 'r1', servings: '0' } };
+    const { container } = render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    expect(text('cook-servings')).toBe('Serves 2');
+    expect(container.querySelector('.cook__amount')!.textContent).toBe('1.5 l');
+  });
+
   it('keeps the screen on while it is shown', async () => {
     const { unmount } = render(<App />);
     await waitFor(() => expect(find('cook-step')).not.toBeNull());
