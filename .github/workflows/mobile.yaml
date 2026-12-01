@@ -113,15 +113,22 @@ jobs:
           bundler-cache: true
           working-directory: mobile
       # Both caches are keyed on Podfile.lock: the pods are the expensive part
-      # of the build, and a cache hit is never re-saved, so app-only changes
-      # restore the last pods build and only recompile the app target.
+      # of the build (over 20 minutes without them, under one with), and a
+      # cache hit is never re-saved, so app-only changes restore the last
+      # pods build and only recompile the app target.
       # `pod install` leaves untouched pods alone (`incremental_installation`
       # in the Podfile), which keeps the derived data valid across runs.
-      - uses: actions/cache@v6
+      # A branch reads its own caches and the ones of the default branch:
+      # run the workflow there after a change of Podfile.lock, or every new
+      # branch builds the pods again. They are saved as soon as the build is
+      # done, so that a smoke test that fails does not throw the build away.
+      - uses: actions/cache/restore@v6
+        id: pods
         with:
           path: mobile/ios/Pods
           key: ${{ runner.os }}-pods-${{ hashFiles('mobile/ios/Podfile.lock') }}
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: deriveddata
         with:
           path: mobile/ios/build
           key: ${{ runner.os }}-deriveddata-${{ hashFiles('mobile/ios/Podfile.lock') }}
@@ -147,6 +154,16 @@ jobs:
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             build 2>&1 | tee build.log | $filter
+      - uses: actions/cache/save@v6
+        if: steps.pods.outputs.cache-hit != 'true'
+        with:
+          path: mobile/ios/Pods
+          key: ${{ steps.pods.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v6
+        if: steps.deriveddata.outputs.cache-hit != 'true'
+        with:
+          path: mobile/ios/build
+          key: ${{ steps.deriveddata.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -195,6 +212,17 @@ jobs:
           xcrun simctl status_bar "$udid" override \
             --time 9:41 --batteryLevel 100 --batteryState charged --cellularBars 4 --wifiBars 3
           xcrun simctl install "$udid" "$app"
+          # Waits for the page of a launch to be set up, which Lynx says in
+          # the app's output about a second after the launch, then for it to
+          # be drawn; gives up after `$2` seconds, on an app that died or on
+          # a page that rendered nothing, which are told apart below.
+          shown() {
+            for _ in $(seq "$2"); do
+              if grep -aq 'performance.timing.onSetup' "$1" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            sleep 2
+          }
           # A page takes the theme when its container opens, so each
           # appearance gets its own launch.
           for appearance in light dark; do
@@ -202,8 +230,8 @@ jobs:
             xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
             xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \
               > "smoke/app-$appearance.log" 2>&1 &
-            sleep 30
-            pgrep -xq SparklingGo || { echo "::error::SparklingGo exited within 30 s of launch in $appearance mode (see the ios-smoke artifact)"; exit 1; }
+            shown "smoke/app-$appearance.log" 30
+            pgrep -xq SparklingGo || { echo "::error::SparklingGo exited on launch in $appearance mode (see the ios-smoke artifact)"; exit 1; }
             xcrun simctl io "$udid" screenshot "smoke/main-$appearance.png"
             # The component gallery, a section a screen: a debug build opens
             # the page `IMKITCHEN_PAGE` names instead of main.
@@ -212,7 +240,7 @@ jobs:
               SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=$section" \
                 xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \
                 > "smoke/app-$appearance-$section.log" 2>&1 &
-              sleep 10
+              shown "smoke/app-$appearance-$section.log" 15
               pgrep -xq SparklingGo || { echo "::error::SparklingGo exited on the $section section of the gallery in $appearance mode (see the ios-smoke artifact)"; exit 1; }
               xcrun simctl io "$udid" screenshot "smoke/gallery-$section-$appearance.png"
             done
