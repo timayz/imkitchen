@@ -317,3 +317,10 @@ cook_choose = Quelle recette cuisinez-vous ?
 not_found_title = Cette page n’existe pas
 not_found_text = Son adresse a peut-être changé, ou n’en a jamais été une.
 not_found_home = Retour à l’accueil
+
+## Without network
+
+offline_meta_title = Pas de réseau — imkitchen
+offline_title = Cette page n’a pas encore été lue sur cet appareil
+offline_text = Le réseau est absent. Ce que vous avez déjà lu ici, une recette et sa préparation, vos courses, s’ouvre sans lui.
+offline_again = Réessayer

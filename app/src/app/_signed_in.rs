@@ -18,6 +18,11 @@
 //! read from the rows alone, by someone the api was asked of a moment ago
 //! ([`signed_in_only`]): the api away, the pages are read all the same.
 //!
+//! What was read is read again while the network is away: every page
+//! registers the service worker of app, and says whose it is, so that the
+//! worker keeps nothing of one user for another
+//! ([`_installed`](super::_app::_installed)).
+//!
 //! The pages are read in the language their reader set, when they set one
 //! ([`settings`]), whatever device they are on. Their settings and their
 //! tutorial are read once, before the page ([`Standing`]).
@@ -49,13 +54,15 @@ use topcoat::{
     router::{
         Body, Method, Next, Slot, StatusCode,
         error::{self, NotFoundError, see_other, service_unavailable},
+        header::HeaderValue,
         href, layer, layout, not_found, page,
         request::{method, uri},
-        response::Response,
+        response::{Response, response_headers},
     },
     view::{View, class, component, error_boundary, view},
 };
 
+use super::_app::_installed::{self, KEEP, READER};
 use super::{api, auth, db, events, public, t};
 use crate::accounts::{Accounts, Remembered};
 use crate::api::{Account, Asking, CommandError, Me, Refusal};
@@ -299,6 +306,11 @@ async fn signed_in_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response>
             return Err(service_unavailable(RETRY_AFTER_SECS).into());
         }
     };
+    // Whose page it is, for what the browser keeps of it for when the
+    // network is away: the "not found" page is theirs too.
+    if let Ok(reader) = HeaderValue::from_str(&me.user.id) {
+        response_headers(cx).append(READER, reader);
+    }
     let token = Token(kept.token.clone());
     // The api extends a session that is used: so does the browser. And a
     // session never goes without its marker.
@@ -499,6 +511,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 )
             </div>
         </div>
+        <script src=(KEEP) defer="" data-worker=(href!(_installed::worker))></script>
     })
 }
 

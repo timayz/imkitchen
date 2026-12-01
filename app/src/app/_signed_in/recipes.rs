@@ -406,6 +406,8 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     class="btn min-h-14 px-8 text-lg"
                     href=(href!(_cook::cook, recipe_id: id))
                     data-action="cook"
+                    // Kept with this page for when the network is away.
+                    data-offline=""
                 >
                     (t!(recipe_cook_it))
                 </a>

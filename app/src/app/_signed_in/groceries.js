@@ -61,6 +61,17 @@
 
   // Sends what is wanted of `item` until its page knows it: one command at
   // a time, and none for what was said and unsaid meanwhile.
+  // What the service worker keeps of the page for when the network is
+  // away is read again once the checks are said: a moment after the last.
+  let kept = 0;
+  const keep = () => {
+    clearTimeout(kept);
+    kept = setTimeout(() => {
+      const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (worker) worker.postMessage({ keep: [location.pathname] });
+    }, 2000);
+  };
+
   const settle = async (item) => {
     if (item.busy) return;
     item.busy = true;
@@ -70,6 +81,7 @@
         item.said = wanted;
         failed.hidden = true;
         if (tutorial) tutorial.hidden = true;
+        keep();
       } else {
         item.wanted = item.said;
         show(item);

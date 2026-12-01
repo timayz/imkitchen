@@ -105,8 +105,8 @@ when topcoat moves its own.
 | `src/app/_signed_in/settings.rs` | The settings: how the list is generated, the language, the tutorial, and the account. |
 | `src/app/_signed_in/tutorial.rs` | The tutorial: its steps on the home, the one the reader is at above the other pages, and skipping it. |
 | `src/app/auth.rs`, `src/app/auth/` | What a visitor is shown, under `/auth`: signing in, registering, a forgotten password, and signing out. |
-| `src/app/_app.rs`, `src/app/_app/` | What is not a page, under `/_app`: the health. |
-| `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen and of the groceries), served under `/_app/assets`. |
+| `src/app/_app.rs`, `src/app/_app/` | What is not a page, under `/_app`: the health, and what a browser installs app and reads it without network with (`_installed.rs`: the web manifest, the service worker `worker.js`, the page it shows without a copy, and `keep.js`, which registers it). |
+| `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen, of the groceries and of what registers the service worker), served under `/_app/assets`. |
 | `src/app/l10n/` | The sentences of the pages, one Fluent file per language. |
 | `src/api.rs` | The api over HTTP: registering, signing in and out, a forgotten password, who a session is, and the commands. |
 | `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
@@ -143,7 +143,8 @@ brings www back.
 
 What app serves a browser without the marker is under the two prefixes:
 the pages of a visitor under `/auth`, and under `/_app` what is not a page.
-That is its health (`/_app/health`; `/health` of the main domain is www's)
+That is its health (`/_app/health`; `/health` of the main domain is www's),
+what a browser installs it with (see "Installed, and read without network")
 and its assets: topcoat serves those of any application under
 `/_topcoat/assets`, where a visitor reading `/auth/sign-in` would ask www
 for app's stylesheet, so app serves its own under `/_app/assets`
@@ -318,8 +319,8 @@ navigation and the tutorial out of it. It is opened from a recipe, from a meal o
 follow) and from a dish: `/dishes/{id}/cook` asks which of its recipes to
 cook, unless it has only one.
 
-It is one of the two pages of app with a script (`cook.js`, an asset like
-the stylesheet; the other is the groceries'). Without it the page is the whole recipe, every step in order.
+It is one of the two pages of app with a script of its own (`cook.js`, an
+asset like the stylesheet; the other is the groceries'). Without it the page is the whole recipe, every step in order.
 With it:
 
 - One step is shown at a time, with "Previous" and "Next" (the arrow keys
@@ -340,6 +341,54 @@ With it:
 
 Every sentence the script shows is in the page, in the language it is read
 in: the script words nothing.
+
+## Installed, and read without network
+
+app is installed from the browser, on a phone as on a desktop: every page
+names a web manifest (`/_app/manifest.webmanifest`) with the icons of the
+design (`imkitchen_design::web::INSTALLED`, drawn by `make icons`). Once
+installed it opens on the home, in a window of its own.
+
+A recipe is cooked in a kitchen and the groceries are read in a shop, where
+the network comes and goes. The pages of a signed-in user register a
+service worker (`/_app/worker.js`, over the whole main domain; `keep.js`
+registers it), which keeps:
+
+| What | How |
+| --- | --- |
+| The assets (stylesheet, scripts, fonts, icons) | Kept when the worker is installed, and never asked for again: their names change with what they hold. |
+| The pages | app is asked first, and what it answers is kept. When it does not answer (no network, or the gateway says app is away), the copy is shown. |
+| The pictures of the recipes | Kept as they are shown, and not asked for again. Only where the api is served from the main domain (`api.public_url` under it, as deployed and as `make` serves it): a picture of another origin is not kept. |
+
+So what was read once is read again without network: the recipes, a recipe,
+the groceries, the list. A page that was never read is answered by one that
+says so (`/_app/offline`), which leads to the same address again. A link
+marked `data-offline` is read ahead with its page: the page a recipe is
+cooked on, so a recipe opened once is cooked with the network off, its step
+and its timers being the browser's already. The groceries are kept again a
+moment after an item is checked.
+
+Nothing is written without network: a form, or an item of the groceries,
+says it was not possible, as when the api does not answer.
+
+What is kept is one user's. Every page of a signed-in user says whose it is
+(the header `imkitchen-reader`, their id), and the worker drops everything
+it keeps, then leaves the browser:
+
+- when it sees `POST /auth/sign-out`,
+- when a page comes back that is nobody's: www's, or one of a visitor
+  (the session ended, here or from another device).
+
+When a page is someone else's, what was kept of the one before is dropped
+first. So another user signing in on the same browser reads nothing of the
+previous one. The worker answers nothing for a visitor: it is registered by
+the pages of a signed-in user alone, and gone once they are not.
+
+The worker is plain JavaScript served by a route, not an asset: the route
+writes above it what it is told of app (`const APP = …`: the assets to
+keep, the page shown without a copy, where the pictures come from), so it
+changes, and is installed again, whenever an asset does, and with each
+release.
 
 ## Groceries
 
