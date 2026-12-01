@@ -17,7 +17,8 @@ import type { Settings } from './settings.js';
  *
  * Registering and signing in take the same two steps on one route: asked
  * without a code, the api mails one to the address and answers 202; asked
- * again with it, it answers 201 and the session.
+ * again with it, it answers 201 and the session. So does a forgotten
+ * password, the address alone asking for the code.
  */
 
 /** What registers and what signs in. */
@@ -28,7 +29,16 @@ export interface Credentials {
   code?: string;
 }
 
-/** How far a registration or a sign-in went. */
+/** What sets a new password for who forgot theirs. */
+export interface Reset {
+  email: string;
+  /** The new password, with the code. */
+  password?: string;
+  /** The mailed code: left out to ask for it, given to finish. */
+  code?: string;
+}
+
+/** How far a registration, a sign-in or a forgotten password went. */
 export type Opening =
   /** A code was mailed to the address: the same again with the code finishes. */
   | { status: 'code_sent' }
@@ -49,13 +59,13 @@ interface Me {
   user: Account;
 }
 
-async function open(thing: string, credentials: Credentials): Promise<Opening> {
-  const code = credentials.code?.trim();
+async function open(thing: string, asked: Reset): Promise<Opening> {
+  const code = asked.code?.trim();
   const answer = await request<SignedIn | { status: 'code_sent' }>(at('auth', thing), {
     method: 'POST',
     body: {
-      email: credentials.email.trim(),
-      password: credentials.password,
+      email: asked.email.trim(),
+      ...(asked.password === undefined ? {} : { password: asked.password }),
       ...(code ? { code } : {}),
     },
     anonymous: true,
@@ -75,6 +85,18 @@ export function register(credentials: Credentials): Promise<Opening> {
 /** Signs in with `credentials` on this device. */
 export function signIn(credentials: Credentials): Promise<Opening> {
   return open('sign-in', credentials);
+}
+
+/**
+ * Sets a new password for whoever reads the address. Asked with the address
+ * alone, the api mails it a code, and answers the same for an address nobody
+ * registered; asked again with the code and the new password, it ends every
+ * session of the user and signs them in on this device.
+ */
+export function resetPassword(reset: Reset): Promise<Opening> {
+  // The password waits for the code: the first step is the address alone.
+  const { email, code } = reset;
+  return open('password-reset', code?.trim() ? reset : { email });
 }
 
 /** How long signing out waits for the api. */

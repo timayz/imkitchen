@@ -12,6 +12,7 @@ import {
   changePassword,
   refreshSession,
   register,
+  resetPassword,
   signIn,
   signOut,
   signOutEverywhereElse,
@@ -94,6 +95,32 @@ describe('signing in', () => {
       signIn({ email: 'alice@example.com', password: 'correct horse', code: '000000' })
     ).rejects.toMatchObject({ code: 'invalid_code', message: 'This code is not right.' });
     expect(currentSession()).toBeNull();
+  });
+});
+
+describe('a forgotten password', () => {
+  it('asks for the code with the address alone, then sets the new password', async () => {
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    expect(
+      await resetPassword({ email: ' alice@example.com ', password: 'typed too soon' })
+    ).toEqual({ status: 'code_sent' });
+    expect(sent().url).toBe('http://api.test/v1/auth/password-reset');
+    expect(sent().body).toEqual({ email: 'alice@example.com' });
+    expect(currentSession()).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    const opening = await resetPassword({
+      email: 'alice@example.com',
+      password: 'a new password',
+      code: ' 123456 ',
+    });
+    expect(sent(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'a new password',
+      code: '123456',
+    });
+    expect(opening).toMatchObject({ status: 'signed_in', session: { token: 'tok' } });
+    expect(currentSession()?.token).toBe('tok');
   });
 });
 

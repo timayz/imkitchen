@@ -566,6 +566,94 @@ describe('main, signed out', () => {
     );
   });
 
+  it('sets a new password for who forgot theirs, and signs them in', async () => {
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'not the one');
+    tap('auth-forgot');
+    expect(find('auth-title')!.textContent).toBe('Forgotten password');
+    // The address first: the new password comes with the code.
+    expect(find('auth-password')).toBeNull();
+    expect(find('auth-forgot')).toBeNull();
+    expect(find('auth-submit')!.textContent).toBe('Mail me a code');
+
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    expect(asked(0)).toEqual({
+      url: 'http://api.test/v1/auth/password-reset',
+      body: { email: 'alice@example.com' },
+    });
+    expect(find('auth-code-sent')!.textContent).toBe(
+      'If this address has an account, a code was mailed to it. Type it below, with a new password.'
+    );
+    expect(find('auth-submit')!.textContent).toBe('Change my password');
+
+    type('auth-password', 'a new password');
+    type('auth-code', '123456');
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    tap('auth-submit');
+    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    expect(asked(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'a new password',
+      code: '123456',
+    });
+    expect(JSON.parse(store.get('session')!).token).toBe('tok');
+  });
+
+  it('asks a new code for a forgotten password with the address alone', async () => {
+    await signedOutApp();
+    tap('auth-forgot');
+    type('auth-email', 'alice@example.com');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-resend')).not.toBeNull());
+
+    type('auth-password', 'a new password');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-resend');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(asked(1).body).toEqual({ email: 'alice@example.com' });
+  });
+
+  it('still asks for the code the api mailed a moment ago', async () => {
+    await signedOutApp();
+    tap('auth-forgot');
+    type('auth-email', 'alice@example.com');
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        429,
+        '{"error":{"code":"code_recently_sent","message":"A code was sent a moment ago. Wait before asking for another."}}'
+      )
+    );
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    expect(find('auth-code')).not.toBeNull();
+    expect(find('auth-password')).not.toBeNull();
+  });
+
+  it('goes back to signing in with an empty password', async () => {
+    await signedOutApp();
+    tap('auth-forgot');
+    type('auth-email', 'alice@example.com');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    type('auth-password', 'a new password');
+
+    tap('auth-turn');
+    expect(find('auth-title')!.textContent).toBe('Sign in');
+    expect(find('auth-code')).toBeNull();
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(asked(1)).toEqual({
+      url: 'http://api.test/v1/auth/sign-in',
+      body: { email: 'alice@example.com', password: '' },
+    });
+  });
+
   it('says the app is offline when the api cannot be reached', async () => {
     await signedOutApp();
     type('auth-email', 'alice@example.com');
