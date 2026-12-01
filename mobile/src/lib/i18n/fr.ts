@@ -115,8 +115,7 @@ export const fr: Record<MessageKey, string> = {
 
   'list.generate': 'Générer ma liste',
   'list.generating': 'Génération…',
-  'list.generate.hint':
-    'Générer tire vos repas au hasard parmi vos plats et vos recettes, selon vos réglages.',
+  'list.generate.hint': 'Générer tire vos repas au hasard parmi vos plats, selon vos réglages.',
   'list.generate.once': 'Pour cette liste seulement : vos réglages restent tels quels.',
   'list.generate.replaces':
     'Votre liste contient %{count} repas : ils sont remplacés par ceux qui sont tirés. Vos courses suivent la liste, et ce que vous aviez coché est à racheter sauf si la nouvelle liste en demande autant.',
@@ -200,11 +199,11 @@ export const fr: Record<MessageKey, string> = {
   'tutorial.plat.compose': 'Composer un plat',
   'tutorial.settings': 'Régler votre liste',
   'tutorial.settings.text':
-    'Changez pour combien de personnes vous cuisinez, combien de repas tient votre liste ou d’où ils sont tirés, ou choisissez la langue dans laquelle vous lisez.',
+    'Changez pour combien de personnes vous cuisinez, combien de repas tient votre liste, ou choisissez la langue dans laquelle vous lisez.',
   'tutorial.settings.open': 'Ouvrir les réglages',
   'tutorial.list': 'Remplir votre liste',
   'tutorial.list.text':
-    'Laissez imkitchen tirer vos repas selon vos réglages, ou choisissez un repas vous-même.',
+    'Laissez imkitchen tirer vos repas parmi vos plats, selon vos réglages, ou choisissez un repas vous-même.',
   'tutorial.list.open': 'Aller à votre liste',
   'tutorial.list.pick': 'Choisir un repas',
   'tutorial.groceries': 'Faire les courses',
@@ -221,10 +220,6 @@ export const fr: Record<MessageKey, string> = {
     'Comment votre liste est générée. La liste actuelle reste telle quelle : la prochaine générée suivra.',
   'settings.servings': 'Personnes à table',
   'settings.meals': 'Repas dans une liste',
-  'settings.sources': 'Tirés de',
-  'settings.sources.plats_and_recipes': 'Vos plats et vos recettes',
-  'settings.sources.plats': 'Vos plats seulement',
-  'settings.sources.recipes': 'Vos recettes seulement',
   'settings.language': 'Langue',
   'settings.language.hint':
     'La langue dans laquelle imkitchen se lit, sur tous les appareils où vous vous connectez.',

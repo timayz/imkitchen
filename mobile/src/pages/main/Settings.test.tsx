@@ -40,7 +40,7 @@ const alice: Session = {
   expiresAt: 4_000_000_000,
   user: { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user' },
 };
-const standing = { list: { servings: 4, meals: 7, sources: 'plats_and_recipes' } };
+const standing = { list: { servings: 4, meals: 7 } };
 /** Unix seconds, now. */
 const now = () => Math.floor(Date.now() / 1000);
 /** The devices of the account, as the api says them: this one first. */
@@ -143,12 +143,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('settings', () => {
   it('shows the settings as the api says them, and who is signed in', async () => {
     const { container } = await opened(alice, {
-      list: { servings: 2, meals: 5, sources: 'recipes' },
+      list: { servings: 2, meals: 5 },
     });
     expect(asked(fetchMock)[0]!.url).toBe('http://api.test/v1/settings');
     expect(find('settings-servings')!.getAttribute('value')).toBe('2');
     expect(find('settings-meals')!.getAttribute('value')).toBe('5');
-    expect(chosen(container)).toEqual(['settings-sources-recipes', 'settings-language-device']);
+    expect(chosen(container)).toEqual(['settings-language-device']);
     expect(find('settings-email')!.textContent).toBe('You sign in with alice@example.com.');
     expect(find('settings-name')!.getAttribute('value')).toBe('Alice');
   });
@@ -170,17 +170,15 @@ describe('settings', () => {
   });
 
   it('sets how the list is generated, as a whole', async () => {
-    const { container } = await opened();
+    await opened();
     type('settings-servings', '2');
-    tap('settings-sources-plats');
-    expect(chosen(container)).toContain('settings-sources-plats');
     fetchMock.mockResolvedValueOnce(answer(204));
     tap('settings-list-save');
     await waitFor(() => expect(find('settings-list-done')).not.toBeNull());
     expect(last()).toMatchObject({
       method: 'PUT',
       url: 'http://api.test/v1/settings/list',
-      body: { servings: 2, meals: 7, sources: 'plats' },
+      body: { servings: 2, meals: 7 },
     });
     expect(last().headers.Authorization).toBe('Bearer tok');
   });
@@ -486,7 +484,7 @@ describe('settings', () => {
       'Kept on this device. It will be sent once the connection is back.'
     );
     expect((await waitingWrites()).map((one) => one.write)).toEqual([
-      { kind: 'settings.list', body: { servings: 2, meals: 7, sources: 'plats_and_recipes' } },
+      { kind: 'settings.list', body: { servings: 2, meals: 7 } },
     ]);
   });
 
@@ -496,7 +494,7 @@ describe('settings', () => {
     fetchMock.mockResolvedValue(answer(499));
     await say({
       kind: 'settings.list',
-      body: { servings: 6, meals: 7, sources: 'plats_and_recipes' },
+      body: { servings: 6, meals: 7 },
     });
 
     render(<Settings session={alice} />);

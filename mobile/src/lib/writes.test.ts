@@ -44,7 +44,7 @@ const bread = {
 const supper = { id: 'p1', name: 'Supper', recipes: [bread], created_at: 3, updated_at: 3 };
 const monday = { id: 'e1', servings: 4, plat: supper };
 const tuesday = { id: 'e2', servings: 1, recipe: bread };
-const standing = { list: { servings: 4, meals: 7, sources: 'plats_and_recipes' as const } };
+const standing = { list: { servings: 4, meals: 7 } };
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -130,7 +130,7 @@ describe('a command that can wait', () => {
 
   it('rejects with what the api refuses, and does not wait', async () => {
     fetchMock.mockResolvedValue(refusal(422, 'validation_failed', 'Some fields are not valid.'));
-    const body = { servings: 'many', meals: 7, sources: 'plats' as const };
+    const body = { servings: 'many', meals: 7 };
     await expect(say({ kind: 'settings.list', body })).rejects.toBeInstanceOf(ApiError);
     expect(await waitingWrites()).toEqual([]);
   });
@@ -244,13 +244,13 @@ describe('what waits, said over what the api last said', () => {
 
   it('shows the settings and the tutorial as they were set', () => {
     const set = waiting(
-      { kind: 'settings.list', body: { servings: 2, meals: 'x', sources: 'recipes' } },
+      { kind: 'settings.list', body: { servings: 2, meals: 'x' } },
       { kind: 'settings.language', language: 'fr' },
       { kind: 'tutorial.skip' }
     );
     expect(overSettings(standing, set)).toEqual({
       // What is not a number is the api's to refuse.
-      list: { servings: 2, meals: 7, sources: 'recipes' },
+      list: { servings: 2, meals: 7 },
       language: 'fr',
     });
     const tutorial = {

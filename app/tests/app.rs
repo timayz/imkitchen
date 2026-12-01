@@ -3611,8 +3611,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     assert!(page.contains("action=\"/settings/list\""), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
     assert!(tag(&page, "name=\"meals\"").contains("value=\"7\""));
-    assert!(tag(&page, "value=\"plats_and_recipes\"").contains("checked"));
-    assert!(!tag(&page, "value=\"recipes\"").contains("checked"));
+    assert!(!page.contains("name=\"sources\""), "{page}");
     assert!(tag(&page, "<option value=\"\"").contains("selected"));
     assert!(!tag(&page, "<option value=\"fr\"").contains("selected"));
     assert!(page.contains(">Français"), "{page}");
@@ -3620,7 +3619,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
 
     // The list is set as a whole, through the api, and the page says so
     // from what app followed.
-    let list = [("servings", "2"), ("meals", "5"), ("sources", "recipes")];
+    let list = [("servings", "2"), ("meals", "5")];
     let answer = cook.post(&router, "/settings/list", &list).await;
     assert_eq!(
         answer.sent_to(),
@@ -3632,8 +3631,6 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     assert!(page.contains("data-done=\"list\""), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"2\""));
     assert!(tag(&page, "name=\"meals\"").contains("value=\"5\""));
-    assert!(tag(&page, "value=\"recipes\"").contains("checked"));
-    assert!(!tag(&page, "value=\"plats_and_recipes\"").contains("checked"));
     let (_, told) = api
         .call(
             reqwest::Method::GET,
@@ -3642,10 +3639,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
             json!({}),
         )
         .await;
-    assert_eq!(
-        told["list"],
-        json!({ "servings": 2, "meals": 5, "sources": "recipes" })
-    );
+    assert_eq!(told["list"], json!({ "servings": 2, "meals": 5 }));
 
     // Saved as it stands: nothing to wait for, and the browser is sent on.
     let answer = cook.post(&router, "/settings/list", &list).await;
@@ -3653,7 +3647,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
 
     // What the api refuses is said under the field, what was typed still
     // there, and the settings stay.
-    let refused = [("servings", "0"), ("meals", "5"), ("sources", "plats")];
+    let refused = [("servings", "0"), ("meals", "5")];
     let Answer {
         status, body: page, ..
     } = cook.post(&router, "/settings/list", &refused).await;
@@ -3662,8 +3656,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     assert!(page.contains("data-field=\"servings\""), "{page}");
     assert!(!page.contains("data-field=\"meals\""), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"0\""));
-    assert!(tag(&page, "value=\"plats\"").contains("checked"));
-    let many = [("servings", "many"), ("meals", "5"), ("sources", "plats")];
+    let many = [("servings", "many"), ("meals", "5")];
     let page = cook.post(&router, "/settings/list", &many).await.body;
     assert!(page.contains("data-code=\"invalid_request\""), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"many\""));
@@ -3779,7 +3772,7 @@ async fn the_settings_of_a_user_are_theirs_alone() {
     assert!(page.contains(">Réglages</h1>"), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
     assert!(tag(&page, "name=\"meals\"").contains("value=\"7\""));
-    let list = [("servings", "1"), ("meals", "3"), ("sources", "plats")];
+    let list = [("servings", "1"), ("meals", "3")];
     let answer = alice.post(&router, "/settings/list", &list).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
 
@@ -3787,7 +3780,6 @@ async fn the_settings_of_a_user_are_theirs_alone() {
     let page = cook.get(&router, SETTINGS).await.body;
     assert!(page.contains(">Settings</h1>"), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
-    assert!(tag(&page, "value=\"plats_and_recipes\"").contains("checked"));
     let page = alice.get(&router, SETTINGS).await.body;
     assert!(tag(&page, "name=\"servings\"").contains("value=\"1\""));
     assert!(tag(&page, "<option value=\"fr\"").contains("selected"));
@@ -4113,7 +4105,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
     assert!(!page.contains("data-replaces"), "{page}");
 
-    // With no recipe there is nothing to generate, nor to pick: the api
+    // With nothing written there is nothing to generate, nor to pick: the api
     // says the first, the page the second.
     let Answer {
         status, body: page, ..
@@ -4159,7 +4151,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     .await;
 
     // Generated in one action: as the settings say by default, the dish
-    // and the recipe that is part of none, each for four.
+    // for four. No recipe alone, the one that is part of no dish neither.
     let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(
         answer.sent_to(),
@@ -4169,15 +4161,12 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     );
     let page = cook.get(&router, &answer.location).await.body;
     assert!(page.contains("data-done=\"generated\""), "{page}");
-    assert!(page.contains("data-entries=\"2\""), "{page}");
+    assert!(page.contains("data-entries=\"1\""), "{page}");
     assert!(!page.contains("data-empty"), "{page}");
     let generated = entries(&page);
-    assert_eq!(generated.len(), 2, "{page}");
-    let shown: Vec<&str> = generated.iter().map(|id| entry(&page, id)).collect();
-    let dish = shown
-        .iter()
-        .find(|entry| entry.contains("data-kind=\"dish\""));
-    let dish = dish.unwrap_or_else(|| panic!("no dish in {page}"));
+    assert_eq!(generated.len(), 1, "{page}");
+    let dish = entry(&page, &generated[0]);
+    assert!(dish.contains("data-kind=\"dish\""), "{dish}");
     assert!(dish.contains("Sunday"), "{dish}");
     assert!(dish.contains("Roast · Tart"), "{dish}");
     assert!(
@@ -4185,10 +4174,15 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
         "{dish}"
     );
     assert!(dish.contains("data-servings=\"4\""), "{dish}");
-    let recipe = shown
-        .iter()
-        .find(|entry| entry.contains("data-kind=\"recipe\""));
-    let recipe = recipe.unwrap_or_else(|| panic!("no recipe in {page}"));
+    // A recipe alone is on the list when it is picked.
+    let picked = [("servings", "4"), ("recipe_id", soup.as_str())];
+    let answer = cook.post(&router, ADD_MEAL, &picked).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let page = cook.get(&router, &answer.location).await.body;
+    let generated = entries(&page);
+    assert_eq!(generated.len(), 2, "{page}");
+    let recipe = entry(&page, &generated[1]);
+    assert!(recipe.contains("data-kind=\"recipe\""), "{recipe}");
     assert!(recipe.contains("Soup"), "{recipe}");
     assert!(
         recipe.contains(&format!("href=\"/recipes/{soup}\"")),
@@ -5302,11 +5296,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
 
     // The settings saved as they stand write nothing, and do no step:
     // nothing is waited for (two seconds at most, when something is).
-    let defaults = [
-        ("servings", "4"),
-        ("meals", "7"),
-        ("sources", "plats_and_recipes"),
-    ];
+    let defaults = [("servings", "4"), ("meals", "7")];
     let started = tokio::time::Instant::now();
     let answer = cook.post(&router, "/settings/list", &defaults).await;
     assert_eq!(
@@ -5319,19 +5309,19 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     let page = cook.get(&router, &answer.location).await.body;
     assert_eq!(banner_at(&page), Some("settings"), "{page}");
     // Changed, they do it.
-    let list = [("servings", "2"), ("meals", "1"), ("sources", "recipes")];
+    let list = [("servings", "2"), ("meals", "1")];
     let answer = cook.post(&router, "/settings/list", &list).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook.get(&router, &answer.location).await.body;
     assert_eq!(banner_at(&page), Some("list"), "{page}");
 
-    // The list generated: the api draws from its own list of the recipes,
+    // The list generated: the api draws from its own list of the dishes,
     // a moment behind what was written.
-    eventually("the api to list the recipe", || async {
-        let (_, recipes) = api
-            .call(reqwest::Method::GET, "/v1/recipes", Some(&token), json!({}))
+    eventually("the api to list the dish", || async {
+        let (_, plats) = api
+            .call(reqwest::Method::GET, "/v1/plats", Some(&token), json!({}))
             .await;
-        (recipes["recipes"].as_array().map_or(0, Vec::len) == 1).then_some(())
+        (plats["plats"].as_array().map_or(0, Vec::len) == 1).then_some(())
     })
     .await;
     let answer = cook.post(&router, GENERATE, &[]).await;

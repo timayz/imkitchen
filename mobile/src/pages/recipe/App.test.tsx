@@ -170,9 +170,7 @@ describe('recipe', () => {
     render(<App />);
     await waitFor(() => expect(find('recipe-list')).not.toBeNull());
 
-    fetchMock.mockResolvedValue(
-      answer(200, { list: { servings: 4, meals: 7, sources: 'recipes' } })
-    );
+    fetchMock.mockResolvedValue(answer(200, { list: { servings: 4, meals: 7 } }));
     tap('recipe-list');
     await waitFor(() => expect(find('recipe-list-servings')!.getAttribute('value')).toBe('4'));
 

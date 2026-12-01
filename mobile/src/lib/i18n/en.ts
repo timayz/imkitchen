@@ -113,7 +113,7 @@ export const en = {
   'list.generate': 'Generate my list',
   'list.generating': 'Generating…',
   'list.generate.hint':
-    'Generating draws your meals at random from your dishes and your recipes, as your settings say.',
+    'Generating draws your meals at random from your dishes, as your settings say.',
   'list.generate.once': 'For this list only: your settings stay as they are.',
   'list.generate.replaces':
     'Your list holds %{count} meals: they are replaced by the ones drawn. Your groceries follow the list, and what you checked off is to buy again unless the new list takes as much of it.',
@@ -195,11 +195,11 @@ export const en = {
   'tutorial.plat.compose': 'Compose a dish',
   'tutorial.settings': 'Set up your list',
   'tutorial.settings.text':
-    'Change how many people you cook for, how many meals your list holds or what they are drawn from, or choose the language you read.',
+    'Change how many people you cook for, how many meals your list holds, or choose the language you read.',
   'tutorial.settings.open': 'Open the settings',
   'tutorial.list': 'Fill your list',
   'tutorial.list.text':
-    'Let imkitchen draw your meals as your settings say, or pick a meal yourself.',
+    'Let imkitchen draw your meals from your dishes, as your settings say, or pick a meal yourself.',
   'tutorial.list.open': 'Go to your list',
   'tutorial.list.pick': 'Pick a meal',
   'tutorial.groceries': 'Do the groceries',
@@ -216,10 +216,6 @@ export const en = {
     'How your list is generated. The list as it stands is left as it is: the next one generated follows.',
   'settings.servings': 'People to cook for',
   'settings.meals': 'Meals in a list',
-  'settings.sources': 'Drawn from',
-  'settings.sources.plats_and_recipes': 'Your dishes and your recipes',
-  'settings.sources.plats': 'Your dishes only',
-  'settings.sources.recipes': 'Your recipes only',
   'settings.language': 'Language',
   'settings.language.hint': 'The language imkitchen is read in, on every device you sign in on.',
   'settings.language.device': 'The language of the device',

@@ -1,5 +1,5 @@
 //! `/v1/list/*`: the meals a user plans to cook, generated from their
-//! recipes and their plats or picked by hand.
+//! plats or picked by hand.
 //!
 //! A user has one list, their own: every route takes [`Session`] and acts
 //! on the list of the user it signs in. It is there from the start, empty.
@@ -8,8 +8,9 @@
 //! entry has an id of its own.
 //!
 //! Generating draws the list anew, as the user's settings say
-//! (`crate::settings`), from what the lists of their recipes and of their
-//! plats show.
+//! (`crate::settings`), from what the list of their plats shows: a recipe
+//! is anything of a meal, a plat is a meal as they composed it. A recipe
+//! is on the list alone only when they pick it.
 //!
 //! The list names its meals and holds nothing of them: it answers each as
 //! the recipe or the plat now stands. One that is deleted leaves the list
@@ -201,12 +202,11 @@ async fn list(State(state): State<AppState>, session: Session) -> ApiResult<Json
 /// Generates the list of the user
 ///
 /// Drawn at random as their settings say, in place of what it held: so
-/// many meals, from their plats, their recipes or both, each cooked for so
-/// many. The body is optional: `meals` and `servings` say how many for
+/// many meals, from their plats, each cooked for so many. The body is optional: `meals` and `servings` say how many for
 /// this once, and leave the settings as they are. No meal is there twice,
-/// and there are fewer than asked when the user has not as many. A recipe
-/// or a plat just written is drawn from a moment later. Refused with
-/// `nothing_to_generate` when there is nothing to draw.
+/// and there are fewer than asked when the user has not as many. A plat
+/// just composed is drawn from a moment later. Refused with
+/// `nothing_to_generate` when they have no plat made of a recipe.
 #[utoipa::path(
     post,
     path = "/list/generate",

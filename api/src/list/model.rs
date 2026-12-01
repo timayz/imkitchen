@@ -18,7 +18,7 @@
 //! list. One deleted since is taken off by a subscription ([`take_off`]),
 //! a moment after the fact.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
@@ -26,7 +26,6 @@ use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError
 use imkitchen_aggregates::list::{
     Deleted, Entry, EntryAdded, EntryRemoved, EntryReplaced, Generated, List, Meal,
 };
-use imkitchen_aggregates::settings::ListSources;
 use rand::Rng;
 use rand::seq::SliceRandom;
 use ulid::Ulid;
@@ -41,7 +40,7 @@ use crate::settings::{self, ListSettings};
 pub const LIST_ENTRY_NOT_FOUND: &str = "list_entry_not_found";
 /// The list holds as many meals as it may.
 pub const LIST_FULL: &str = "list_full";
-/// The user has nothing a list could be generated from.
+/// The user has no plat a list could be generated from.
 pub const NOTHING_TO_GENERATE: &str = "nothing_to_generate";
 
 /// How many meals a list holds at most.
@@ -270,26 +269,15 @@ pub async fn remove<E: Executor>(executor: &E, owner_id: &str, entry_id: &str) -
     Ok(())
 }
 
-/// What a list may be drawn from, going by `sources`: the plats that are
-/// made of something, and the recipes. With both, a recipe that is part of
-/// a plat is not a meal of its own: it comes with its plat.
-fn pool(sources: ListSources, plats: &[(String, Vec<String>)], recipes: &[String]) -> Vec<Meal> {
-    let composed = plats
+/// What a list may be drawn from: the plats that are made of something. A
+/// recipe is no meal of its own here, whatever it is of a meal; it comes
+/// with the plats it is part of, or is picked by hand.
+fn pool(plats: &[(String, Vec<String>)]) -> Vec<Meal> {
+    plats
         .iter()
-        .filter(|(_, recipe_ids)| !recipe_ids.is_empty());
-    let plat_meals = composed.clone().map(|(id, _)| Meal::Plat(id.to_owned()));
-    let recipe_meals = recipes.iter().map(|id| Meal::Recipe(id.to_owned()));
-    match sources {
-        ListSources::Plats => plat_meals.collect(),
-        ListSources::Recipes => recipe_meals.collect(),
-        ListSources::PlatsAndRecipes => {
-            let parts: HashSet<&String> = composed.flat_map(|(_, recipe_ids)| recipe_ids).collect();
-            let alone = recipes.iter().filter(|id| !parts.contains(id));
-            plat_meals
-                .chain(alone.map(|id| Meal::Recipe(id.to_owned())))
-                .collect()
-        }
-    }
+        .filter(|(_, recipe_ids)| !recipe_ids.is_empty())
+        .map(|(id, _)| Meal::Plat(id.to_owned()))
+        .collect()
 }
 
 /// `meals` of `pool` at most, none twice, at random: those the list does
@@ -313,8 +301,8 @@ pub struct Draw {
 }
 
 /// Generates the list of `owner_id` as their settings say, but for what
-/// `asked` says otherwise, from the recipes and the plats `db` lists of
-/// them, in place of what it held, and answers the meals it now holds. It
+/// `asked` says otherwise, from the plats `db` lists of them, in place of
+/// what it held, and answers the meals it now holds. It
 /// holds fewer meals than asked when there are not as many to draw.
 pub async fn generate<E: Executor>(
     executor: &E,
@@ -322,18 +310,12 @@ pub async fn generate<E: Executor>(
     owner_id: &str,
     asked: Draw,
 ) -> ApiResult<Vec<Entry>> {
-    let ListSettings {
-        servings,
-        meals,
-        sources,
-    } = settings::of(executor, owner_id).await?;
+    let ListSettings { servings, meals } = settings::of(executor, owner_id).await?;
     let (servings, meals) = (
         asked.servings.unwrap_or(servings),
         asked.meals.unwrap_or(meals),
     );
-    let plats = plats::composed_by(db, owner_id).await?;
-    let recipes = recipes::ids_of(db, owner_id).await?;
-    let pool = pool(sources, &plats, &recipes);
+    let pool = pool(&plats::composed_by(db, owner_id).await?);
     if pool.is_empty() {
         return Err(ApiError::refused(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -499,6 +481,8 @@ pub async fn delete<E: Executor>(executor: &E, user_id: &str) -> anyhow::Result<
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
 
     fn ids(ids: &[&str]) -> Vec<String> {
@@ -514,32 +498,13 @@ mod tests {
     }
 
     #[test]
-    fn the_pool_is_what_the_sources_say() {
+    fn the_pool_is_the_plats_made_of_something() {
         let plats = [
             ("roast".to_owned(), ids(&["chicken", "gravy"])),
             ("emptied".to_owned(), Vec::new()),
         ];
-        let recipes = ids(&["chicken", "gravy", "soup"]);
 
-        assert_eq!(
-            pool(ListSources::Plats, &plats, &recipes),
-            [plat("roast")],
-            "a plat made of nothing is no meal"
-        );
-        assert_eq!(
-            pool(ListSources::Recipes, &plats, &recipes),
-            [recipe("chicken"), recipe("gravy"), recipe("soup")]
-        );
-        assert_eq!(
-            pool(ListSources::PlatsAndRecipes, &plats, &recipes),
-            [plat("roast"), recipe("soup")],
-            "a recipe of a plat comes with its plat"
-        );
-        assert_eq!(
-            pool(ListSources::PlatsAndRecipes, &[], &recipes).len(),
-            3,
-            "without plats, every recipe"
-        );
+        assert_eq!(pool(&plats), [plat("roast")]);
     }
 
     #[test]

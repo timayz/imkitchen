@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-app", &APPLIED);
 
 /// Each migration of app, in the order they are applied.
-const APPLIED: [Migration<'static>; 8] = [
+const APPLIED: [Migration<'static>; 9] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, and nothing of what it
@@ -224,6 +224,13 @@ const APPLIED: [Migration<'static>; 8] = [
                 'imkitchen-app/recipes', 'imkitchen-app/dishes', 'imkitchen-app/settings',
                 'imkitchen-app/list', 'imkitchen-app/groceries', 'imkitchen-app/tutorial'
             );",
+    ),
+    Migration::up(
+        "0009_lists_drawn_from_dishes",
+        // A generated list is drawn from the dishes of its user, and
+        // nothing else: the settings no longer say what from. The rows
+        // stay, each as far through its stream as it was.
+        "ALTER TABLE settings DROP COLUMN sources;",
     ),
 ];
 
@@ -431,6 +438,44 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cursors, [("imkitchen-app/other".to_owned(),)]);
+    }
+
+    #[tokio::test]
+    async fn settings_that_said_what_a_list_is_drawn_from_keep_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.db");
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-app", &APPLIED[..8]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute(
+            "INSERT INTO settings (user_id, servings, meals, sources, language, cursor,
+                aggregate_version)
+             VALUES ('cook', 2, 5, 'recipes', 'fr', 'cursor', 3)",
+            (),
+        )
+        .await
+        .unwrap();
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        assert_eq!(
+            crate::settings::row_of(&db, "cook").await.unwrap(),
+            crate::settings::Settings {
+                servings: 2,
+                meals: 5,
+                language: Some("fr".to_owned()),
+            }
+        );
+        let through: (String, i64) = db
+            .fetch_one(
+                "SELECT cursor, aggregate_version FROM settings WHERE user_id = 'cook'",
+                (),
+            )
+            .await
+            .unwrap();
+        assert_eq!(through, ("cursor".to_owned(), 3));
     }
 
     /// How many recipes the store holds.

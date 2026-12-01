@@ -52,7 +52,7 @@ const supper = { id: 'p1', name: 'Supper', recipes: [bread, soup], created_at: 3
 const monday = { id: 'e1', servings: 4, plat: supper };
 const tuesday = { id: 'e2', servings: 1, recipe: bread };
 
-const settings = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
+const settings = { servings: 4, meals: 7 };
 
 const fetchMock = vi.fn<typeof fetch>();
 

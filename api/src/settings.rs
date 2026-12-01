@@ -13,7 +13,6 @@ mod model;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use imkitchen_aggregates::settings::ListSources;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -47,38 +46,6 @@ pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyh
     model::delete(executor, user_id).await
 }
 
-/// What the meals of a generated list are drawn from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum Sources {
-    /// The user's plats and their recipes.
-    PlatsAndRecipes,
-    /// Only the user's plats, as composed.
-    Plats,
-    /// Only the user's recipes.
-    Recipes,
-}
-
-impl From<Sources> for ListSources {
-    fn from(sources: Sources) -> Self {
-        match sources {
-            Sources::PlatsAndRecipes => Self::PlatsAndRecipes,
-            Sources::Plats => Self::Plats,
-            Sources::Recipes => Self::Recipes,
-        }
-    }
-}
-
-impl From<ListSources> for Sources {
-    fn from(sources: ListSources) -> Self {
-        match sources {
-            ListSources::PlatsAndRecipes => Self::PlatsAndRecipes,
-            ListSources::Plats => Self::Plats,
-            ListSources::Recipes => Self::Recipes,
-        }
-    }
-}
-
 /// How the user's list is generated: what setting it takes, and what the
 /// settings answer of it.
 #[derive(Serialize, Deserialize, Validate, ToSchema)]
@@ -92,7 +59,6 @@ struct List {
     #[validate(range(min = 1, max = 31))]
     #[schema(example = 7)]
     meals: u32,
-    sources: Sources,
 }
 
 impl From<List> for ListSettings {
@@ -100,7 +66,6 @@ impl From<List> for ListSettings {
         Self {
             servings: list.servings,
             meals: list.meals,
-            sources: list.sources.into(),
         }
     }
 }
@@ -121,7 +86,6 @@ impl From<SettingsState> for Settings {
             list: List {
                 servings: settings.list.servings,
                 meals: settings.list.meals,
-                sources: settings.list.sources.into(),
             },
             language: settings.language,
         }
@@ -137,8 +101,8 @@ struct Language {
 
 /// The settings of the user
 ///
-/// A user who set nothing has the defaults: a list of 7 meals for 4, drawn
-/// from their plats and their recipes, and no language.
+/// A user who set nothing has the defaults: a list of 7 meals for 4, and
+/// no language.
 #[utoipa::path(
     get,
     path = "/settings",
@@ -153,9 +117,8 @@ async fn settings(State(state): State<AppState>, session: Session) -> ApiResult<
 
 /// Sets how the list of the user is generated
 ///
-/// As a whole: how many it is cooked for, how many meals it holds and what
-/// they are drawn from. The list as it stands is left as it is: the next
-/// one generated follows.
+/// As a whole: how many it is cooked for and how many meals it holds. The
+/// list as it stands is left as it is: the next one generated follows.
 #[utoipa::path(
     put,
     path = "/settings/list",

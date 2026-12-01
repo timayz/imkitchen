@@ -141,12 +141,7 @@ async fn a_user_picks_replaces_and_removes_the_meals_of_their_list() {
 
     // Replaced as a whole, in the place it has: without servings, as many
     // as the settings now say.
-    set_list(
-        &api,
-        &token,
-        json!({ "servings": 6, "meals": 7, "sources": "plats_and_recipes" }),
-    )
-    .await;
+    set_list(&api, &token, json!({ "servings": 6, "meals": 7 })).await;
     let path = format!("{ENTRIES}/{}", id(&second));
     let replacing = json!({ "recipe_id": id(&chicken) });
     let (status, body) = api
@@ -195,68 +190,66 @@ async fn a_list_is_generated_as_the_settings_say() {
         )
     );
 
+    // Recipes alone are nothing to draw: a recipe is anything of a meal.
     let chicken = recipe(&api, &token, "Roast chicken").await;
     let gravy = recipe(&api, &token, "Gravy").await;
     let soup = recipe(&api, &token, "Soup").await;
-    let roast = plat(&api, &token, "Sunday roast", &[&chicken, &gravy]).await;
+    let (status, body) = api.post(GENERATE, Some(&token), json!({})).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            refusal("nothing_to_generate")
+        )
+    );
 
-    // By default: the plats and the recipes that are part of none, for
-    // four; as many as there are when there are fewer than seven.
+    let roast = plat(&api, &token, "Sunday roast", &[&chicken, &gravy]).await;
+    let supper = plat(&api, &token, "Supper", &[&soup]).await;
+    let leftovers = plat(&api, &token, "Leftovers", &[&chicken]).await;
+    let plats = [id(&roast), id(&supper), id(&leftovers)];
+
+    // By default: the plats, for four; as many as there are when there
+    // are fewer than seven. No recipe alone, part of a plat or not.
+    recipe(&api, &token, "Custard").await;
     let generated = generate(&api, &token).await;
     let mut meals: Vec<_> = generated.iter().map(meal).collect();
     meals.sort_unstable();
-    assert_eq!(meals, [("plat", id(&roast)), ("recipe", id(&soup))]);
+    let mut all: Vec<_> = plats.iter().map(|id| ("plat", *id)).collect();
+    all.sort_unstable();
+    assert_eq!(meals, all);
     for entry in &generated {
         assert_eq!(entry["servings"], 4);
-        match meal(entry).0 {
-            "plat" => assert_eq!(entry["plat"], roast, "the plat with its recipes"),
-            _ => assert_eq!(entry["recipe"], soup),
+        if meal(entry).1 == id(&roast) {
+            assert_eq!(entry["plat"], roast, "the plat with its recipes");
         }
     }
     assert_eq!(entries(&api, &token).await, generated, "read back the same");
 
-    // Only recipes, one meal, for two: in place of what the list held,
-    // and another recipe each time, for as long as there is one.
-    set_list(
-        &api,
-        &token,
-        json!({ "servings": 2, "meals": 1, "sources": "recipes" }),
-    )
-    .await;
+    // One meal, for two: in place of what the list held, and another plat
+    // each time, for as long as there is one.
+    set_list(&api, &token, json!({ "servings": 2, "meals": 1 })).await;
     let mut before = None;
     for _ in 0..6 {
         let generated = generate(&api, &token).await;
         assert_eq!(generated.len(), 1, "{generated:?}");
         assert_eq!(generated[0]["servings"], 2);
         let (kind, drawn) = meal(&generated[0]);
-        assert_eq!(kind, "recipe");
-        assert!([id(&chicken), id(&gravy), id(&soup)].contains(&drawn));
+        assert_eq!(kind, "plat");
+        assert!(plats.contains(&drawn));
         assert_ne!(before.as_deref(), Some(drawn), "not the one it held");
         before = Some(drawn.to_owned());
         assert_eq!(entries(&api, &token).await, generated);
     }
 
-    // Only plats: the one there is, whatever is asked. What was picked by
-    // hand goes with the rest.
+    // What was picked by hand goes with the rest, a recipe as well.
     pick(&api, &token, json!({ "recipe_id": id(&soup) })).await;
-    set_list(
-        &api,
-        &token,
-        json!({ "servings": 8, "meals": 5, "sources": "plats" }),
-    )
-    .await;
+    set_list(&api, &token, json!({ "servings": 8, "meals": 5 })).await;
     let generated = generate(&api, &token).await;
-    assert_eq!(generated.len(), 1, "{generated:?}");
-    assert_eq!(meal(&generated[0]), ("plat", id(&roast)));
+    assert_eq!(generated.len(), 3, "{generated:?}");
+    assert!(generated.iter().all(|entry| meal(entry).0 == "plat"));
     assert_eq!(generated[0]["servings"], 8);
 
     // For this once, as the body says: the settings stay as they were.
-    set_list(
-        &api,
-        &token,
-        json!({ "servings": 8, "meals": 5, "sources": "recipes" }),
-    )
-    .await;
     let asked = json!({ "meals": 2, "servings": 3 });
     let (status, body) = api.post(GENERATE, Some(&token), asked).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -264,10 +257,7 @@ async fn a_list_is_generated_as_the_settings_say() {
     assert_eq!(generated.len(), 2, "{generated:?}");
     assert!(generated.iter().all(|entry| entry["servings"] == 3));
     let (_, settings) = api.get("/v1/settings", Some(&token)).await;
-    assert_eq!(
-        settings["list"],
-        json!({ "servings": 8, "meals": 5, "sources": "recipes" })
-    );
+    assert_eq!(settings["list"], json!({ "servings": 8, "meals": 5 }));
     // One of the two: the other as the settings say.
     let (_, body) = api
         .post(GENERATE, Some(&token), json!({ "meals": 1 }))
@@ -296,24 +286,6 @@ async fn a_list_is_generated_as_the_settings_say() {
         );
     }
     assert_eq!(entries(&api, &token).await, held);
-
-    // Someone with recipes and no plat has nothing to draw plats from.
-    let (bob, _) = register(&api, &outbox, "bob@example.com").await;
-    recipe(&api, &bob, "Waffles").await;
-    set_list(
-        &api,
-        &bob,
-        json!({ "servings": 4, "meals": 7, "sources": "plats" }),
-    )
-    .await;
-    let (status, body) = api.post(GENERATE, Some(&bob), json!({})).await;
-    assert_eq!(
-        (status, body),
-        (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            refusal("nothing_to_generate")
-        )
-    );
 
     api.shutdown().await;
 }
@@ -587,8 +559,11 @@ async fn a_list_filled_on_a_node_is_read_on_the_others() {
     let soup = recipe(&apis[0], &token, "Soup").await;
     let stew = recipe(&apis[0], &token, "Stew").await;
 
+    let supper = plat(&apis[0], &token, "Supper", &[&soup]).await;
+    let dinner = plat(&apis[0], &token, "Dinner", &[&soup]).await;
+
     // Picked on a node, of a recipe written on another; generated on a
-    // third, once its own lists show the recipes.
+    // third, once its own list shows the plats.
     let picked = pick(&apis[1], &token, json!({ "recipe_id": id(&soup) })).await;
     for api in &apis {
         eventually("the entry to be read on the node", || async {
@@ -596,16 +571,27 @@ async fn a_list_filled_on_a_node_is_read_on_the_others() {
         })
         .await;
     }
-    eventually("both recipes to be listed on the node", || async {
-        let (_, list) = apis[2].get("/v1/recipes", Some(&token)).await;
-        (list["recipes"].as_array()?.len() == 2).then_some(())
+    eventually("both plats to be listed on the node", || async {
+        let (_, list) = apis[2].get("/v1/plats", Some(&token)).await;
+        (list["plats"].as_array()?.len() == 2).then_some(())
     })
     .await;
     let generated = generate(&apis[2], &token).await;
-    assert_eq!(generated.len(), 2, "{generated:?}");
+    let mut drawn: Vec<_> = generated.iter().map(meal).collect();
+    drawn.sort_unstable();
+    let mut plats = [("plat", id(&supper)), ("plat", id(&dinner))];
+    plats.sort_unstable();
+    assert_eq!(drawn, plats, "{generated:?}");
     for api in &apis {
         eventually("the generated list to be read on the node", || async {
             (entries(api, &token).await == generated).then_some(())
+        })
+        .await;
+    }
+    let stewed = pick(&apis[1], &token, json!({ "recipe_id": id(&stew) })).await;
+    for api in &apis {
+        eventually("the recipe picked to be read on the node", || async {
+            (entries(api, &token).await.last() == Some(&stewed)).then_some(())
         })
         .await;
     }
@@ -619,19 +605,18 @@ async fn a_list_filled_on_a_node_is_read_on_the_others() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     for api in &apis {
         eventually("the deleted recipe to be off the list", || async {
-            let left = entries(api, &token).await;
-            (left.len() == 1 && meal(&left[0]) == ("recipe", id(&soup))).then_some(())
+            (entries(api, &token).await == generated).then_some(())
         })
         .await;
     }
     // A list shows no meal that was deleted, taken off or not yet: the
-    // entry is off once its event is there, the third of the stream.
+    // entry is off once its event is there, the fourth of the stream.
     eventually("the entry to be taken off", || async {
-        (events(&apis[0], &user_id).await == 3).then_some(())
+        (events(&apis[0], &user_id).await == 4).then_some(())
     })
     .await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert_eq!(events(&apis[0], &user_id).await, 3, "taken off once");
+    assert_eq!(events(&apis[0], &user_id).await, 4, "taken off once");
 
     for api in apis {
         api.shutdown().await;

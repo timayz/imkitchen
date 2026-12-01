@@ -43,7 +43,7 @@ errors:
   plat_not_found: This plat does not exist.
   list_entry_not_found: This meal is not on your list.
   list_full: Your list is full. Take a meal off before adding another.
-  nothing_to_generate: There is nothing to generate a list from yet. Add recipes or plats first.
+  nothing_to_generate: There is no plat to generate a list from yet. Compose one first.
   grocery_item_not_found: This item is not in your groceries.
   page_unreachable: This page could not be read. Check its address.
   no_recipe_on_page: No recipe was found on this page.

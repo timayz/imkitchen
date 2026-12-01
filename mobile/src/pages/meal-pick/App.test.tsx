@@ -32,7 +32,7 @@ function recipe(id: string, title: string) {
 const soup = recipe('r1', 'Soup');
 const bread = recipe('r2', 'Bread');
 const supper = { id: 'p1', name: 'Supper', recipes: [bread, soup], created_at: 3, updated_at: 3 };
-const settings = { list: { servings: 3, meals: 7, sources: 'plats_and_recipes' } };
+const settings = { list: { servings: 3, meals: 7 } };
 
 const fetchMock = vi.fn<typeof fetch>();
 
