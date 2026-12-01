@@ -111,7 +111,7 @@ async fn hand(cx: &Cx, replaces: Option<&str>, typed: Typed) -> Result<Again> {
 #[page("./add", with(Metadata::new().title(t!(pick_add_meta_title))))]
 pub async fn add(cx: &Cx) -> Result<impl View> {
     // For as many as the settings say, until another number is typed.
-    let settings = settings::standing(cx).await?;
+    let settings = settings::standing(cx);
     let typed = Typed {
         servings: settings.servings.to_string(),
         ..Typed::default()
@@ -202,10 +202,11 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
     // The most recent, or those the search finds: one more than shown says
     // whether there are others.
     let q = Some(typed.q.trim()).filter(|q| !q.is_empty());
-    let found_dishes =
-        read(crate::dishes::list_of(db(cx), owner_id, q, None, DISHES as i64 + 1).await)?;
-    let found_recipes =
-        read(crate::recipes::list_of(db(cx), owner_id, q, None, RECIPES as i64 + 1).await)?;
+    let (found_dishes, found_recipes) = tokio::join!(
+        crate::dishes::list_of(db(cx), owner_id, q, None, DISHES as i64 + 1),
+        crate::recipes::list_of(db(cx), owner_id, q, None, RECIPES as i64 + 1),
+    );
+    let (found_dishes, found_recipes) = (read(found_dishes)?, read(found_recipes)?);
     let more = found_dishes.len() > DISHES || found_recipes.len() > RECIPES;
     let dish_ids: Vec<String> = found_dishes
         .into_iter()

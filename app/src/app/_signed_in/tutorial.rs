@@ -11,26 +11,41 @@
 //! skipped or started over from the settings ([`super::settings`]).
 //!
 //! The api notes a step a moment after the command that does it: a page
-//! that hands such a command waits for app to have followed the step too
+//! that hands such a command waits for the api to have noted it
 //! ([`noted`]), so the page the browser is sent to leads to the next one.
+//! Only while the step is ahead of the user ([`ahead`]): once it is done,
+//! or the tutorial skipped, nothing is waited for.
+
+use std::time::Duration;
 
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
+use tokio::time::{Instant, sleep, timeout_at};
 use topcoat::{
     Result,
-    context::Cx,
+    context::{Cx, context},
     l10n::Translation,
     router::{error::see_other, href, page},
     view::{View, class, component, view},
 };
 
 use super::{
-    Failure, account, asking, dishes, failed, followed, fresh, groceries, home, list, recipes,
-    settings, welcome,
+    Failure, account, asking, dishes, failed, groceries, home, list, recipes, settings,
+    tutorial_of, welcome,
 };
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
+use crate::events::Events;
 use crate::tutorial::{Tutorial, word};
+
+/// How long a page waits for the api to note a step, before it sends the
+/// browser on anyway: the api notes it within a second or so.
+const NOTED_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long it waits before it first asks whether the step is noted, and
+/// at most between two times it asks: each wait is twice the one before.
+const NOTED_FIRST: Duration = Duration::from_millis(100);
+const NOTED_APART: Duration = Duration::from_millis(400);
 
 /// What a step asks of the user, and where it is done.
 struct Guide {
@@ -107,33 +122,47 @@ pub(crate) fn number(step: Step) -> usize {
         + 1
 }
 
-/// The tutorial of who reads the page, as the api left it.
-pub(crate) async fn progress(cx: &Cx) -> Result<Tutorial> {
-    let (db, user_id) = (db(cx), account(cx).id.as_str());
-    fresh(
-        cx,
-        crate::tutorial::of(events(cx), db, user_id),
-        crate::tutorial::row_of(db, user_id),
-    )
-    .await
+/// The tutorial of who reads the page, as it was read before the page.
+pub(crate) fn progress(cx: &Cx) -> &Tutorial {
+    tutorial_of(cx)
+}
+
+/// Whether `step` is ahead of who reads the page: a command that does it
+/// is one the api notes it for. Not once they did it, or skipped the
+/// tutorial: the api notes nothing then.
+pub(crate) fn ahead(cx: &Cx, step: Step) -> bool {
+    let tutorial = progress(cx);
+    !tutorial.skipped && !tutorial.did(step)
 }
 
 /// Waits until the api noted `step`, which a command of who reads the page
 /// just did, so that the page the browser is sent to shows the tutorial
 /// past it: the api notes it a moment after the command. Nothing is waited
-/// for once they skipped the tutorial or did the step before: the api
-/// notes nothing then. Nor for long ([`followed`]).
+/// for unless the step was ahead of them ([`ahead`]), and the api is asked
+/// a few times at most, further and further apart. Nor for long: past
+/// [`NOTED_WITHIN`], or while app does not reach the api's events, the
+/// page shows the step a moment later.
 ///
 /// The command must be one the api wrote something for: one that left
 /// things as they stood does no step.
 pub(crate) async fn noted(cx: &Cx, step: Step) {
-    followed(|| async {
-        // A tutorial that cannot be read is the next page's to say.
-        Ok(progress(cx)
-            .await
-            .map_or(true, |tutorial| tutorial.skipped || tutorial.did(step)))
-    })
-    .await;
+    if !ahead(cx, step) {
+        return;
+    }
+    let (db, user_id) = (db(cx), account(cx).id.as_str());
+    let deadline = Instant::now() + NOTED_WITHIN;
+    let mut wait = NOTED_FIRST;
+    while Instant::now() + wait < deadline && context::<Events>(cx).connected() {
+        sleep(wait).await;
+        wait = (wait * 2).min(NOTED_APART);
+        let asked = timeout_at(deadline, crate::tutorial::of(events(cx), db, user_id)).await;
+        match asked {
+            Ok(Ok(tutorial)) if !tutorial.skipped && !tutorial.did(step) => {}
+            // Noted; or a tutorial that cannot be read, which is the next
+            // page's to say.
+            _ => return,
+        }
+    }
 }
 
 /// Skips the tutorial of who reads the page, on every device: the page the
@@ -189,7 +218,7 @@ struct Row {
 /// step is done it says so, until it is closed. Nothing once it is skipped.
 #[component]
 pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
-    let tutorial = progress(cx).await?;
+    let tutorial = progress(cx);
     let shown = !tutorial.skipped;
     let completed = tutorial.completed();
     let current = tutorial.current();
@@ -304,8 +333,7 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
 /// Nothing once the tutorial is skipped or every step done.
 #[component]
 pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
-    let tutorial = progress(cx).await?;
-    let current = tutorial
+    let current = progress(cx)
         .current()
         .map(|step| (word(step), number(step), guide(cx, step)));
     let total = Step::ALL.len();

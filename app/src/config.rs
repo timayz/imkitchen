@@ -75,7 +75,7 @@ pub struct DatabaseConfig {
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ApiConfig {
     /// Where the api answers HTTP: where users register, sign in and out,
-    /// are asked about on every page, and what they do is sent as commands.
+    /// are asked about, and what they do is sent as commands.
     pub url: String,
     /// Where the browsers of the users reach the api: what the pictures of
     /// the recipes are shown from. Behind the gateway, `/api` of the main

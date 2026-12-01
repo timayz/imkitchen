@@ -84,12 +84,14 @@ async fn said(cx: &Cx, checked: bool) -> Result<Failure> {
     let language = language(cx);
     let id = item_id(cx);
     // An item said as it already was writes nothing, and does no step of
-    // the tutorial.
-    let changes = standing(cx)
-        .await
-        .ok()
-        .and_then(|groceries| groceries.into_iter().find(|grocery| grocery.id == id))
-        .is_some_and(|grocery| grocery.checked != checked);
+    // the tutorial: how it was is read while the step is ahead, and only
+    // then.
+    let changes = tutorial::ahead(cx, Step::Groceries)
+        && standing(cx)
+            .await
+            .ok()
+            .and_then(|groceries| groceries.into_iter().find(|grocery| grocery.id == id))
+            .is_some_and(|grocery| grocery.checked != checked);
     let method = if checked { Method::PUT } else { Method::DELETE };
     let asked = api(cx)
         .command(

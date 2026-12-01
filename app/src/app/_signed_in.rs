@@ -14,8 +14,13 @@
 //! command changed from its row and the events the api wrote after it
 //! ([`fresh`]); a list is read from its table, a moment behind.
 //!
+//! Only a page that follows a command asks the api anything. Any other is
+//! read from the rows alone, by someone the api was asked of a moment ago
+//! ([`signed_in_only`]): the api away, the pages are read all the same.
+//!
 //! The pages are read in the language their reader set, when they set one
-//! ([`settings`]), whatever device they are on.
+//! ([`settings`]), whatever device they are on. Their settings and their
+//! tutorial are read once, before the page ([`Standing`]).
 //!
 //! One layout serves the desktop and the phone: the navigation between the
 //! screens is a column beside the page where there is room for one, and a
@@ -35,25 +40,29 @@ pub mod tutorial;
 use std::future::Future;
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep, timeout};
+use anyhow::anyhow;
+use tokio::time::timeout;
 use topcoat::{
     Error, Result,
     context::{Cx, context},
     l10n::{Locale, Translation},
     router::{
-        Body, Next, Slot, StatusCode,
+        Body, Method, Next, Slot, StatusCode,
         error::{self, NotFoundError, see_other, service_unavailable},
         href, layer, layout, not_found, page,
-        request::uri,
+        request::{method, uri},
         response::Response,
     },
     view::{View, class, component, error_boundary, view},
 };
 
 use super::{api, auth, db, events, public, t};
-use crate::api::{Account, Asking, CommandError, Refusal};
+use crate::accounts::{Accounts, Remembered};
+use crate::api::{Account, Asking, CommandError, Me, Refusal};
 use crate::events::Events;
 use crate::session::{self, Kept};
+use crate::settings::Settings;
+use crate::tutorial::Tutorial;
 
 /// How long a browser waits before it asks again, when the api could not
 /// say who it is: in seconds.
@@ -62,13 +71,30 @@ const RETRY_AFTER_SECS: u64 = 5;
 // Anything else is the "not found" page, of a signed-in user's too.
 not_found!();
 
-/// How long a page waits for what a command set off for later, before it
-/// sends the browser on anyway.
-const FOLLOWED_WITHIN: Duration = Duration::from_secs(5);
-
-/// How long a page waits for the api to answer a load, before it shows what
-/// the read models of app hold.
+/// How long a page waits for the api to answer a load, or to say again who
+/// reads it, before it goes by what app holds.
 const LOADED_WITHIN: Duration = Duration::from_secs(2);
+
+/// Whether the page follows a command its reader handed a moment ago: what
+/// the command did may not be in the rows of app yet.
+struct Following(bool);
+
+/// What every page reads of its reader besides who they are, read once,
+/// before the page.
+struct Standing {
+    settings: Settings,
+    tutorial: Tutorial,
+}
+
+/// The settings of who reads the page.
+pub(crate) fn settings_of(cx: &Cx) -> &Settings {
+    &context::<Standing>(cx).settings
+}
+
+/// The tutorial of who reads the page.
+pub(crate) fn tutorial_of(cx: &Cx) -> &Tutorial {
+    &context::<Standing>(cx).tutorial
+}
 
 /// Who reads the page.
 pub(crate) fn account(cx: &Cx) -> &Account {
@@ -137,32 +163,18 @@ impl Failure {
     }
 }
 
-/// Waits until what a command set off for later is there, so that the page
-/// the browser is sent to shows it: a step of the tutorial, which the api
-/// notes a moment after the command. `shown` says whether it is. Not for
-/// long: past [`FOLLOWED_WITHIN`] the page shows it a moment later.
-pub(crate) async fn followed<F>(mut shown: impl FnMut() -> F)
-where
-    F: Future<Output = anyhow::Result<bool>>,
-{
-    let deadline = Instant::now() + FOLLOWED_WITHIN;
-    // A read that fails is the next page's to say.
-    while !shown().await.unwrap_or(true) && Instant::now() < deadline {
-        sleep(Duration::from_millis(50)).await;
-    }
-}
-
-/// One aggregate of who reads the page, as the commands they handed the api
-/// left it: `loaded` from its row and the events the api wrote after it.
-/// While app does not reach the api's events, or when they do not answer
-/// within [`LOADED_WITHIN`], what its row holds (`kept`), a moment behind:
-/// the page is shown all the same.
+/// One aggregate of who reads the page. On a page that follows a command,
+/// as the command left it: `loaded` from its row and the events the api
+/// wrote after it. On any other, what its row holds (`kept`), a moment
+/// behind, without asking the api; and so too while app does not reach the
+/// api's events, or when they do not answer within [`LOADED_WITHIN`]: the
+/// page is shown all the same.
 pub(crate) async fn fresh<T>(
     cx: &Cx,
     loaded: impl Future<Output = anyhow::Result<T>>,
     kept: impl Future<Output = anyhow::Result<T>>,
 ) -> Result<T> {
-    if context::<Events>(cx).connected() {
+    if context::<Following>(cx).0 && context::<Events>(cx).connected() {
         match timeout(LOADED_WITHIN, loaded).await {
             Ok(Ok(value)) => return Ok(value),
             Ok(Err(err)) => tracing::warn!(
@@ -206,14 +218,63 @@ pub(crate) async fn failed(cx: &Cx, failure: Option<Failure>) -> Result<impl Vie
     })
 }
 
-/// Lets a signed-in user through, and nobody else: the api is asked whose
-/// session the browser keeps on every request, so one that ended reads
-/// nothing further.
+/// Who the session `kept` signs in: `None` once it ended.
+///
+/// What the api said of it a moment ago is gone by, without asking it
+/// again. The api is asked when that was a while ago, and on a page that
+/// follows a command (`following`): the command may have ended the
+/// session, or renamed its user. When it cannot be asked, what it last
+/// said is gone by a moment longer; when it never said anything, nobody is
+/// let through.
+async fn reader(cx: &Cx, kept: &Kept, following: bool) -> anyhow::Result<Option<Me>> {
+    let accounts = context::<Accounts>(cx);
+    let before = match accounts.of(&kept.token) {
+        Some(Remembered::Now(me)) if !following => return Ok(Some(me)),
+        Some(Remembered::Now(me) | Remembered::Before(me)) => Some(me),
+        None => None,
+    };
+    let asked = api(cx).account(&kept.token);
+    let said = match &before {
+        // With something to go by, the page does not wait for long.
+        Some(_) => timeout(LOADED_WITHIN, asked)
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("the api did not say who reads app in time"))),
+        None => asked.await,
+    };
+    match (said, before) {
+        (Ok(Some(me)), _) => {
+            accounts.keep(&kept.token, me.clone());
+            Ok(Some(me))
+        }
+        (Ok(None), _) => {
+            accounts.forget(&kept.token);
+            Ok(None)
+        }
+        (Err(err), Some(me)) => {
+            tracing::warn!(
+                err = format!("{err:#}"),
+                "the api does not say who reads app: going by what it last said"
+            );
+            accounts.put_off(&kept.token);
+            Ok(Some(me))
+        }
+        (Err(err), None) => Err(err),
+    }
+}
+
+/// Lets a signed-in user through, and nobody else. Whose session the
+/// browser keeps is the api's to say: it is asked, and what it says is
+/// remembered a moment ([`reader`]), so a session that ended reads little
+/// further, and does nothing: the api is handed the token with every
+/// command.
 ///
 /// A browser that keeps nothing is sent to sign in. One that keeps a
 /// session the api no longer knows, or the marker of one without it, has
 /// both cookies taken back and is sent to the main domain: what the
 /// gateway then serves it is www.
+///
+/// What the page reads of its reader whatever it shows is read here, once
+/// and together: their settings, for the language, and their tutorial.
 #[layer]
 async fn signed_in_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     let Some(kept) = session::kept(cx) else {
@@ -222,7 +283,12 @@ async fn signed_in_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response>
         }
         return Err(see_other(href!(auth::sign_in::sign_in).resolve(cx)).into());
     };
-    let me = match api(cx).account(&kept.token).await {
+    let following = session::changed(cx);
+    // What is posted is a command: the pages read next follow it.
+    if !matches!(*method(cx), Method::GET | Method::HEAD) {
+        session::change(cx);
+    }
+    let me = match reader(cx, &kept, following).await {
         Ok(Some(me)) => me,
         Ok(None) => return Err(signed_out(cx)),
         Err(err) => {
@@ -245,20 +311,28 @@ async fn signed_in_only(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response>
             },
         )?;
     }
+    let cx = cx.with_many((me.user, token, Following(following)));
+    let (db, user_id) = (db(&cx), account(&cx).id.as_str());
+    let (settings, tutorial) = tokio::join!(
+        fresh(
+            &cx,
+            crate::settings::of(events(&cx), db, user_id),
+            crate::settings::row_of(db, user_id),
+        ),
+        fresh(
+            &cx,
+            crate::tutorial::of(events(&cx), db, user_id),
+            crate::tutorial::row_of(db, user_id),
+        ),
+    );
+    let (settings, tutorial) = (settings?, tutorial?);
     // The language they chose is the one their pages are read in, on every
     // device: the browser's is for who chose none.
-    let (db, user_id) = (db(cx), me.user.id.as_str());
-    let settings = fresh(
-        cx,
-        crate::settings::of(events(cx), db, user_id),
-        crate::settings::row_of(db, user_id),
-    )
-    .await?;
-    let chosen = settings.language.and_then(|language| spoken(&language));
-    let cx = cx.with(me.user).with(token);
+    let chosen = settings.language.as_deref().and_then(spoken);
+    let standing = Standing { settings, tutorial };
     match chosen {
-        Some(locale) => next.run(&cx.with(locale), body).await,
-        None => next.run(&cx, body).await,
+        Some(locale) => next.run(&cx.with_many((standing, locale)), body).await,
+        None => next.run(&cx.with(standing), body).await,
     }
 }
 
@@ -271,8 +345,11 @@ pub(crate) fn spoken(tag: &str) -> Option<Locale> {
 }
 
 /// Takes back what the browser keeps of a session the api does not know,
-/// and sends it to the main domain.
+/// what app remembers of it too, and sends the browser to the main domain.
 pub(crate) fn signed_out(cx: &Cx) -> Error {
+    if let Some(kept) = session::kept(cx) {
+        context::<Accounts>(cx).forget(&kept.token);
+    }
     session::forget(cx);
     see_other(href!(home).resolve(cx)).into()
 }

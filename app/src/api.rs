@@ -2,7 +2,7 @@
 //!
 //! app knows nobody itself: a user registers and signs in at the api, which
 //! answers a session token (`api/README.md` says how), and app asks the api
-//! whose token it is on every page.
+//! whose token it is, once in a while ([`crate::accounts`]).
 //!
 //! app writes nothing itself either: what a user does is a command of the
 //! api's, sent with their token ([`Api::command`]). What the api refuses

@@ -22,6 +22,7 @@ use topcoat::{
     view::{View, view},
 };
 
+use crate::accounts::Accounts;
 use crate::api::Api;
 use crate::db::Db;
 use crate::events::{Events, Executor};
@@ -39,6 +40,7 @@ pub fn router(db: Db, events: Events, api: Api, sessions: Sessions) -> RouterBui
         .with(db)
         .with(events)
         .with(api)
+        .with(Accounts::default())
         .with(sessions.key)
         .with(Secure(sessions.secure))
 }
@@ -87,6 +89,7 @@ async fn sign_out(cx: &Cx) -> Result<()> {
         if let Err(err) = api(cx).sign_out(&kept.token).await {
             tracing::warn!(err = format!("{err:#}"), "a session was not ended");
         }
+        context::<Accounts>(cx).forget(&kept.token);
         session::forget(cx);
     }
     Err(see_other(href!(sign_in::sign_in).resolve(cx)).into())

@@ -34,8 +34,9 @@ helm install imkitchen-app app/helm \
 - **`/_app/health` is every probe.** app answers whether the api does or
   not: a pod is not taken out of the service for an api that is away, and
   catches up once the api is back. It says how it stands with its events
-  (`"api": "connected"`). While the api is away nobody is let past the
-  pages of `/auth`: every other page asks it who its reader is.
+  (`"api": "connected"`). While the api is away nobody signs in, and
+  whoever is signed in goes on reading what the pod holds: it remembers
+  who its readers are, for as long as it runs.
 - **An upgrade replaces one pod at a time**, each ready again before the
   next, and a PodDisruptionBudget keeps a drain from taking more than one.
   With a single pod, app is away for the time it takes to start again.

@@ -23,7 +23,7 @@ rebuilds on a change and reloads the page (`topcoat dev`). The two share a
 token of the Makefile's, for local use only. app starts whether the api runs
 or not, and catches up with its events once the api answers:
 `GET /_app/health` says how it stands with them (`"api": "connected"`).
-Nobody gets past signing in while the api is away.
+Nobody signs in while the api is away; who is signed in goes on reading.
 
 <http://localhost:3030> sends a browser that is not signed in to
 `/auth/sign-in`. Root (`auth.root` of the api) signs in with its password
@@ -109,7 +109,8 @@ when topcoat moves its own.
 | `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen and of the groceries), served under `/_app/assets`. |
 | `src/app/l10n/` | The sentences of the pages, one Fluent file per language. |
 | `src/api.rs` | The api over HTTP: registering, signing in and out, who a session is, and the commands. |
-| `src/session.rs` | What a browser keeps of its session: the two cookies. |
+| `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
+| `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
 | `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/settings.rs`, `src/tutorial.rs` | The read models: the subscription of each and what the pages read from it. |
 | `src/subscriptions.rs` | Every subscription app runs. |
@@ -202,15 +203,21 @@ session lasts, closed or not:
   it does not.
 
 The two are written together and taken back together. Every page a user
-reads is declared under `src/app/_signed_in/`, which asks the api whose
-session the browser keeps on each request (`signed_in_only`):
+reads is declared under `src/app/_signed_in/`, which lets the session the
+browser keeps through (`signed_in_only`). Whose it is, the api says: app
+asks it, and goes by its answer for thirty seconds (`src/accounts.rs`),
+each replica for itself. It asks again on the pages that follow a command.
+A session that ended elsewhere reads that much longer, and does nothing:
+the api is handed the token with every command.
 
 - A browser that keeps nothing is sent to `/auth/sign-in`. Behind the
   gateway this does not happen: without the marker the main domain is www.
 - A session the api no longer knows (signed out elsewhere, expired,
   suspended), or a marker without a session, has both cookies taken back
   and the browser sent to `/`: the main domain, which is then www.
-- While the api does not answer, the page is a `503` and the cookies stay.
+- While the api does not answer, app goes by what it last said of the
+  session: the pages are read all the same. A session it never said
+  anything of (app just started) is a `503`, and the cookies stay.
 
 `POST /auth/sign-out` ends the session at the api, takes back both cookies
 and sends the browser to `/` the same way.
@@ -239,10 +246,23 @@ asked is not known.
 
 A page that posts a command (`src/app/_signed_in.rs`) sends it with the
 token of who reads it (`asking`), says what failed above its form
-(`Failure`, `failed`) and, once the api did it, waits for app to have
-followed what was written before it sends the browser on (`followed`): the
-next page is read from the store, a moment behind the api. Not for long:
-past five seconds the browser is sent on anyway.
+(`Failure`, `failed`) and, once the api did it, sends the browser on at
+once.
+
+What a page shows is in the store of app, a second or two behind the api.
+The page a command sends the browser to cannot wait for that: a browser
+that posts anything keeps a third cookie, `changed`, for ten seconds, and
+the pages it reads meanwhile load the recipe, the dish, the list, the
+groceries, the settings and the tutorial they show from their row and the
+events the api wrote after it (`fresh`). Any other page is read from the
+rows alone and asks the api nothing, so it is read while the api is away;
+the one exception is `/settings`, which asks the api for the devices of the
+account and is shown without them when it cannot.
+
+The settings (for the language) and the tutorial (for the step above the
+page) are read once per request and together, before the page
+(`signed_in_only`): a page takes them from there (`settings::standing`,
+`tutorial::progress`).
 
 ## Recipes
 
@@ -446,11 +466,13 @@ finds it where they left it, here or on another device.
   steps are done in any order.
 - Every other page shows the step the user is at above it, with the way to
   where it is done and to the home.
-- A page that posts a command doing a step also waits for app to have
-  followed the step before it sends the browser on (`tutorial::noted`), so
-  the next page leads to the next step. Only when the api wrote something:
-  settings saved as they stood, or an item said as it already was, do no
-  step and are not waited for.
+- A page that posts a command doing a step also waits for the api to have
+  noted the step before it sends the browser on (`tutorial::noted`), so
+  the next page leads to the next step. Only while the step is ahead of
+  the user: once it is done, or the tutorial skipped, nothing is waited
+  for. And only when the api wrote something: settings saved as they
+  stood, or an item said as it already was, do no step. The api is asked
+  a few times, further apart each time, for two seconds at most.
 - With the script of the groceries, the step shown above them goes away
   once an item is checked, the page not being read again.
 - The home skips it (`POST /tutorial/skip`), and the settings skip it and

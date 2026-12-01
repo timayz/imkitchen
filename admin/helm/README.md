@@ -31,8 +31,9 @@ helm install imkitchen-admin admin/helm \
   volume.
 - **`/health` is every probe.** admin answers whether the api does or not,
   and `/health` says how it stands with it (`"api": "connected"`). While
-  the api is away nobody is let past the sign-in page: every screen asks it
-  who its reader is.
+  the api is away nobody signs in, and whoever is signed in goes on
+  reading what the pod holds: it remembers who its readers are, for as
+  long as it runs.
 - **An upgrade replaces one pod at a time**, each ready again before the
   next, and a PodDisruptionBudget keeps a drain from taking more than one.
   With a single pod, admin is away for the time it takes to start again.

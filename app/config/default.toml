@@ -23,7 +23,7 @@ path = "data/app.db"
 
 [api]
 # Where the api answers HTTP: where users register, sign in and out, are
-# asked about on every page, and what they do is sent as commands.
+# asked about, and what they do is sent as commands.
 url = "http://127.0.0.1:3000"
 # Where the browsers of the users reach the api: what the pictures of the
 # recipes are shown from. Deployed, it is `/api` of the main domain, where

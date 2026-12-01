@@ -29,7 +29,7 @@ use imkitchen_app::api::{Api as Commands, Asking, CommandError};
 use imkitchen_app::config::ApiConfig;
 use imkitchen_app::db::{self, Db};
 use imkitchen_app::events::Events;
-use imkitchen_app::session::{MARKER, Sessions};
+use imkitchen_app::session::{CHANGED, MARKER, Sessions};
 use imkitchen_app::{app, assets, config, dishes, subscriptions};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -440,8 +440,9 @@ impl Api {
             .unwrap();
     }
 
-    async fn shutdown(self) {
-        if let Some(http) = self.http {
+    /// Stops answering HTTP, and what it does on its own time with it.
+    async fn stop_http(&mut self) {
+        if let Some(http) = self.http.take() {
             http.mailing.shutdown().await.unwrap();
             for subscription in http.following {
                 subscription.shutdown().await.unwrap();
@@ -449,6 +450,10 @@ impl Api {
             let _ = http.stop.send(());
             http.served.await.unwrap();
         }
+    }
+
+    async fn shutdown(mut self) {
+        self.stop_http().await;
         if let Some(server) = self.server {
             server.shutdown().await;
         }
@@ -649,6 +654,12 @@ impl Browser {
 
     fn keeps(&self, name: &str) -> bool {
         self.cookies.iter().any(|(kept, _)| kept == name)
+    }
+
+    /// Lets go of the cookie `name`, as a browser does of one whose time
+    /// is over.
+    fn forgets(&mut self, name: &str) {
+        self.cookies.retain(|(kept, _)| kept != name);
     }
 
     async fn get(&mut self, router: &Router, path: &str) -> Answer {
@@ -1757,6 +1768,137 @@ async fn nobody_is_let_through_while_the_api_is_away() {
     let answer = root.post(&router, SIGN_OUT, &[]).await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
     assert!(root.cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_page_that_follows_no_command_asks_the_api_nothing() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let soup = recipe_of(&api, &token, "Soup").await;
+    app.counts(1).await;
+    let page = cook.get(&router, &format!("{RECIPES}/{soup}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Soup"), "{}", page.body);
+    assert!(!cook.keeps(CHANGED), "{:?}", page.set_cookies);
+
+    // app follows nothing from here on: what a page shows that its rows do
+    // not hold, it asked the api for.
+    subscriptions::shutdown(std::mem::take(&mut app.subscriptions)).await;
+    let toast = recipe_of(&api, &token, "Toast").await;
+    let toast = format!("{RECIPES}/{toast}");
+    // Written elsewhere: the page is read from the rows, which do not hold
+    // it yet.
+    assert_eq!(
+        cook.get(&router, &toast).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // The page a command sends the browser to shows what the command did,
+    // and so do those read in the seconds after it: these ask the api.
+    let answer = cook.write(&router, NEW_RECIPE, &CREPES, None).await;
+    recipe_sent_to(&answer);
+    let changed = answer.set_cookie(CHANGED).unwrap();
+    assert!(changed.contains("Max-Age=10"), "{changed}");
+    assert!(changed.contains("HttpOnly"), "{changed}");
+    assert!(changed.contains("Path=/"), "{changed}");
+    let page = cook.get(&router, &answer.location).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Crêpes"), "{}", page.body);
+    // The step of the tutorial the recipe did, too.
+    assert_eq!(banner_at(&page.body), Some("plat"), "{}", page.body);
+    let page = cook.get(&router, &toast).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Toast"), "{}", page.body);
+    // Reading does not make the moment last.
+    assert!(page.set_cookie(CHANGED).is_none(), "{:?}", page.set_cookies);
+
+    // The session ended elsewhere. Past that moment, who reads is not
+    // asked of the api again for a while: the pages are read on.
+    cook.forgets(CHANGED);
+    let (status, body) = api
+        .call(
+            reqwest::Method::POST,
+            "/v1/account/sign-out-everywhere",
+            Some(&token),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+    let page = cook.get(&router, &format!("{RECIPES}/{soup}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Soup"), "{}", page.body);
+    // Nothing is done though: the api is handed the token with a command,
+    // and the browser keeps nothing of a session it refuses.
+    let answer = cook.post(&router, "/list/generate", &[]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    assert!(cook.cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let answer = cook.write(&router, NEW_RECIPE, &CREPES, None).await;
+    let crepes = answer.location.clone();
+    recipe_sent_to(&answer);
+    assert_eq!(cook.get(&router, &crepes).await.status, StatusCode::OK);
+    app.counts(1).await;
+
+    api.stop_http().await;
+    api.stop_listening().await;
+
+    // Right after a command the api is asked, of who reads and of what the
+    // command did: it does not answer, and the page is what app holds.
+    assert!(cook.keeps(CHANGED));
+    let page = cook.get(&router, &crepes).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Crêpes"), "{}", page.body);
+
+    // Any other page asks it nothing.
+    cook.forgets(CHANGED);
+    for path in ["/", RECIPES, crepes.as_str()] {
+        let page = cook.get(&router, path).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}");
+        assert!(page.body.contains("Crêpes"), "{path}: {}", page.body);
+    }
+    for path in [DISHES, LIST, GROCERIES, NEW_RECIPE] {
+        assert_eq!(
+            cook.get(&router, path).await.status,
+            StatusCode::OK,
+            "{path}"
+        );
+    }
+    // The devices of the account are the api's alone: the settings are
+    // shown without them.
+    let page = cook.get(&router, SETTINGS).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("data-part=\"list\""), "{}", page.body);
+    assert!(devices(&page.body).is_empty(), "{}", page.body);
+
+    // What they do is not done, and the page says so.
+    let answer = cook.post(&router, "/list/generate", &[]).await;
+    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        answer.body.contains("data-command=\"failed\""),
+        "{}",
+        answer.body
+    );
+    assert!(cook.keeps("session") && cook.keeps(MARKER));
 
     app.stop().await;
     api.shutdown().await;
@@ -3069,9 +3211,14 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     // English. What a visitor is shown stays in the language of the device.
     let page = get(&router, SIGN_IN, "en").await.2;
     assert!(page.contains(">Sign in</h1>"), "{page}");
+    // It follows no command there: it reads what app followed, a moment
+    // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
-    let page = elsewhere.get(&router, "/").await.body;
-    assert!(page.contains("<html lang=\"fr\""), "{page}");
+    let page = elsewhere
+        .read_once(&router, "/", "the language chosen", |page| {
+            page.contains("<html lang=\"fr\"")
+        })
+        .await;
     assert!(page.contains(">Votre cuisine</h1>"), "{page}");
 
     // A language the api does not speak is refused, and nothing changes.
@@ -4482,9 +4629,14 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     assert_eq!(banner_at(&page), Some("settings"), "{page}");
 
     // Where they left it, on another device too.
+    // It follows no command there: it reads what app followed, a moment
+    // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
-    let page = elsewhere.get(&router, "/").await.body;
-    assert_eq!(tutorial_at(&page), Some("settings"), "{page}");
+    let page = elsewhere
+        .read_once(&router, "/", "the steps done", |page| {
+            tutorial_at(page) == Some("settings")
+        })
+        .await;
     assert!(steps_done(&page, &all[..2], true), "{page}");
     assert!(steps_done(&page, &all[2..], false), "{page}");
     assert!(
@@ -4493,7 +4645,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     );
 
     // The settings saved as they stand write nothing, and do no step:
-    // nothing is waited for (five seconds at most, when something is).
+    // nothing is waited for (two seconds at most, when something is).
     let defaults = [
         ("servings", "4"),
         ("meals", "7"),
@@ -4507,7 +4659,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
         "{}",
         answer.body
     );
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(2));
     let page = cook.get(&router, &answer.location).await.body;
     assert_eq!(banner_at(&page), Some("settings"), "{page}");
     // Changed, they do it.
@@ -4581,8 +4733,11 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     assert_eq!(told["completed"], json!(true), "{told}");
     assert_eq!(told["skipped"], json!(false), "{told}");
     elsewhere.language = "fr".to_owned();
-    let page = elsewhere.get(&router, "/").await.body;
-    assert!(page.contains(">Vous avez fait le tutoriel</h2>"), "{page}");
+    let page = elsewhere
+        .read_once(&router, "/", "the tutorial done", |page| {
+            page.contains(">Vous avez fait le tutoriel</h2>")
+        })
+        .await;
     assert!(page.contains("Fermer le tutoriel"), "{page}");
 
     // Closed: the home shows it no more, and the settings start it over.
@@ -4670,8 +4825,11 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
         "{tutorial}"
     );
     let mut elsewhere = Browser::signed_in(&router, "en").await;
-    let page = elsewhere.get(&router, "/").await.body;
-    assert_eq!(tutorial_at(&page), None, "{page}");
+    elsewhere
+        .read_once(&router, "/", "the tutorial skipped", |page| {
+            tutorial_at(page).is_none()
+        })
+        .await;
     let page = elsewhere.get(&router, RECIPES).await.body;
     assert_eq!(banner(&page), None, "{page}");
     let (_, told) = api
@@ -4702,8 +4860,11 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     assert_eq!(tutorial_at(&page), Some("recipe"), "{page}");
     let all = ["recipe", "plat", "settings", "list", "groceries"];
     assert!(steps_done(&page, &all, false), "{page}");
-    let page = elsewhere.get(&router, RECIPES).await.body;
-    assert_eq!(banner_at(&page), Some("recipe"), "{page}");
+    elsewhere
+        .read_once(&router, RECIPES, "the tutorial started over", |page| {
+            banner_at(page) == Some("recipe")
+        })
+        .await;
     let page = cook.get(&router, SETTINGS).await.body;
     let tutorial = part(&page, "tutorial");
     assert!(tutorial.contains("data-state=\"under_way\""), "{tutorial}");

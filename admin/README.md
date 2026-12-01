@@ -8,8 +8,9 @@ from the api's events, which it follows as an evento sidecar into a store of
 its own. What an administrator does there is a command of the api's, sent
 over HTTP: admin writes nothing except through the api.
 
-Only an administrator reads it: every page asks the api who its reader is,
-and sends anyone else to sign in.
+Only an administrator reads it: the api says who the reader of a page is,
+and anyone else is sent to sign in. admin goes by its answer for thirty
+seconds (`src/accounts.rs`), and asks again before every command.
 
 ## Running it
 
@@ -91,6 +92,7 @@ www's when topcoat moves its own.
 | `src/app/_admin.rs`, `src/app/_admin/` | What an administrator reads: the guard, the dashboard, and each screen at the address of its module. |
 | `src/api.rs` | The client of the api: signing in and out, who a session is, and the commands of the administrators. |
 | `src/session.rs` | The cookie a browser keeps its session in. |
+| `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
 | `src/users.rs`, `recipes.rs`, `imports.rs`, `images.rs`, `messages.rs` | The read models: each its subscription and what the pages read from it. |
 | `src/listing.rs` | How the lists are read: a page at a time, and searched. |

@@ -2,7 +2,7 @@
 //!
 //! admin knows nobody itself: an administrator signs in at the api, which
 //! answers a session token (`api/README.md` says how), and admin asks the
-//! api whose token it is on every page.
+//! api whose token it is, once in a while ([`crate::accounts`]).
 //!
 //! admin writes nothing itself either: what an administrator does to a
 //! user, a recipe or a picture is a command of the api's (`/v1/admin`),

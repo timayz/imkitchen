@@ -11,6 +11,10 @@
 //! when it is not, without being able to read the first. The two are
 //! written together and taken back together; the marker alone opens
 //! nothing.
+//!
+//! A third one is kept a few seconds by a browser that just handed a
+//! command ([`CHANGED`]): the pages read meanwhile do not go by what app
+//! has followed, which is a moment behind what the command did.
 
 use serde::{Deserialize, Serialize};
 use timada_core::unix_now;
@@ -31,6 +35,13 @@ pub const MARKER: &str = "signed_in";
 
 /// What the marker holds. Its being there is all it says.
 const MARKED: &str = "1";
+
+/// The name of the cookie of a browser that just handed a command.
+pub const CHANGED: &str = "changed";
+
+/// How long a browser keeps it, in seconds: longer than app takes to follow
+/// what a command wrote, a second or two.
+const CHANGED_FOR_SECS: u64 = 10;
 
 /// How the browsers keep their sessions.
 pub struct Sessions {
@@ -115,5 +126,19 @@ pub fn keep(cx: &Cx, session: Kept) -> topcoat::Result<()> {
 /// Forgets the session this browser keeps, and the marker with it.
 pub fn forget(cx: &Cx) {
     store(cx, 0).remove();
-    written(cx, cookies(cx), 0).remove(Cookie::from(MARKER));
+    let plain = written(cx, cookies(cx), 0);
+    plain.remove(Cookie::from(MARKER));
+    plain.remove(Cookie::from(CHANGED));
+}
+
+/// Whether this browser handed a command a moment ago: what app has
+/// followed may not hold what it did yet.
+pub fn changed(cx: &Cx) -> bool {
+    cookies(cx).get(CHANGED).is_some()
+}
+
+/// Notes on this browser that it hands a command, for the pages it reads
+/// in the next seconds.
+pub fn change(cx: &Cx) {
+    written(cx, cookies(cx), CHANGED_FOR_SECS).add(Cookie::new(CHANGED, MARKED));
 }
