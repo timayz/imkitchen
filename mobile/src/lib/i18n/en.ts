@@ -284,6 +284,22 @@ export const en = {
 
   'offline.banner': 'You are offline.',
   'error.offline': 'imkitchen cannot be reached. Check your connection and try again.',
+  'error.offline.command':
+    'This takes a connection, and imkitchen cannot be reached. Try again once you are back online.',
+  'offline.kept': 'Shown as last read.',
+  'writes.waiting': '%{count} changes will be sent once the connection is back.',
+  'writes.waiting.one': '1 change will be sent once the connection is back.',
+  'writes.kept': 'Kept on this device. It will be sent once the connection is back.',
+  'writes.entry': 'Waiting for the connection',
+  'writes.refused.list.add': 'A meal could not be put on your list.',
+  'writes.refused.list.remove': 'A meal could not be taken off your list.',
+  'writes.refused.list.replace': 'A meal of your list could not be replaced.',
+  'writes.refused.plat.delete': 'A dish could not be deleted.',
+  'writes.refused.settings.list': 'Your list settings could not be saved.',
+  'writes.refused.settings.language': 'Your language could not be saved.',
+  'writes.refused.tutorial.skip': 'The tutorial could not be skipped.',
+  'writes.refused.tutorial.restart': 'The tutorial could not be started over.',
+  'writes.refused.dismiss': 'Got it',
   'error.unexpected': 'This is not possible right now. Try again in a moment.',
 
   'common.back': 'Back',

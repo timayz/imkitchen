@@ -26,6 +26,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 import { setOffline } from '../../lib/api/reachability.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { forgetTutorial, onTutorialChange } from '../../lib/tutorial.js';
+import { say } from '../../lib/writes.js';
 import { App } from './App.js';
 
 function answer(status: number, body = ''): Response {
@@ -308,6 +309,41 @@ describe('main, signed in', () => {
     await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
     await waitFor(() => expect(find('tab-recipes')!.textContent).toBe('Recettes'));
   });
+
+  it('says what waits for the connection, and sends it once the api answers again', async () => {
+    fetchMock.mockResolvedValue(answer(499));
+    store.set('session', JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice }));
+    await say({ kind: 'list.remove', entry: 'e1' });
+    await say({ kind: 'plat.delete', id: 'p1' });
+    await signedInApp();
+    await waitFor(() => expect(find('writes-waiting')).not.toBeNull());
+    expect(find('writes-waiting')!.textContent).toBe(
+      '2 changes will be sent once the connection is back.'
+    );
+
+    // The dish was deleted from another device meanwhile; the meal is refused.
+    fetchMock.mockImplementation(async (url, init) => {
+      if (init?.method !== 'DELETE') return answer(200, me);
+      return String(url).endsWith('/v1/plats/p1')
+        ? answer(
+            404,
+            JSON.stringify({ error: { code: 'plat_not_found', message: 'No such dish.' } })
+          )
+        : answer(409, JSON.stringify({ error: { code: 'conflict', message: 'Try again later.' } }));
+    });
+    tap('offline-retry');
+    await waitFor(() => expect(find('writes-waiting')).toBeNull());
+    expect(urls()).toContain('http://api.test/v1/list/entries/e1');
+    expect(urls()).toContain('http://api.test/v1/plats/p1');
+    // What the api refused is said, until it is read.
+    const refused = container().querySelector('.refused')!;
+    expect(refused.textContent).toContain(
+      'A meal could not be taken off your list. Try again later.'
+    );
+    expect(container().querySelectorAll('.refused')).toHaveLength(1);
+    fireEvent.tap(refused.querySelector('.refused__dismiss')!);
+    await waitFor(() => expect(container().querySelector('.refused')).toBeNull());
+  });
 });
 
 describe('main, signed out', () => {
@@ -466,8 +502,9 @@ describe('main, signed out', () => {
     fetchMock.mockResolvedValueOnce(answer(499));
     tap('auth-submit');
     await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    // Signing in cannot wait for the api.
     expect(find('auth-error')!.textContent).toBe(
-      'imkitchen cannot be reached. Check your connection and try again.'
+      'This takes a connection, and imkitchen cannot be reached. Try again once you are back online.'
     );
   });
 });

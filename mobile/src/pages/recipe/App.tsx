@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import { ApiError, NetworkError, errorMessage } from '../../lib/api/client.js';
-import { type Recipe, deleteRecipe, getRecipe, imageUrl } from '../../lib/api/recipes.js';
+import {
+  type Recipe,
+  deleteRecipe,
+  getRecipe,
+  imageUrl,
+  summaryOf,
+} from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
 import {
   type Reading,
@@ -51,8 +57,9 @@ const RESTORED_MS = 400;
  * large, its title, then its ingredients and its steps in a text that is
  * read at arm's length, each step with how much it takes of what it names.
  *
- * What is read is kept on the device (`lib/cooking.ts`): without a
- * connection the recipe is shown as it was last read, to be cooked. So is
+ * What is read is kept on the device (`lib/cooking.ts`): the recipe is
+ * shown as it was last read at once, then as the api says it, and without
+ * a connection as it was last read alone, to be cooked. So is
  * where the user is on the page: how far down, and the step they tapped to
  * say they are at it. The page opens there again once the phone was locked,
  * the app left, or closed by the system meanwhile.
@@ -93,10 +100,6 @@ export function App() {
         if (asked !== turn.current) return;
         setFailure(err);
         if (err instanceof ApiError && err.status === 404) void forgetRecipe(id);
-        if (!(err instanceof NetworkError)) return;
-        void keptRecipe(id).then((read) => {
-          if (asked === turn.current && read) setRecipe((had) => had ?? read);
-        });
       }
     );
   };
@@ -106,6 +109,10 @@ export function App() {
       if (left) at.current = left;
       from.current = left?.offset ?? 0;
       setReading(left);
+    });
+    // What the device keeps is shown at once, until the api answers.
+    void keptRecipe(id).then((read) => {
+      if (read) setRecipe((had) => had ?? read);
     });
     load();
     return () => clearTimeout(keeping.current);
@@ -168,6 +175,8 @@ export function App() {
   const gone = failure instanceof ApiError && failure.status === 404;
 
   const marked = reading?.step;
+  // Without a connection, the recipe as it was last read is enough.
+  const offline = failure instanceof NetworkError && !failure.command && recipe !== undefined;
 
   return (
     <Screen>
@@ -193,8 +202,11 @@ export function App() {
         )}
         <view className="content">
           {failure !== null && (
-            <text id="recipe-error" className="notice notice--error">
-              {errorMessage(failure)}
+            <text
+              id="recipe-error"
+              className={offline ? 'notice notice--quiet' : 'notice notice--error'}
+            >
+              {offline ? t('offline.kept') : errorMessage(failure)}
             </text>
           )}
           {failure !== null && recipe === undefined && !gone && (
@@ -223,7 +235,11 @@ export function App() {
                   onTap={() => void push('cook', { id })}
                 />
               )}
-              <AddToList id="recipe" meal={{ recipe_id: id }} />
+              <AddToList
+                id="recipe"
+                meal={{ recipe_id: id }}
+                shown={{ recipe: summaryOf(recipe) }}
+              />
 
               <text className="h2">{t('recipe.ingredients')}</text>
               {recipe.ingredients.length === 0 ? (

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { ApiError, errorMessage } from '../../lib/api/client.js';
-import { type Plat, deletePlat, getPlat } from '../../lib/api/plats.js';
-import { noteChange } from '../../lib/changes.js';
+import { ApiError, NetworkError, errorMessage } from '../../lib/api/client.js';
+import type { List } from '../../lib/api/list.js';
+import { type Plat, type PlatPage, getPlat } from '../../lib/api/plats.js';
 import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams, push } from '../../lib/nav.js';
+import { keepRead, keptRead } from '../../lib/reads.js';
+import { say } from '../../lib/writes.js';
 import { AddToList } from '../../ui/AddToList.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
@@ -18,7 +20,28 @@ import './App.css';
  * and the recipes it is composed of in the order they are served, each as
  * the recipe now stands and opened on a screen of its own. It is put on the
  * list from here, for so many people.
+ *
+ * It is kept on the device as the api last said it (`lib/reads.ts`): shown
+ * at once, then as the api says it, and alone when the api cannot be
+ * reached. Deleted without a connection, it is gone at once and the api
+ * told later (`lib/writes.ts`).
  */
+
+/** The dish as the device keeps it: read here, or with the dishes or the list. */
+async function keptPlat(id: string): Promise<Plat | null> {
+  const [read, page, list] = await Promise.all([
+    keptRead<Plat>(`plat.${id}`),
+    keptRead<PlatPage>('plats'),
+    keptRead<List>('list'),
+  ]);
+  return (
+    read ??
+    page?.plats?.find((plat) => plat.id === id) ??
+    list?.entries?.find((entry) => entry.plat?.id === id)?.plat ??
+    null
+  );
+}
+
 export function App() {
   const id = pageParams().id ?? '';
   // `undefined` until the api answered.
@@ -38,6 +61,7 @@ export function App() {
         if (asked !== turn.current) return;
         setPlat(read);
         setFailure(null);
+        void keepRead(`plat.${id}`, read);
       },
       (err: unknown) => {
         if (asked !== turn.current) return;
@@ -46,7 +70,13 @@ export function App() {
     );
   };
 
-  useEffect(load, []);
+  useEffect(() => {
+    // What the device keeps is shown at once, until the api answers.
+    void keptPlat(id).then((read) => {
+      if (read) setPlat((had) => had ?? read);
+    });
+    load();
+  }, []);
   // Back from the form, or from one of its recipes: the dish as it was just
   // recomposed, without the recipe that was just deleted.
   useShown(load);
@@ -57,8 +87,8 @@ export function App() {
     setBusy(true);
     setFailure(null);
     try {
-      await deletePlat(id);
-      await noteChange('plats');
+      // `say` leaves the mark the dishes are read again by.
+      await say({ kind: 'plat.delete', id });
       back();
     } catch (err) {
       setFailure(err);
@@ -69,6 +99,8 @@ export function App() {
 
   // Deleted from another device: there is nothing left to show.
   const gone = failure instanceof ApiError && failure.status === 404;
+  // Without a connection, the dish as it was last read is enough.
+  const offline = failure instanceof NetworkError && !failure.command && plat !== undefined;
 
   return (
     <Screen>
@@ -76,8 +108,11 @@ export function App() {
         <view className="content">
           <BackLink id="dish-back" />
           {failure !== null && (
-            <text id="dish-error" className="notice notice--error">
-              {errorMessage(failure)}
+            <text
+              id="dish-error"
+              className={offline ? 'notice notice--quiet' : 'notice notice--error'}
+            >
+              {offline ? t('offline.kept') : errorMessage(failure)}
             </text>
           )}
           {failure !== null && plat === undefined && !gone && (
@@ -104,7 +139,9 @@ export function App() {
               ))}
 
               {/* A dish made of nothing is no meal. */}
-              {plat.recipes.length > 0 && <AddToList id="dish" meal={{ plat_id: id }} />}
+              {plat.recipes.length > 0 && (
+                <AddToList id="dish" meal={{ plat_id: id }} shown={{ plat }} />
+              )}
               <Button
                 id="dish-edit"
                 label={t('dish.edit')}

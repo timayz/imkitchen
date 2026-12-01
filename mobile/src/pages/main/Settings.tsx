@@ -15,17 +15,16 @@ import {
   SOURCES,
   type Settings as Standing,
   type Sources,
-  getSettings,
   keepLanguage,
-  setLanguage,
-  setList,
 } from '../../lib/api/settings.js';
 import { LOCALES, type Locale, type MessageKey, spoken, t } from '../../lib/i18n/index.js';
 import { push } from '../../lib/nav.js';
+import { keepRead, keptRead } from '../../lib/reads.js';
 import { whole } from '../../lib/recipe-form.js';
 import type { Session } from '../../lib/session.js';
 import { currentStep, restart, skip, stepNumber, useTutorial } from '../../lib/tutorial.js';
 import { helpUrl, readPage } from '../../lib/web-page.js';
+import { keptSettings, readSettings, say } from '../../lib/writes.js';
 import { Button } from '../../ui/Button.js';
 import { TextField } from '../../ui/TextField.js';
 import './Settings.css';
@@ -61,6 +60,12 @@ const LANGUAGES: (Locale | null)[] = [null, ...(Object.keys(LOCALES) as Locale[]
  * the api each time the tab is opened, and so are the devices; the account
  * is who the session signs in. The tutorial is the one the shell shows above the tabs
  * (`lib/tutorial.ts`): it is skipped and started over from here.
+ *
+ * The settings and the devices are kept on the device as the api last said
+ * them (`lib/reads.ts`): shown at once, then as the api says them, and
+ * alone when it cannot be reached. How the list is generated, the language
+ * and the tutorial are set without a connection too: here at once, and at
+ * the api later (`lib/writes.ts`). The account takes the api.
  */
 export function Settings({
   session,
@@ -77,6 +82,10 @@ export function Settings({
   const servings = useRef('');
   const meals = useRef('');
   const [sources, setSources] = useState<Sources>(SOURCES[0]);
+  // The fields of the list start again when the api says other numbers
+  // than the device kept, unless the user is already changing them.
+  const [listTurn, setListTurn] = useState(0);
+  const changing = useRef(false);
   const name = useRef(session.user.name);
   const currentPassword = useRef('');
   const password = useRef('');
@@ -93,35 +102,66 @@ export function Settings({
   // Told apart from `busy`, which only changes with the next render.
   const running = useRef(false);
   const [done, setDone] = useState<Part | null>(null);
+  // Whether what was just set waits for the api to be told.
+  const [kept, setKept] = useState(false);
   const [failure, setFailure] = useState<{ part: Part; err: unknown } | null>(null);
+
+  const show = (read: Standing) => {
+    if (!changing.current) {
+      servings.current = String(read.list.servings);
+      meals.current = String(read.list.meals);
+      setSources(read.list.sources);
+      setListTurn((turn) => turn + 1);
+    }
+    setStanding(read);
+  };
 
   const load = () => {
     setUnread(null);
-    getSettings().then(
+    readSettings().then(
       (read) => {
-        servings.current = String(read.list.servings);
-        meals.current = String(read.list.meals);
-        setSources(read.list.sources);
-        setStanding(read);
+        show(read);
         // Set on another device since the app started.
         void keepLanguage(spoken(read.language)).catch(() => {});
       },
       (err: unknown) => setUnread(err)
     );
-    getDevices().then(setDevices, () => {});
+    getDevices().then(
+      (listed) => {
+        setDevices(listed);
+        void keepRead('devices', listed);
+      },
+      () => {}
+    );
   };
 
-  useEffect(load, []);
+  // `false` until the settings were shown, as the device or the api says.
+  const shown = useRef(false);
+  shown.current = standing !== null;
 
-  /** Sets `part` with `command`, and says how it went in the part. */
-  const set = async (part: Part, command: () => Promise<void>) => {
+  useEffect(() => {
+    // What the device keeps is shown at once, until the api answers.
+    void keptSettings().then((read) => {
+      if (read && !shown.current) show(read);
+    });
+    void keptRead<Device[]>('devices').then((listed) => {
+      if (Array.isArray(listed)) setDevices((now) => now ?? listed);
+    });
+    load();
+  }, []);
+
+  /**
+   * Sets `part` with `command`, and says how it went in the part: `waiting`
+   * when the api is told later.
+   */
+  const set = async (part: Part, command: () => Promise<void | 'sent' | 'waiting'>) => {
     if (running.current) return;
     running.current = true;
     setBusy(part);
     setDone(null);
     setFailure(null);
     try {
-      await command();
+      setKept((await command()) === 'waiting');
       setDone(part);
     } catch (err) {
       setFailure({ part, err });
@@ -132,8 +172,19 @@ export function Settings({
 
   const saveList = () =>
     set('list', () =>
-      setList({ servings: whole(servings.current), meals: whole(meals.current), sources })
+      say({
+        kind: 'settings.list',
+        body: { servings: whole(servings.current), meals: whole(meals.current), sources },
+      })
     );
+
+  const speakIn = (language: Locale | null) =>
+    set('language', async () => {
+      const how = await say({ kind: 'settings.language', language });
+      // Told later, the app is read in it from now all the same.
+      if (how === 'waiting') await keepLanguage(language ?? undefined).catch(() => {});
+      return how;
+    });
 
   const savePassword = () =>
     set('password', async () => {
@@ -186,7 +237,7 @@ export function Settings({
     if (done === part) {
       return (
         <text id={`settings-${part}-done`} className="notice notice--done">
-          {t(message)}
+          {t(kept ? 'writes.kept' : message)}
         </text>
       );
     }
@@ -216,20 +267,28 @@ export function Settings({
       {standing !== null && (
         <>
           <TextField
+            key={`servings-${listTurn}`}
             id="settings-servings"
             label={t('settings.servings')}
             type="number"
             value={servings.current}
-            onChange={(value) => (servings.current = value)}
+            onChange={(value) => {
+              changing.current = true;
+              servings.current = value;
+            }}
             maxlength={4}
             error={fieldMessage(refused('list'), 'servings')}
           />
           <TextField
+            key={`meals-${listTurn}`}
             id="settings-meals"
             label={t('settings.meals')}
             type="number"
             value={meals.current}
-            onChange={(value) => (meals.current = value)}
+            onChange={(value) => {
+              changing.current = true;
+              meals.current = value;
+            }}
             maxlength={2}
             error={fieldMessage(refused('list'), 'meals')}
           />
@@ -242,7 +301,10 @@ export function Settings({
                 label={t(`settings.sources.${word}`)}
                 chosen={sources === word}
                 first={index === 0}
-                onTap={() => setSources(word)}
+                onTap={() => {
+                  changing.current = true;
+                  setSources(word);
+                }}
               />
             ))}
           </view>
@@ -267,7 +329,7 @@ export function Settings({
             label={language ? LOCALES[language] : t('settings.language.device')}
             chosen={(session.language ?? null) === language}
             first={index === 0}
-            onTap={() => void set('language', () => setLanguage(language))}
+            onTap={() => void speakIn(language)}
           />
         ))}
       </view>

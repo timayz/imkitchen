@@ -20,6 +20,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, find, tap, type } from '../../test/screen.js';
+import { say } from '../../lib/writes.js';
 import { Dishes } from './Dishes.js';
 
 const bread = {
@@ -170,5 +171,28 @@ describe('dishes', () => {
     await waitFor(() =>
       expect(find('dish-p1')!.querySelector('.rcard__meta')!.textContent).toBe('1 recipe')
     );
+  });
+
+  it('shows the dishes as the device keeps them while the api cannot be reached', async () => {
+    fetchMock.mockResolvedValue(answer(200, { plats: [supper, snack] }));
+    const first = render(<Dishes />);
+    await waitFor(() => expect(kept.get('read.plats')).toBeTruthy());
+    first.unmount();
+
+    fetchMock.mockResolvedValue(answer(499));
+    render(<Dishes />);
+    await waitFor(() => expect(find('dishes-offline')).not.toBeNull());
+    expect(find('dish-p1')).not.toBeNull();
+    expect(find('dish-p2')).not.toBeNull();
+    expect(find('dishes-error')).toBeNull();
+  });
+
+  it('no longer lists a dish that waits to be deleted', async () => {
+    kept.set('read.plats', JSON.stringify({ plats: [supper, snack] }));
+    fetchMock.mockResolvedValue(answer(499));
+    await say({ kind: 'plat.delete', id: 'p1' });
+    render(<Dishes />);
+    await waitFor(() => expect(find('dish-p2')).not.toBeNull());
+    await waitFor(() => expect(find('dish-p1')).toBeNull());
   });
 });

@@ -6,8 +6,9 @@ import {
   saveSession,
 } from '../session.js';
 import { spoken } from '../i18n/index.js';
+import { readSettings } from '../writes.js';
 import { at, command, read, request } from './client.js';
-import { type Settings, getSettings } from './settings.js';
+import type { Settings } from './settings.js';
 
 /**
  * Creating an account, signing in and out (`/v1/auth/*`), and who the
@@ -113,8 +114,9 @@ export async function refreshSession(): Promise<void> {
   try {
     [me, settings] = await Promise.all([
       request<Me>(at('account')).then((answer) => answer.body),
-      // Settings that cannot be read leave the language as it is.
-      getSettings().catch(() => null),
+      // Settings that cannot be read leave the language as it is; one the
+      // user chose that the api was not told yet stands.
+      readSettings().catch(() => null),
     ]);
   } catch {
     return;

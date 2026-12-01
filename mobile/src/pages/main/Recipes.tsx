@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import { NetworkError, errorMessage } from '../../lib/api/client.js';
-import { type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
+import { onOfflineChange } from '../../lib/api/reachability.js';
+import { type RecipePage, type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
 import { lastChange } from '../../lib/changes.js';
 import { keptRecipes } from '../../lib/cooking.js';
 import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
+import { keepRead, keptRead } from '../../lib/reads.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { Loading } from '../../ui/Loading.js';
@@ -24,8 +26,11 @@ const SETTLE_MS = 1500;
  * what is typed searched in their titles and their ingredients. A recipe is
  * opened, written and imported on a screen of its own, pushed on top.
  *
- * Without a connection, the recipes the device has read are listed in their
- * place (`lib/cooking.ts`): each opens as it was last read, to be cooked.
+ * The first page is kept on the device as the api last said it
+ * (`lib/reads.ts`): it is shown at once, then as the api says it, and alone
+ * when the api cannot be reached. A device that never read it lists the
+ * recipes it has read in its place (`lib/cooking.ts`): each opens as it was
+ * last read, to be cooked.
  */
 export function Recipes() {
   // `null` until the api answered.
@@ -56,6 +61,7 @@ export function Recipes() {
         setNext(page.next);
         setFailure(null);
         setLoadingMore(false);
+        if (typed === '') void keepRead('recipes', page);
       },
       (err: unknown) => {
         if (asked !== turn.current) return;
@@ -65,6 +71,10 @@ export function Recipes() {
       }
     );
   };
+
+  // Whether the api did not answer the last thing it was asked.
+  const unread = useRef(false);
+  unread.current = failure !== null;
 
   const more = () => {
     if (loadingMore || next === undefined) return;
@@ -93,8 +103,19 @@ export function Recipes() {
 
   useEffect(() => {
     void lastChange('recipes').then((mark) => (seen.current = mark));
+    // What the device keeps is shown at once, until the api answers.
+    void keptRead<RecipePage>('recipes').then((page) => {
+      if (Array.isArray(page?.recipes)) setRecipes((shown) => shown ?? page.recipes);
+    });
     load();
-    return () => clearTimeout(timer.current);
+    // The api answers again: it is asked what it could not say.
+    const stop = onOfflineChange((offline) => {
+      if (!offline && unread.current) load();
+    });
+    return () => {
+      stop();
+      clearTimeout(timer.current);
+    };
   }, []);
 
   // Back in front: read again when a screen pushed on top wrote a recipe,
@@ -114,6 +135,9 @@ export function Recipes() {
     q.current = asked;
     later(SEARCH_DELAY_MS);
   };
+
+  // Without a connection, the recipes as they were last read are enough.
+  const offline = failure instanceof NetworkError && recipes !== null && q.current === '';
 
   return (
     <>
@@ -145,7 +169,12 @@ export function Recipes() {
         confirmType="search"
         onConfirm={load}
       />
-      {failure !== null && (
+      {offline && (
+        <text id="recipes-offline" className="notice notice--quiet">
+          {t('offline.kept')}
+        </text>
+      )}
+      {failure !== null && !offline && (
         <view className="failure">
           <text id="recipes-error" className="notice notice--error">
             {errorMessage(failure)}
@@ -154,7 +183,7 @@ export function Recipes() {
         </view>
       )}
       {recipes === null && failure === null && <Loading id="recipes-loading" kind="cards" />}
-      {recipes !== null && recipes.length === 0 && failure === null && (
+      {recipes !== null && recipes.length === 0 && (failure === null || offline) && (
         <EmptyState
           id="recipes-none"
           title={t(searched === '' ? 'recipes.empty.title' : 'recipes.none_found')}

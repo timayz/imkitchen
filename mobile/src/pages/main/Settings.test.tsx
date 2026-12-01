@@ -1,12 +1,21 @@
 import { render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, show, store } = vi.hoisted(() => ({
+const { open, show, store, local } = vi.hoisted(() => ({
   open: vi.fn(),
   show: vi.fn(),
   store: new Map<string, string>(),
+  local: new Map<string, string>(),
 }));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('sparkling-storage', () => ({
+  getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
+    answer({ code: 1, data: { data: local.get(asked.key) } }),
+  setItem: (asked: { key: string; data: string }, answer: (res: unknown) => void) => {
+    local.set(asked.key, asked.data);
+    answer({ code: 1 });
+  },
+}));
 vi.mock('sparkling-web-page', () => ({ open: show }));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
@@ -22,6 +31,8 @@ import {
 } from '../../lib/session.js';
 import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
 import { forgetTutorial, refreshTutorial } from '../../lib/tutorial.js';
+import { waitingWrites } from '../../lib/waiting.js';
+import { say } from '../../lib/writes.js';
 import { Settings } from './Settings.js';
 
 const alice: Session = {
@@ -119,6 +130,7 @@ function chosen(container: Element): string[] {
 beforeEach(() => {
   open.mockReset();
   store.clear();
+  local.clear();
   forgetSessionInMemory();
   forgetTutorial();
   vi.stubGlobal('fetch', fetchMock);
@@ -220,9 +232,9 @@ describe('settings', () => {
     await waitFor(() => expect(currentSession()?.language).toBe('fr'));
   });
 
-  it('leaves the language as it is when the api cannot be reached', async () => {
+  it('leaves the language as it is when the api refuses it', async () => {
     await opened();
-    fetchMock.mockResolvedValueOnce(answer(499));
+    fetchMock.mockResolvedValueOnce(refusal(503, 'write_not_taken', 'Try again in a moment.'));
     tap('settings-language-fr');
     await waitFor(() => expect(find('settings-language-error')).not.toBeNull());
     expect(currentSession()?.language).toBeUndefined();
@@ -276,7 +288,7 @@ describe('settings', () => {
   it('says so when the tutorial cannot be skipped, and leaves it as it is', async () => {
     await openedAt(tutorial(0));
     expect(off('settings-tutorial-restart')).toBe(true);
-    fetchMock.mockResolvedValueOnce(answer(499));
+    fetchMock.mockResolvedValueOnce(refusal(503, 'write_not_taken', 'Try again in a moment.'));
     tap('settings-tutorial-skip');
     await waitFor(() => expect(find('settings-tutorial-error')).not.toBeNull());
     expect(find('settings-tutorial-state')!.textContent).toBe('You are at step 1 of 5.');
@@ -462,5 +474,60 @@ describe('settings', () => {
     await opened();
     tap('settings-about');
     expect(open.mock.calls[0]![0].scheme).toContain('bundle=about.lynx.bundle');
+  });
+
+  it('sets how the list is generated without a connection, for the api to be told later', async () => {
+    await opened();
+    type('settings-servings', '2');
+    fetchMock.mockResolvedValue(answer(499));
+    tap('settings-list-save');
+    await waitFor(() => expect(find('settings-list-done')).not.toBeNull());
+    expect(find('settings-list-done')!.textContent).toBe(
+      'Kept on this device. It will be sent once the connection is back.'
+    );
+    expect((await waitingWrites()).map((one) => one.write)).toEqual([
+      { kind: 'settings.list', body: { servings: 2, meals: 7, sources: 'plats_and_recipes' } },
+    ]);
+  });
+
+  it('shows the settings and the devices as the device keeps them while the api cannot be reached', async () => {
+    const first = await opened();
+    first.unmount();
+    fetchMock.mockResolvedValue(answer(499));
+    await say({
+      kind: 'settings.list',
+      body: { servings: 6, meals: 7, sources: 'plats_and_recipes' },
+    });
+
+    render(<Settings session={alice} />);
+    await waitFor(() => expect(find('settings-list-save')).not.toBeNull());
+    // As they were set since, the api told or not.
+    expect(find('settings-servings')!.getAttribute('value')).toBe('6');
+    expect(find('settings-meals')!.getAttribute('value')).toBe('7');
+    expect(find('settings-devices')!.textContent).toContain('Firefox');
+    expect(find('settings-unread')).toBeNull();
+  });
+
+  it('sets the language without a connection: read at once, the api told later', async () => {
+    // What the device keeps is theirs since they signed in.
+    local.set('kitchen.owner', JSON.stringify(alice.user.id));
+    await opened();
+    fetchMock.mockResolvedValue(answer(499));
+    tap('settings-language-fr');
+    await waitFor(() => expect(currentSession()?.language).toBe('fr'));
+    await waitFor(() => expect(find('settings-language-done')).not.toBeNull());
+    expect((await waitingWrites()).map((one) => one.write)).toEqual([
+      { kind: 'settings.language', language: 'fr' },
+    ]);
+  });
+
+  it('says that what cannot wait takes a connection', async () => {
+    await opened();
+    type('settings-name', 'Alice B.');
+    fetchMock.mockResolvedValue(answer(499));
+    tap('settings-name-save');
+    await waitFor(() => expect(find('settings-name-error')).not.toBeNull());
+    expect(find('settings-name-error')!.textContent).toContain('This takes a connection');
+    expect(await waitingWrites()).toEqual([]);
   });
 });
