@@ -1,8 +1,13 @@
 //! `/list`: the meals who reads the page plans to cook, in the order they
-//! were planned. The list is generated in one action, drawn by the api as
-//! the settings say, or filled by hand: a meal is added at `/list/add` and
-//! replaced at `/list/{entry_id}/replace` ([`_pick`]), and taken off from
-//! here.
+//! were planned. The list is generated at `/list/generate`, drawn by the
+//! api as the settings say, or filled by hand: a meal is added at
+//! `/list/add` and replaced at `/list/{entry_id}/replace` ([`_pick`]), put
+//! on it from the page of its recipe or of its dish ([`onto`]), and taken
+//! off from here.
+//!
+//! Generating replaces what the list holds, so it is asked on a page of its
+//! own, which says what is replaced and takes how many meals and for how
+//! many people, for this once: no list is replaced by one tap.
 //!
 //! A meal is cooked from here, for as many as the list says
 //! ([`recipes::_cook`]; a dish asks which of its recipes first).
@@ -17,19 +22,21 @@ use std::collections::HashMap;
 
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
+use serde::{Deserialize, Serialize};
 use timada_core::Rendition;
 use topcoat::{
     Result,
     context::Cx,
     l10n::Translation,
     metadata::Metadata,
-    router::{error::see_other, href, page, path_param, query_params},
+    router::{content::Form, error::see_other, href, page, path_param, query_params},
     view::{View, class, component, view},
 };
 
 use super::dishes::{self, dish_id};
+use super::recipes::_form::Number;
 use super::recipes::{self, recipe_id};
-use super::{Failure, account, asking, failed, fresh, read, tutorial};
+use super::{Failure, account, asking, failed, fresh, read, settings, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::list::Entry;
@@ -173,28 +180,253 @@ pub(crate) fn meal_of<'a>(
     }
 }
 
+/// A meal as the api takes it: the body of `POST /v1/list/entries` and of
+/// `PUT /v1/list/entries/{id}`. A number the api cannot read as one is
+/// sent as it was typed, for the api to refuse.
+#[derive(Serialize)]
+pub(crate) struct EntryBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recipe_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) plat_id: Option<&'a str>,
+    /// Left out when nothing was typed: as many as the settings say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) servings: Option<Number<'a>>,
+}
+
+/// What the address of the page of a recipe or of a dish says once it was
+/// put on the list.
+pub(crate) const LISTED: &str = "listed";
+
+/// What the form that puts a recipe or a dish on the list posts, from the
+/// page of the one or of the other.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Planned {
+    /// How many people the meal is cooked for.
+    pub(crate) servings: String,
+}
+
+/// Puts the meal `body` says on the list, after the others, from the page
+/// of its recipe or of its dish. Once the api did it, the browser is sent
+/// to `back`, that page, which says so; what the api refused is answered,
+/// for the page to say.
+pub(crate) async fn planned(cx: &Cx, body: &EntryBody<'_>, back: &str) -> Result<Failure> {
+    let language = language(cx);
+    let added = api(cx)
+        .command(
+            asking(cx, &language),
+            Method::POST,
+            &["list", "entries"],
+            Some(body),
+        )
+        .await;
+    match added {
+        Ok(()) => {
+            // The fourth step of the tutorial.
+            tutorial::noted(cx, Step::List).await;
+            Err(see_other(back).into())
+        }
+        Err(err) => Failure::of(cx, err),
+    }
+}
+
+/// The form that puts a recipe or a dish on the list, on the page of the
+/// one or of the other: it posts to `action`, for as many as the settings
+/// say until another number is typed (`again`, what was typed when the api
+/// refused it, and why).
+#[component]
+pub(crate) async fn onto(
+    cx: &Cx,
+    action: String,
+    again: Option<(Planned, Failure)>,
+) -> Result<impl View> {
+    let (servings, failure) = match again {
+        Some((typed, failure)) => (typed.servings, Some(failure)),
+        None => (settings::standing(cx).servings.to_string(), None),
+    };
+    let refused = |field: &str| failure.as_ref().and_then(|failure| failure.field(field));
+    let servings_refused = refused("servings");
+    // What the api says of the meal itself: it was deleted meanwhile.
+    let meal_refused = refused("recipe_id").or_else(|| refused("plat_id"));
+
+    Ok(view! {
+        <form class="mt-6 grid gap-3" method="post" action=(action) data-action="list">
+            failed(failure: failure)
+            if let Some(message) = meal_refused {
+                <p class="field-error" data-field="meal">(message)</p>
+            }
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="w-40">
+                    <label class="label" for="list-servings">(t!(settings_servings))</label>
+                    <input
+                        id="list-servings"
+                        class="input"
+                        type="number"
+                        name="servings"
+                        value=(servings)
+                        min="1"
+                        inputmode="numeric"
+                        aria-invalid=(servings_refused.is_some().then_some("true"))
+                    >
+                </div>
+                <button class="btn btn-quiet" type="submit">(t!(list_put_on))</button>
+            </div>
+            if let Some(message) = servings_refused {
+                <p class="field-error" data-field="servings">(message)</p>
+            }
+        </form>
+    })
+}
+
+/// What says, on the page of a recipe or of a dish, that it was just put
+/// on the list, with the way there.
+#[component]
+pub(crate) async fn listed(cx: &Cx) -> Result<impl View> {
+    Ok(view! {
+        <p class="notice notice-done" role="status" data-done=(LISTED)>
+            (t!(list_added))
+            " "
+            <a class="link" href=(href!(show))>(t!(list_see))</a>
+        </p>
+    })
+}
+
 #[page(with(Metadata::new().title(t!(list_meta_title))))]
 pub async fn show(cx: &Cx) -> Result<impl View> {
     Ok(view! { content(failure: None) })
 }
 
-/// Generates the list in one action: drawn by the api as the settings say,
-/// in place of what it held.
-#[page(POST "./generate", with(Metadata::new().title(t!(list_meta_title))))]
-async fn generate(cx: &Cx) -> Result<impl View> {
+/// What the form that generates the list posts: how many meals and for how
+/// many people, for this once. Left blank, as the settings say.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Drawn {
+    meals: String,
+    servings: String,
+}
+
+/// What the api takes of it: the body of `POST /v1/list/generate`.
+#[derive(Serialize)]
+struct GenerateBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meals: Option<Number<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    servings: Option<Number<'a>>,
+}
+
+/// Where the list is generated: the page says what is replaced, and asks
+/// how many meals and for how many people, as the settings say until
+/// another number is typed.
+#[page("./generate", with(Metadata::new().title(t!(list_generate_meta_title))))]
+pub async fn generate(cx: &Cx) -> Result<impl View> {
+    let settings = settings::standing(cx);
+    let typed = Drawn {
+        meals: settings.meals.to_string(),
+        servings: settings.servings.to_string(),
+    };
+
+    Ok(view! { drawing(typed: typed, failure: None) })
+}
+
+/// Generates the list: drawn by the api as the settings say, but for the
+/// numbers typed, in place of what it held.
+#[page(POST "./generate", with(Metadata::new().title(t!(list_generate_meta_title))))]
+async fn submit_generate(cx: &Cx, Form(typed): Form<Drawn>) -> Result<impl View> {
     let language = language(cx);
+    let body = GenerateBody {
+        meals: Number::whole(&typed.meals),
+        servings: Number::whole(&typed.servings),
+    };
     let generated = api(cx)
         .command(
             asking(cx, &language),
             Method::POST,
             &["list", "generate"],
-            None::<&()>,
+            Some(&body),
         )
         .await;
     // The fourth step of the tutorial.
     let failure = changed(cx, GENERATED, Some(Step::List), generated).await?;
 
-    Ok(view! { content(failure: Some(failure)) })
+    Ok(view! { drawing(typed: typed, failure: Some(failure)) })
+}
+
+/// The page the list is generated from, as it was left when it comes back.
+#[component]
+async fn drawing(cx: &Cx, typed: Drawn, failure: Option<Failure>) -> Result<impl View> {
+    // What generating replaces: nothing to warn of on an empty list.
+    let held = entries(cx).await?.len();
+    let refused = |field: &str| failure.as_ref().and_then(|failure| failure.field(field));
+    let meals_refused = refused("meals");
+    let servings_refused = refused("servings");
+
+    Ok(view! {
+        <main class="page">
+            <p class="text-sm"><a class="link" href=(href!(show))>(t!(list_title))</a></p>
+            <h1 class="h1">(t!(list_generate))</h1>
+            <p class="lead mt-4 max-w-2xl">(t!(list_generate_hint))</p>
+            <form
+                class="mt-8 grid max-w-2xl gap-5"
+                method="post"
+                action=(href!(submit_generate))
+                data-action="generate"
+            >
+                failed(failure: failure)
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <div>
+                        <label class="label" for="generate-meals">(t!(settings_meals))</label>
+                        <input
+                            id="generate-meals"
+                            class="input"
+                            type="number"
+                            name="meals"
+                            value=(typed.meals)
+                            min="1"
+                            max="31"
+                            inputmode="numeric"
+                            aria-invalid=(meals_refused.is_some().then_some("true"))
+                        >
+                        if let Some(message) = meals_refused {
+                            <p class="field-error" data-field="meals">(message)</p>
+                        }
+                    </div>
+                    <div>
+                        <label class="label" for="generate-servings">(t!(settings_servings))</label>
+                        <input
+                            id="generate-servings"
+                            class="input"
+                            type="number"
+                            name="servings"
+                            value=(typed.servings)
+                            min="1"
+                            inputmode="numeric"
+                            aria-invalid=(servings_refused.is_some().then_some("true"))
+                        >
+                        if let Some(message) = servings_refused {
+                            <p class="field-error" data-field="servings">(message)</p>
+                        }
+                    </div>
+                </div>
+                <p class="small">(t!(list_generate_once))</p>
+                if held > 0 {
+                    <p class="notice notice-warning" role="note" data-replaces=(held)>
+                        (t!(list_generate_replaces, count: held))
+                    </p>
+                }
+                <p class="flex flex-wrap gap-3">
+                    <button class="btn" type="submit">
+                        if held > 0 {
+                            (t!(list_generate_confirm))
+                        } else {
+                            (t!(list_generate))
+                        }
+                    </button>
+                    <a class="btn btn-quiet" href=(href!(show))>(t!(recipe_cancel))</a>
+                </p>
+            </form>
+        </main>
+    })
 }
 
 /// Takes a meal off the list. Its recipe or its dish stays.
@@ -310,9 +542,9 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     <a class="btn btn-quiet" href=(href!(_pick::add)) data-action="add">
                         (t!(list_add))
                     </a>
-                    <form method="post" action=(href!(generate)) data-action="generate">
-                        <button class="btn" type="submit">(t!(list_generate))</button>
-                    </form>
+                    <a class="btn" href=(href!(generate)) data-action="generate">
+                        (t!(list_generate))
+                    </a>
                 </div>
             </div>
             <p class="small mt-3 max-w-2xl">(t!(list_generate_hint))</p>

@@ -19,7 +19,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
 import { List } from './List.js';
 
 const bread = {
@@ -48,6 +48,8 @@ const supper = { id: 'p1', name: 'Supper', recipes: [bread, soup], created_at: 3
 
 const monday = { id: 'e1', servings: 4, plat: supper };
 const tuesday = { id: 'e2', servings: 1, recipe: bread };
+
+const settings = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -97,21 +99,65 @@ describe('list', () => {
     expect(find('list-count')).toBeNull();
   });
 
-  it('generates the list in one action, and shows what the api drew', async () => {
+  it('asks before it generates over a list that holds meals, and says what is replaced', async () => {
     fetchMock.mockResolvedValueOnce(answer(200, { entries: [tuesday] }));
     const { container } = render(<List />);
     await waitFor(() => expect(find('meal-e2')).not.toBeNull());
 
-    fetchMock.mockResolvedValueOnce(answer(201, { entries: [monday] }));
+    // The first tap replaces nothing: it asks how many, as the settings say.
+    fetchMock.mockResolvedValueOnce(answer(200, { list: settings }));
     tap('list-generate');
+    await waitFor(() => expect(find('list-generate-meals')!.getAttribute('value')).toBe('7'));
+    expect(find('list-generate-servings')!.getAttribute('value')).toBe('4');
+    expect(asked(fetchMock).map((one) => `${one.method} ${one.url}`)).toEqual([
+      'GET http://api.test/v1/list',
+      'GET http://api.test/v1/settings',
+    ]);
+    expect(find('list-generate-replaces')!.textContent).toContain('Your list holds 1 meal');
+    expect(find('list-generate-confirm')!.textContent).toBe('Replace my list');
+    expect(texts(container, '.pcard__title')).toEqual(['Bread']);
+
+    // Cancelled, the list is as it was.
+    tap('list-generate-cancel');
+    expect(find('list-generate-card')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Confirmed, for the numbers typed, this once.
+    fetchMock.mockResolvedValueOnce(answer(200, { list: settings }));
+    tap('list-generate');
+    await waitFor(() => expect(find('list-generate-meals')!.getAttribute('value')).toBe('7'));
+    type('list-generate-meals', '3');
+    type('list-generate-servings', '2');
+    fetchMock.mockResolvedValueOnce(answer(201, { entries: [monday] }));
+    tap('list-generate-confirm');
     await waitFor(() => expect(find('list-done')).not.toBeNull());
-    const sent = asked(fetchMock)[1]!;
+    const sent = asked(fetchMock)[3]!;
     expect(sent.method).toBe('POST');
     expect(sent.url).toBe('http://api.test/v1/list/generate');
+    expect(sent.body).toEqual({ meals: 3, servings: 2 });
     expect(find('list-done')!.textContent).toBe('Your list is generated.');
+    expect(find('list-generate-card')).toBeNull();
     expect(texts(container, '.pcard__title')).toEqual(['Supper']);
     expect(find('list-count')!.textContent).toBe('1 meal');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('generates an empty list with nothing to warn of, as the settings say when they cannot be read', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { entries: [] }));
+    render(<List />);
+    await waitFor(() => expect(find('list-none')).not.toBeNull());
+
+    fetchMock.mockRejectedValueOnce(new Error('unreachable'));
+    tap('list-generate');
+    await waitFor(() => expect(find('list-generate-card')).not.toBeNull());
+    expect(find('list-generate-replaces')).toBeNull();
+    expect(find('list-generate-confirm')!.textContent).toBe('Generate my list');
+
+    fetchMock.mockResolvedValueOnce(answer(201, { entries: [monday] }));
+    tap('list-generate-confirm');
+    await waitFor(() => expect(find('meal-e1')).not.toBeNull());
+    // Nothing typed: the api goes by the settings.
+    expect(asked(fetchMock)[2]!.body).toEqual({});
   });
 
   it('says what the api refused of generating, and leaves the list as it is', async () => {
@@ -119,14 +165,28 @@ describe('list', () => {
     render(<List />);
     await waitFor(() => expect(find('list-none')).not.toBeNull());
 
+    fetchMock.mockResolvedValueOnce(answer(200, { list: settings }));
+    tap('list-generate');
+    await waitFor(() => expect(find('list-generate-card')).not.toBeNull());
     fetchMock.mockResolvedValueOnce(
       refusal(409, 'nothing_to_generate', 'You have nothing to generate a list from.')
     );
-    tap('list-generate');
+    tap('list-generate-confirm');
     await waitFor(() => expect(find('list-error')).not.toBeNull());
     expect(find('list-error')!.textContent).toBe('You have nothing to generate a list from.');
     expect(find('list-done')).toBeNull();
     expect(find('list-none')).not.toBeNull();
+
+    // A number it refuses is said under its field.
+    fetchMock.mockResolvedValueOnce(
+      refusal(422, 'validation_failed', 'Some fields are not valid.', [
+        { field: 'meals', code: 'range', message: 'This must be between 1 and 31.' },
+      ])
+    );
+    tap('list-generate-confirm');
+    await waitFor(() =>
+      expect(find('list-generate-card')!.textContent).toContain('This must be between 1 and 31.')
+    );
   });
 
   it('takes a meal off the list', async () => {

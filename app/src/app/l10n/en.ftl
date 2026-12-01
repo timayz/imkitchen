@@ -193,7 +193,17 @@ dish_save = Save the dish
 list_meta_title = List — imkitchen
 list_title = List
 list_generate = Generate my list
-list_generate_hint = Generating draws your meals from your dishes and your recipes, as your settings say, in place of what the list holds.
+list_generate_hint = Generating draws your meals at random from your dishes and your recipes, as your settings say.
+list_generate_meta_title = Generate my list — imkitchen
+list_generate_once = For this list only: your settings stay as they are.
+list_generate_replaces =
+    { $count ->
+        [one] Your list holds { $count } meal: it is replaced by the ones drawn. Your groceries follow the list, and what you checked off is to buy again unless the new list takes as much of it.
+       *[other] Your list holds { $count } meals: they are replaced by the ones drawn. Your groceries follow the list, and what you checked off is to buy again unless the new list takes as much of it.
+    }
+list_generate_confirm = Replace my list
+list_put_on = Add to my list
+list_see = See my list
 list_add = Add a meal
 list_none = Your list is empty. Generate it, or add the meals you choose.
 list_none_title = Nothing is planned yet

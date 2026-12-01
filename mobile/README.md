@@ -25,7 +25,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/nav.ts` | Navigation between containers: `push`, `replace`, `back`, `pageParams` |
 | `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the one the user chose in their settings, else the device's (below) |
 | `src/lib/theme.ts`, `src/styles/tokens.css`, `src/lib/tokens.ts` | Light and dark themes following the system, in the design tokens of imkitchen (`design/tokens.toml`, written here by `make tokens`); a screen only uses the tokens (below) |
-| `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, what a step takes, meter, loading shape, empty state, tab bar, offline banner) |
+| `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, what a step takes, meter, loading shape, empty state, tab bar, offline banner, what puts a meal on the list) |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
 | `src/lib/api/auth.ts` | Registering, signing in and out, who the session signs in, and their account: name, password, the other devices |
 | `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
@@ -252,13 +252,13 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated in one action, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
+| `main` | `tab?` | The sign-in form (sign in, create an account) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated once confirmed, for so many meals and people, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
 | `about` | — | Version of the app and what the host reports (platform, language, theme); in a build with the development tools, the way to the gallery |
 | `gallery` | `section?` | Development only (below): every component and every token, a section a screen |
-| `recipe` | `id` | A recipe, all it says; edit, delete (confirmed) |
+| `recipe` | `id` | A recipe, all it says; put on the list for so many people, edit, delete (confirmed) |
 | `recipe-edit` | `id?` | The form a recipe is written with: a new one without `id`, the recipe rewritten with it. Ingredients and steps are rows; the picture is chosen with the system picker and sent once the recipe is written |
 | `recipe-import` | `url?` | The address of a page that holds a recipe; the api fetches and reads it. A page the api cannot fetch is opened here for the person, and sent as they are shown it (below). With `url` (a page shared to the app), it is imported at once |
-| `dish` | `id` | A dish: its name and the recipes it is composed of, each opened on its own screen; edit, delete (confirmed) |
+| `dish` | `id` | A dish: its name and the recipes it is composed of, each opened on its own screen; put on the list for so many people, edit, delete (confirmed) |
 | `dish-edit` | `id?` | The form a dish is composed with: its name, and recipes of the user picked with a tap, in the order they are served |
 | `meal-pick` | `entry?`, `servings?`, `title?` | Where a meal of the list is picked by hand among the dishes and the recipes of the user, for so many people: one more on the list without `entry`, in the place of the entry `entry` with it |
 

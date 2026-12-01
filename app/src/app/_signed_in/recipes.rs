@@ -1,6 +1,7 @@
 //! `/recipes`: the recipes of who reads the page, searched by title or by
 //! ingredient, and `/recipes/{recipe_id}`: one of them, all it says, and
-//! the button that deletes it. A recipe is written at `/recipes/new`
+//! the buttons that put it on the list and that delete it. A recipe is
+//! written at `/recipes/new`
 //! ([`new`]), imported from a page of the web at `/recipes/import`
 //! ([`import`]), rewritten at `/recipes/{recipe_id}/edit` ([`_form`]) and
 //! cooked at `/recipes/{recipe_id}/cook` ([`_cook`]).
@@ -24,12 +25,14 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{
+        content::Form,
         error::{not_found, see_other},
         href, page, path_param, query_params,
     },
     view::{View, component, view},
 };
 
+use super::list::{EntryBody, LISTED, Planned, listed, onto, planned};
 use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
 use crate::recipes::{Ingredient, Instruction, Recipe, RecipeRow};
@@ -329,7 +332,37 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
 
 #[page("./{recipe_id}", with(Metadata::new().title(t!(recipes_meta_title))))]
 pub async fn show(cx: &Cx) -> Result<impl View> {
+    Ok(view! { page_of(again: None) })
+}
+
+/// Puts the recipe on the list, for as many as were typed, and sends the
+/// browser back to the recipe, which says so.
+#[page(POST "./{recipe_id}/list", with(Metadata::new().title(t!(recipes_meta_title))))]
+async fn put_on_list(cx: &Cx, Form(typed): Form<Planned>) -> Result<impl View> {
     let id = recipe_id(cx);
+    let body = EntryBody {
+        recipe_id: Some(id),
+        plat_id: None,
+        servings: _form::Number::whole(&typed.servings),
+    };
+    let back = href!(show, recipe_id: id)
+        .query([("done", LISTED)])
+        .resolve(cx)
+        .to_string();
+    let failure = planned(cx, &body, &back).await?;
+
+    Ok(view! { page_of(again: Some((typed, failure))) })
+}
+
+/// The page of the recipe; `again`, what the form that puts it on the
+/// list posted when the api refused it, and why.
+#[component]
+async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View> {
+    let id = recipe_id(cx);
+    // Just put on the list: what a form that was just refused says replaces
+    // it.
+    let on_list = again.is_none()
+        && query_params::<Query>(cx).is_ok_and(|query| query.done.as_deref() == Some(LISTED));
     let Some(recipe) = own(cx, id).await? else {
         return Err(not_found().into());
     };
@@ -358,6 +391,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
             <p class="py-4 text-sm md:pt-0">
                 <a class="link" href=(href!(list))>(t!(recipes_title))</a>
             </p>
+            if on_list {
+                <div class="mb-4">listed()</div>
+            }
             // The picture first, large: from edge to edge on a phone.
             if let Some((picture, width, height)) = picture {
                 <img
@@ -412,6 +448,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     (t!(recipe_cook_it))
                 </a>
             </p>
+            onto(action: href!(put_on_list, recipe_id: id).resolve(cx).to_string(), again: again)
 
             // Read from a step away: the ingredients stay beside the steps
             // where there is room, each amount again next to the step that

@@ -34,8 +34,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use validator::Validate;
 
+use self::model::{Draw, Pick, Planned};
 pub use self::model::{LIST_ENTRY_NOT_FOUND, LIST_FULL, NOTHING_TO_GENERATE};
-use self::model::{Pick, Planned};
 pub use self::read_model::{SUBSCRIPTION, subscription};
 use crate::auth::Session;
 use crate::db::Db;
@@ -105,6 +105,20 @@ impl TryFrom<EntryBody> for Pick {
             servings: body.servings,
         })
     }
+}
+
+/// What a list is generated with, for this once: what is left out is as
+/// the user's settings say.
+#[derive(Default, Deserialize, Validate, ToSchema)]
+struct GenerateBody {
+    /// How many meals the list holds.
+    #[validate(range(min = 1, max = 31))]
+    #[schema(example = 7)]
+    meals: Option<u32>,
+    /// How many people each meal is cooked for.
+    #[validate(range(min = 1, max = 1000))]
+    #[schema(example = 4)]
+    servings: Option<u32>,
 }
 
 /// A meal of the list: `recipe` or `plat` says what is cooked, as it now
@@ -188,23 +202,31 @@ async fn list(State(state): State<AppState>, session: Session) -> ApiResult<Json
 ///
 /// Drawn at random as their settings say, in place of what it held: so
 /// many meals, from their plats, their recipes or both, each cooked for so
-/// many. No meal is there twice, and there are fewer than asked when the
-/// user has not as many. A recipe or a plat just written is drawn from a
-/// moment later. Refused with `nothing_to_generate` when there is nothing
-/// to draw.
+/// many. The body is optional: `meals` and `servings` say how many for
+/// this once, and leave the settings as they are. No meal is there twice,
+/// and there are fewer than asked when the user has not as many. A recipe
+/// or a plat just written is drawn from a moment later. Refused with
+/// `nothing_to_generate` when there is nothing to draw.
 #[utoipa::path(
     post,
     path = "/list/generate",
     tag = LIST,
     security(("session" = [])),
+    request_body(content = Option<GenerateBody>, content_type = "application/json"),
     responses((status = CREATED, description = "The list is generated", body = List))
 )]
 async fn generate(
     State(state): State<AppState>,
     session: Session,
+    body: Option<Body<GenerateBody>>,
 ) -> ApiResult<(StatusCode, Json<List>)> {
     let owner_id = &session.user.id;
-    let entries = model::generate(&state.executor, &state.db, owner_id).await?;
+    let Body(body) = body.unwrap_or(Body(GenerateBody::default()));
+    let draw = Draw {
+        meals: body.meals,
+        servings: body.servings,
+    };
+    let entries = model::generate(&state.executor, &state.db, owner_id, draw).await?;
     let entries = shown(&state.executor, &state.db, owner_id, entries).await?;
     Ok((StatusCode::CREATED, Json(List { entries })))
 }

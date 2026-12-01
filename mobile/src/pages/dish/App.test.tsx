@@ -78,6 +78,36 @@ describe('dish', () => {
     expect(find('dish-no-recipe')!.textContent).toContain('Ce plat n’a plus de recette');
   });
 
+  it('puts the dish on the list, and leaves the settings to the api when they are not read', async () => {
+    fetchMock.mockResolvedValue(answer(200, supper));
+    render(<App />);
+    await waitFor(() => expect(find('dish-list')).not.toBeNull());
+
+    fetchMock.mockResolvedValue(answer(499));
+    tap('dish-list');
+    await waitFor(() => expect(find('dish-list-card')).not.toBeNull());
+    // Cancelled, nothing is asked of the list.
+    tap('dish-list-cancel');
+    expect(find('dish-list-card')).toBeNull();
+
+    tap('dish-list');
+    await waitFor(() => expect(find('dish-list-confirm')).not.toBeNull());
+    fetchMock.mockResolvedValue(answer(201, { id: 'e1', servings: 4, plat: supper }));
+    tap('dish-list-confirm');
+    await waitFor(() => expect(find('dish-listed')).not.toBeNull());
+    const sent = asked(fetchMock).at(-1)!;
+    expect(`${sent.method} ${sent.url}`).toBe('POST http://api.test/v1/list/entries');
+    expect(sent.body).toEqual({ plat_id: 'p1' });
+    expect(kept.has('changed.list')).toBe(true);
+  });
+
+  it('has no list to put a dish made of nothing on', async () => {
+    fetchMock.mockResolvedValue(answer(200, { ...supper, recipes: [] }));
+    render(<App />);
+    await waitFor(() => expect(find('dish-no-recipe')).not.toBeNull());
+    expect(find('dish-list')).toBeNull();
+  });
+
   it('opens one of its recipes, and the form on the dish', async () => {
     fetchMock.mockResolvedValue(answer(200, supper));
     render(<App />);

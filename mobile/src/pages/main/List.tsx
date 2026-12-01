@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { errorMessage } from '../../lib/api/client.js';
+import { errorMessage, fieldMessage } from '../../lib/api/client.js';
 import { type Entry, generateList, getList, removeEntry } from '../../lib/api/list.js';
 import { imageUrl } from '../../lib/api/recipes.js';
+import { getSettings } from '../../lib/api/settings.js';
 import { lastChange } from '../../lib/changes.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
+import { whole } from '../../lib/recipe-form.js';
 import { madeOf, serves } from '../../lib/recipe-text.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { Loading } from '../../ui/Loading.js';
+import { TextField } from '../../ui/TextField.js';
 import '../../ui/RecipeCard.css';
 import './List.css';
 
@@ -51,10 +54,13 @@ function shown(entry: Entry) {
 
 /**
  * The list of the user: the meals they plan to cook, in the order they were
- * planned. It is generated in one action, drawn by the api as the settings
- * say in place of what it held, or filled by hand: a meal is added and
- * replaced on a screen of its own, pushed on top (`meal-pick`), and taken
- * off from here.
+ * planned. It is generated, drawn by the api as the settings say in place
+ * of what it held, or filled by hand: a meal is added and replaced on a
+ * screen of its own, pushed on top (`meal-pick`), and taken off from here.
+ *
+ * Generating is asked twice: the first tap says what is replaced, and asks
+ * how many meals and for how many people, for this once, as the settings
+ * say until another number is typed. No list is replaced by one tap.
  *
  * A meal is a recipe or a dish, cooked for so many people, shown as it now
  * stands and opened on its own screen. It is cooked from here too, a step
@@ -73,6 +79,13 @@ export function List() {
   const [done, setDone] = useState<MessageKey | null>(null);
   // What the api refused: of generating, or of the entry `id`.
   const [failure, setFailure] = useState<{ id?: string; err: unknown } | null>(null);
+  // Whether generating was asked for, and is to be confirmed.
+  const [drawing, setDrawing] = useState(false);
+  // How many meals and for how many: the fields keep their own text.
+  const meals = useRef('');
+  const servings = useRef('');
+  // The fields start again once the settings said how many.
+  const [fieldsTurn, setFieldsTurn] = useState(0);
   // The entry of the dish that is asked which of its recipes to cook.
   const [choosing, setChoosing] = useState<string | null>(null);
   // Only the last thing asked is shown: an answer that comes late is dropped.
@@ -129,13 +142,37 @@ export function List() {
     setBusy(null);
   };
 
+  /** Asks how the list is generated, and to confirm it. */
+  const draw = () => {
+    if (running.current) return;
+    meals.current = '';
+    servings.current = '';
+    setDone(null);
+    setFailure(null);
+    setDrawing(true);
+    // Left blank when the settings cannot be read: the api goes by them.
+    void getSettings().then(
+      (settings) => {
+        if (meals.current !== '' || servings.current !== '') return;
+        meals.current = String(settings.list.meals);
+        servings.current = String(settings.list.servings);
+        setFieldsTurn((turn) => turn + 1);
+      },
+      () => {}
+    );
+  };
+
   const generate = () =>
     send('generate', undefined, async () => {
-      const list = await generateList();
+      const list = await generateList({
+        meals: whole(meals.current),
+        servings: whole(servings.current),
+      });
       // What was asked before is of the list that was replaced.
       turn.current++;
       setEntries(list.entries);
       setUnread(null);
+      setDrawing(false);
       setDone('list.generated');
     });
 
@@ -172,24 +209,80 @@ export function List() {
 
   return (
     <>
-      <Button
-        id="list-generate"
-        label={t(busy === 'generate' ? 'list.generating' : 'list.generate')}
-        onTap={() => void generate()}
-        disabled={busy !== null}
-      />
-      <Button
-        id="list-add"
-        kind="quiet"
-        label={t('list.add')}
-        onTap={add}
-        disabled={busy !== null}
-      />
-      <text className="muted">{t('list.generate.hint')}</text>
-      {failure !== null && failure.id === undefined && (
-        <text id="list-error" className="notice notice--error">
-          {errorMessage(failure.err)}
-        </text>
+      {drawing ? (
+        <view id="list-generate-card" className="card list__generate">
+          <text className="body">{t('list.generate.hint')}</text>
+          <TextField
+            key={`meals-${fieldsTurn}`}
+            id="list-generate-meals"
+            label={t('settings.meals')}
+            type="number"
+            value={meals.current}
+            onChange={(value) => (meals.current = value)}
+            maxlength={2}
+            error={fieldMessage(failure?.err, 'meals')}
+          />
+          <TextField
+            key={`servings-${fieldsTurn}`}
+            id="list-generate-servings"
+            label={t('settings.servings')}
+            type="number"
+            value={servings.current}
+            onChange={(value) => (servings.current = value)}
+            maxlength={4}
+            error={fieldMessage(failure?.err, 'servings')}
+          />
+          <text className="muted">{t('list.generate.once')}</text>
+          {count > 0 && (
+            <text id="list-generate-replaces" className="body">
+              {t(count === 1 ? 'list.generate.replaces.one' : 'list.generate.replaces', { count })}
+            </text>
+          )}
+          {failure !== null && failure.id === undefined && (
+            <text id="list-error" className="notice notice--error">
+              {errorMessage(failure.err)}
+            </text>
+          )}
+          <Button
+            id="list-generate-confirm"
+            label={t(
+              busy === 'generate'
+                ? 'list.generating'
+                : count > 0
+                  ? 'list.generate.confirm'
+                  : 'list.generate'
+            )}
+            onTap={() => void generate()}
+            disabled={busy !== null}
+          />
+          <Button
+            id="list-generate-cancel"
+            kind="quiet"
+            label={t('common.cancel')}
+            onTap={() => {
+              setDrawing(false);
+              setFailure(null);
+            }}
+            disabled={busy !== null}
+          />
+        </view>
+      ) : (
+        <>
+          <Button
+            id="list-generate"
+            label={t('list.generate')}
+            onTap={draw}
+            disabled={busy !== null}
+          />
+          <Button
+            id="list-add"
+            kind="quiet"
+            label={t('list.add')}
+            onTap={add}
+            disabled={busy !== null}
+          />
+          <text className="muted">{t('list.generate.hint')}</text>
+        </>
       )}
       {done !== null && (
         <text id="list-done" className="notice notice--done">
