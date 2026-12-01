@@ -12,6 +12,7 @@ import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { pageParams } from '../../lib/nav.js';
 import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
+import { sendWrites, startSending } from '../../lib/writes.js';
 import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
@@ -23,6 +24,7 @@ import { List } from './List.js';
 import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
 import { Tutorial } from './Tutorial.js';
+import { Waiting } from './Waiting.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
@@ -93,9 +95,10 @@ export function App() {
  * Above every tab, the step of the tutorial the user is at, and the recipes
  * being cooked, to come back to.
  *
- * Whatever the tab, the groceries checked without a connection are sent
- * once the api answers again (`lib/groceries.ts`): it is asked from time to
- * time while it does not.
+ * Whatever the tab, what was done without a connection is sent once the
+ * api answers again: the commands that wait (`lib/writes.ts`), then the
+ * groceries that were checked (`lib/groceries.ts`). It is asked from time
+ * to time while it does not, and what waits is said above the tabs.
  */
 function Shell({ session }: { session: Session }) {
   const [tab, setTab] = useState<TabKey>(initialTab);
@@ -103,19 +106,28 @@ function Shell({ session }: { session: Session }) {
 
   useEffect(() => onOfflineChange(setOffline), []);
 
+  // This bundle is the one that sends the commands that wait.
+  useEffect(startSending, []);
+
+  /** Tells the api what waits: the commands first, the list may change. */
+  const send = () => {
+    void sendWrites().then(() => {
+      // The groceries tab tells the api itself, and shows what it answers.
+      if (tab !== 'groceries' || offline) void sendChecks();
+    });
+  };
+
   useEffect(() => {
     if (offline) {
-      const timer = setInterval(() => void sendChecks(), RETRY_MS);
+      const timer = setInterval(send, RETRY_MS);
       return () => clearInterval(timer);
     }
-    // The groceries tab tells the api itself, and shows what it answers.
-    if (tab !== 'groceries') void sendChecks();
+    send();
   }, [offline, tab]);
 
-  // Back in front: the connection may have come back while the app was away.
-  useShown(() => {
-    if (tab !== 'groceries') void sendChecks();
-  });
+  // Back in front: the connection may have come back while the app was
+  // away, and a screen pushed on top may have left something to send.
+  useShown(send);
 
   // The tutorial started over is at the top of the page: so is the user.
   const toTop = () => {
@@ -144,6 +156,7 @@ function Shell({ session }: { session: Session }) {
           <view className="content">
             <Tutorial tab={tab} onTab={setTab} />
             <Cooking />
+            <Waiting />
             <text className="h1">{t(`tabs.${tab}`)}</text>
             {tab === 'settings' ? (
               <Settings session={session} onTutorialRestart={toTop} />

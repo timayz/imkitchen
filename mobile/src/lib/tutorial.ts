@@ -1,21 +1,19 @@
 import { useEffect, useState } from '@lynx-js/react';
 
-import {
-  STEPS,
-  type Step,
-  type Tutorial,
-  getTutorial,
-  restartTutorial,
-  skipTutorial,
-} from './api/tutorial.js';
+import { STEPS, type Step, type Tutorial, getTutorial } from './api/tutorial.js';
+import { keepRead, keptRead } from './reads.js';
+import { overTutorial, waitingWrites } from './waiting.js';
+import { afterWrites, say } from './writes.js';
 
 /**
  * The tutorial of the user as the api last said it, for the `main` bundle:
  * the shell shows the step they are at above every tab, and the settings
- * skip it and start it over. It is the api's alone (`lib/api/tutorial.ts`),
- * so nothing of it is kept on the device: it is read again each time it may
- * have moved, here or on another device, and an api that cannot be reached
- * leaves it as it was last read.
+ * skip it and start it over. It is the api's (`lib/api/tutorial.ts`): it is
+ * read again each time it may have moved, here or on another device, and
+ * kept on the device as the api last said it (`lib/reads.ts`), to be shown
+ * until it answers and while it cannot be reached. Skipped or started over
+ * without a connection, it is shown so at once and the api told later
+ * (`lib/writes.ts`).
  *
  * A step is noted by the api a moment after the command that does it: what
  * follows a command reads again a little later (`followTutorial`).
@@ -58,13 +56,26 @@ export function stepNumber(step: Step): number {
   return STEPS.indexOf(step) + 1;
 }
 
-/** Reads the tutorial again; it stays as it was when the api does not answer. */
+/**
+ * Reads the tutorial again; it stays as it was when the api does not
+ * answer, and is the one the device keeps until the api said one.
+ */
 export async function refreshTutorial(): Promise<void> {
   const asked = ++turn;
+  if (held === null) {
+    const kept = await keptRead<Tutorial>('tutorial');
+    const waiting = await waitingWrites();
+    if (asked === turn && held === null && Array.isArray(kept?.steps)) {
+      hold(overTutorial(kept, waiting));
+    }
+  }
   try {
-    const read = await getTutorial();
+    const read = await afterWrites(getTutorial);
     // Something that answers in the place of the api says no tutorial.
-    if (asked === turn && Array.isArray(read?.steps)) hold(read);
+    if (asked !== turn || !Array.isArray(read?.steps)) return;
+    await keepRead('tutorial', read);
+    const waiting = await waitingWrites();
+    if (asked === turn) hold(overTutorial(read, waiting));
   } catch {
     // Read again the next time it may have moved.
   }
@@ -87,16 +98,19 @@ export function followTutorial(): void {
   );
 }
 
-/** Skips the tutorial, on every device: the steps done stay done. */
+/**
+ * Skips the tutorial, on every device: the steps done stay done. Here at
+ * once, and at the api once it can be reached.
+ */
 export async function skip(): Promise<void> {
-  await skipTutorial();
+  await say({ kind: 'tutorial.skip' });
   turn++;
   if (held !== null) hold({ ...held, skipped: true });
 }
 
-/** Starts the tutorial over, on every device. */
+/** Starts the tutorial over, on every device: as it is skipped. */
 export async function restart(): Promise<void> {
-  await restartTutorial();
+  await say({ kind: 'tutorial.restart' });
   turn++;
   hold({
     steps: STEPS.map((step) => ({ step, completed: false })),

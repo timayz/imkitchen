@@ -70,6 +70,23 @@ export interface Recipe extends RecipeSummary {
   instructions: Instruction[];
 }
 
+/** What a list shows of `recipe`, and no more. */
+export function summaryOf(recipe: RecipeSummary): RecipeSummary {
+  const { id, title, description, prep_minutes, cook_minutes, servings, image } = recipe;
+  const { created_at, updated_at } = recipe;
+  return {
+    id,
+    title,
+    description,
+    prep_minutes,
+    cook_minutes,
+    servings,
+    image,
+    created_at,
+    updated_at,
+  };
+}
+
 /** A page of the list, the most recent first. */
 export interface RecipePage {
   recipes: RecipeSummary[];

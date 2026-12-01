@@ -134,6 +134,12 @@
   color: var(--color-success);
 }
 
+/* What is only good to know: shown as last read, waiting to be sent. */
+.notice--quiet {
+  background-color: var(--color-sunken);
+  color: var(--color-ink-muted);
+}
+
 /* What a screen shows under a notice it could not get past: a way out. */
 .failure {
   display: flex;

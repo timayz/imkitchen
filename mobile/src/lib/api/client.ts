@@ -62,17 +62,25 @@ export class ApiError extends Error {
 export class NetworkError extends Error {
   constructor(
     message: string,
-    public readonly cause?: unknown
+    public readonly cause?: unknown,
+    /** The api was not reached at all: it took nothing of what was sent. */
+    public readonly unreached = false
   ) {
     super(message);
     this.name = 'NetworkError';
   }
+
+  /** Whether what was asked was a command, which was then not made. */
+  command = false;
 }
 
 /** What a screen says of a request that failed, in the user's language. */
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.message) return err.message;
-  if (err instanceof NetworkError) return t('error.offline');
+  // A command that reaches a screen this way is one that cannot wait for
+  // the api (`lib/writes.ts` keeps those that can).
+  if (err instanceof NetworkError)
+    return t(err.command ? 'error.offline.command' : 'error.offline');
   return t('error.unexpected');
 }
 
@@ -174,6 +182,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body = JSON.stringify(options.body);
   }
 
+  /** The api did not answer `method`, or not as itself. */
+  const unanswered = (err: NetworkError): NetworkError => {
+    err.command = method !== 'GET';
+    return err;
+  };
+
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let response: Response;
   let text: string;
@@ -185,13 +199,18 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     text = response.status === 204 ? '' : await withTimeout(response.text(), timeoutMs);
   } catch (err) {
     setOffline(true);
-    throw err instanceof NetworkError ? err : new NetworkError('the api cannot be reached', err);
+    // Given up on after a while, it may still have been reached.
+    throw unanswered(
+      err instanceof NetworkError ? err : new NetworkError('the api cannot be reached', err, true)
+    );
   }
   // The Lynx `fetch` does not reject when the host cannot be reached: it
   // resolves with a status of its own (499, or 0) and no body.
   if (response.status === 499 || response.status === 0) {
     setOffline(true);
-    throw new NetworkError(`the api cannot be reached (${response.status})`);
+    throw unanswered(
+      new NetworkError(`the api cannot be reached (${response.status})`, undefined, true)
+    );
   }
   setOffline(false);
 
@@ -200,13 +219,17 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     json = text ? JSON.parse(text) : undefined;
   } catch (err) {
     // Something between the app and the api answered in its place.
-    throw new NetworkError(`${path} answered ${response.status}, and not as the api does`, err);
+    throw unanswered(
+      new NetworkError(`${path} answered ${response.status}, and not as the api does`, err)
+    );
   }
 
   if (response.status < 200 || response.status >= 300) {
     const refusal = (json as Partial<ErrorBody> | undefined)?.error;
     if (!refusal || typeof refusal.code !== 'string') {
-      throw new NetworkError(`${path} answered ${response.status}, and not as the api refuses`);
+      throw unanswered(
+        new NetworkError(`${path} answered ${response.status}, and not as the api refuses`)
+      );
     }
     // Unless the user signed in again while the api was answering.
     if (response.status === 401 && session && currentSession()?.token === session.token) {

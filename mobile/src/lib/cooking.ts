@@ -1,5 +1,7 @@
 import type { Recipe } from './api/recipes.js';
+import { forgetReads } from './reads.js';
 import { GROCERIES_ITEMS, GROCERIES_WAITING, keep, kept } from './store.js';
+import { forgetWaiting } from './waiting.js';
 import { cancelTimerAlarm } from './timer-alarm.js';
 
 /**
@@ -25,10 +27,14 @@ export interface Cooking {
   steps: number;
 }
 
-/** How many recipes are kept, the last read first; one being cooked stays. */
+/**
+ * How many recipes are kept for having been read, the last read first; one
+ * being cooked stays, and so do those of the meals of the list.
+ */
 const KEPT = 30;
 
 const KEPT_IDS = 'recipes.kept';
+const LISTED_IDS = 'recipes.listed';
 const COOKED_IDS = 'cooking.ids';
 const OWNER = 'kitchen.owner';
 
@@ -64,21 +70,44 @@ function inTurn<T>(write: () => Promise<T>): Promise<T> {
   return turn;
 }
 
-/** Keeps `recipe` as it was just read, in place of what was kept of it. */
-export function keepRecipe(recipe: Recipe): Promise<void> {
+/**
+ * Keeps `recipe` as the api just said it, in place of what was kept of it:
+ * as the last one read, unless it was only `fetched` for the list.
+ */
+export function keepRecipe(recipe: Recipe, fetched = false): Promise<void> {
   return inTurn(async () => {
     await keep(recipeKey(recipe.id), recipe);
-    const [read, cooked] = await Promise.all([ids(KEPT_IDS), ids(COOKED_IDS)]);
+    const [read, cooked, listed] = await Promise.all([
+      ids(KEPT_IDS),
+      ids(COOKED_IDS),
+      ids(LISTED_IDS),
+    ]);
+    const others = read.filter((id) => id !== recipe.id);
+    const order = !fetched
+      ? [recipe.id, ...others]
+      : read.includes(recipe.id)
+        ? read
+        : [...read, recipe.id];
     const stay: string[] = [];
     const drop: string[] = [];
-    [recipe.id, ...read.filter((id) => id !== recipe.id)].forEach((id) => {
-      (stay.length < KEPT || cooked.includes(id) ? stay : drop).push(id);
+    let counted = 0;
+    order.forEach((id) => {
+      if (cooked.includes(id) || listed.includes(id)) stay.push(id);
+      else (counted++ < KEPT ? stay : drop).push(id);
     });
     await Promise.all(
       drop.flatMap((id) => [keep(recipeKey(id), null), keep(readingKey(id), null)])
     );
     await keep(KEPT_IDS, stay);
   });
+}
+
+/**
+ * Says which recipes the meals of the list are made of: they are kept for
+ * as long as they are, to be cooked without a connection.
+ */
+export function holdListed(listed: string[]): Promise<void> {
+  return inTurn(() => keep(LISTED_IDS, listed));
 }
 
 /** The recipe as the app last read it, `null` when it never did. */
@@ -204,9 +233,13 @@ export function claimKitchen(userId: string): Promise<void> {
       (done, id) => done.then(() => forget(id)),
       Promise.resolve()
     );
+    await keep(LISTED_IDS, null);
     // Their groceries too, and what they checked that the api was not told.
     await keep(GROCERIES_ITEMS, null);
     await keep(GROCERIES_WAITING, null);
+    // And what the api said of the rest, and what waited to be told to it.
+    await forgetReads();
+    await forgetWaiting();
     await keep(OWNER, userId);
   });
 }

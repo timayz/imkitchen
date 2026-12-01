@@ -186,4 +186,19 @@ describe('recipes', () => {
     await waitFor(() => expect(find('recipes-kept')).toBeNull());
     expect(titles()).toEqual(['Soup']);
   });
+
+  it('shows the recipes as they were last listed while the api cannot be reached', async () => {
+    fetchMock.mockResolvedValue(answer(200, { recipes: [soup, bread] }));
+    const first = render(<Recipes />);
+    await waitFor(() => expect(kept.get('read.recipes')).toBeTruthy());
+    first.unmount();
+
+    fetchMock.mockResolvedValue(answer(499));
+    render(<Recipes />);
+    await waitFor(() => expect(find('recipes-offline')).not.toBeNull());
+    expect(find('recipe-r1')).not.toBeNull();
+    expect(find('recipe-r2')).not.toBeNull();
+    expect(find('recipes-error')).toBeNull();
+    expect(find('recipes-kept')).toBeNull();
+  });
 });

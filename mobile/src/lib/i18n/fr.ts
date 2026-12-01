@@ -290,6 +290,22 @@ export const fr: Record<MessageKey, string> = {
 
   'offline.banner': 'Vous êtes hors ligne.',
   'error.offline': 'imkitchen est injoignable. Vérifiez votre connexion et réessayez.',
+  'error.offline.command':
+    'Il faut une connexion pour cela, et imkitchen est injoignable. Réessayez une fois de retour en ligne.',
+  'offline.kept': 'Affiché tel que lu la dernière fois.',
+  'writes.waiting': '%{count} modifications seront envoyées au retour de la connexion.',
+  'writes.waiting.one': '1 modification sera envoyée au retour de la connexion.',
+  'writes.kept': 'Gardé sur cet appareil. Ce sera envoyé au retour de la connexion.',
+  'writes.entry': 'En attente de la connexion',
+  'writes.refused.list.add': 'Un repas n’a pas pu être mis sur votre liste.',
+  'writes.refused.list.remove': 'Un repas n’a pas pu être retiré de votre liste.',
+  'writes.refused.list.replace': 'Un repas de votre liste n’a pas pu être remplacé.',
+  'writes.refused.plat.delete': 'Un plat n’a pas pu être supprimé.',
+  'writes.refused.settings.list': 'Les réglages de votre liste n’ont pas pu être enregistrés.',
+  'writes.refused.settings.language': 'Votre langue n’a pas pu être enregistrée.',
+  'writes.refused.tutorial.skip': 'Le tutoriel n’a pas pu être passé.',
+  'writes.refused.tutorial.restart': 'Le tutoriel n’a pas pu être recommencé.',
+  'writes.refused.dismiss': 'Compris',
   'error.unexpected': 'Ce n’est pas possible pour le moment. Réessayez dans un instant.',
 
   'common.back': 'Retour',

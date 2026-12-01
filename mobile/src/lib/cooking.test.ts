@@ -18,6 +18,7 @@ import {
   cookingOf,
   endCooking,
   forgetRecipe,
+  holdListed,
   keepRecipe,
   keptRecipe,
   keptRecipes,
@@ -63,6 +64,22 @@ describe('cooking', () => {
     expect(await keptRecipe('cooked')).not.toBeNull();
     expect(await keptRecipe('r0')).not.toBeNull();
     expect(await keptRecipes()).toHaveLength(31);
+  });
+
+  it('keeps the recipes of the list for as long as they are on it, behind those that were read', async () => {
+    await holdListed(['listed']);
+    await keepRecipe(recipe('read'));
+    // Read for the list, not by the user: it does not come first.
+    await keepRecipe(recipe('listed'), true);
+    expect((await keptRecipes()).map((one) => one.id)).toEqual(['read', 'listed']);
+    for (let n = 0; n < 30; n++) await keepRecipe(recipe(`r${n}`));
+    expect(await keptRecipe('read')).toBeNull();
+    expect(await keptRecipe('listed')).not.toBeNull();
+
+    // Off the list, it goes with the others.
+    await holdListed([]);
+    await keepRecipe(recipe('last'));
+    expect(await keptRecipe('listed')).toBeNull();
   });
 
   it('keeps where the user is in each recipe they cook', async () => {

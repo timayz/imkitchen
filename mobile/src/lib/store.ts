@@ -50,3 +50,20 @@ export function keep(key: string, value: unknown): Promise<void> {
  */
 export const GROCERIES_ITEMS = 'groceries.items';
 export const GROCERIES_WAITING = 'groceries.waiting';
+
+/**
+ * Where what the api said is kept, by resource (`lib/reads.ts`), and the
+ * commands that wait for it to answer (`lib/waiting.ts`): each under a key
+ * of its own, found again through the list of them.
+ */
+export const READS = 'reads.kept';
+export const WRITES = 'writes.waiting';
+export const WRITES_REFUSED = 'writes.refused';
+
+export function readKey(resource: string): string {
+  return `read.${resource}`;
+}
+
+export function writeKey(id: string): string {
+  return `write.${id}`;
+}

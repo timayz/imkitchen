@@ -1,11 +1,12 @@
 import { useRef, useState } from '@lynx-js/react';
 
 import { errorMessage, fieldMessage } from '../lib/api/client.js';
-import { type EntryBody, addEntry } from '../lib/api/list.js';
-import { getSettings } from '../lib/api/settings.js';
-import { noteChange } from '../lib/changes.js';
+import type { EntryBody } from '../lib/api/list.js';
+import type { Plat } from '../lib/api/plats.js';
+import type { RecipeSummary } from '../lib/api/recipes.js';
 import { t } from '../lib/i18n/index.js';
 import { whole } from '../lib/recipe-form.js';
+import { readSettings, say } from '../lib/writes.js';
 import { Button } from './Button.js';
 import { TextField } from './TextField.js';
 import './AddToList.css';
@@ -15,6 +16,8 @@ export interface AddToListProps {
   id: string;
   /** The recipe or the dish the screen shows. */
   meal: Pick<EntryBody, 'recipe_id' | 'plat_id'>;
+  /** What the list shows of it until the api was told, without a connection. */
+  shown?: { recipe?: RecipeSummary; plat?: Plat };
 }
 
 /**
@@ -22,10 +25,12 @@ export interface AddToListProps {
  * after the meals it holds: a button, which asks for how many people it is
  * cooked, as many as their settings say until another number is typed, then
  * hands it to the api. What the api refuses is said under what was typed.
+ * Without a connection the meal is kept to be sent later (`lib/writes.ts`),
+ * and the screen says so.
  *
  * The list is another bundle: a mark tells it to read again.
  */
-export function AddToList({ id, meal }: AddToListProps) {
+export function AddToList({ id, meal, shown }: AddToListProps) {
   // Whether adding was asked for, and for how many is to be said.
   const [asking, setAsking] = useState(false);
   // The field keeps its own text; it starts again once the settings said
@@ -36,16 +41,17 @@ export function AddToList({ id, meal }: AddToListProps) {
   // Told apart from `busy`, which only changes with the next render: a meal
   // must not be put on the list twice.
   const adding = useRef(false);
-  const [added, setAdded] = useState(false);
+  // How it went: `waiting` when the api is told later.
+  const [added, setAdded] = useState<'sent' | 'waiting' | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
 
   const ask = () => {
     servings.current = '';
-    setAdded(false);
+    setAdded(null);
     setFailure(null);
     setAsking(true);
     // Left blank when the settings cannot be read: the api goes by them.
-    void getSettings().then(
+    void readSettings().then(
       (settings) => {
         if (servings.current !== '') return;
         servings.current = String(settings.list.servings);
@@ -61,10 +67,10 @@ export function AddToList({ id, meal }: AddToListProps) {
     setBusy(true);
     setFailure(null);
     try {
-      await addEntry({ ...meal, servings: whole(servings.current) });
-      await noteChange('list');
+      const body = { ...meal, servings: whole(servings.current) };
+      const how = await say({ kind: 'list.add', body, ...shown });
       setAsking(false);
-      setAdded(true);
+      setAdded(how);
     } catch (err) {
       setFailure(err);
     }
@@ -76,9 +82,9 @@ export function AddToList({ id, meal }: AddToListProps) {
     return (
       <>
         <Button id={`${id}-list`} kind="quiet" label={t('list.put_on')} onTap={ask} />
-        {added && (
+        {added !== null && (
           <text id={`${id}-listed`} className="notice notice--done">
-            {t('list.added')}
+            {t(added === 'waiting' ? 'writes.kept' : 'list.added')}
           </text>
         )}
       </>

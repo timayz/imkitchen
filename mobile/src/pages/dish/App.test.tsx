@@ -23,6 +23,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { waitingWrites } from '../../lib/waiting.js';
 import { App } from './App.js';
 
 const soup = {
@@ -171,5 +172,30 @@ describe('dish', () => {
     expect(find('dish-retry')).toBeNull();
     tap('dish-back');
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows the dish as the device keeps it while the api cannot be reached', async () => {
+    // Never opened, but read with the dishes.
+    kept.set('read.plats', JSON.stringify({ plats: [supper] }));
+    fetchMock.mockResolvedValue(answer(499));
+    render(<App />);
+    await waitFor(() => expect(find('dish-error')).not.toBeNull());
+    expect(find('dish-name')!.textContent).toBe('Supper');
+    expect(find('dish-error')!.textContent).toBe('Affiché tel que lu la dernière fois.');
+    expect(find('dish-retry')).toBeNull();
+  });
+
+  it('deletes the dish without a connection, for the api to be told later', async () => {
+    fetchMock.mockResolvedValue(answer(200, supper));
+    render(<App />);
+    await waitFor(() => expect(find('dish-name')).not.toBeNull());
+    fetchMock.mockResolvedValue(answer(499));
+    tap('dish-delete');
+    tap('dish-delete-confirm');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect((await waitingWrites()).map((one) => one.write)).toEqual([
+      { kind: 'plat.delete', id: 'p1' },
+    ]);
+    expect(kept.get('changed.plats')).toBeTruthy();
   });
 });

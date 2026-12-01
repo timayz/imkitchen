@@ -1,8 +1,20 @@
 import { render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, store } = vi.hoisted(() => ({ open: vi.fn(), store: new Map<string, string>() }));
+const { open, store, local } = vi.hoisted(() => ({
+  open: vi.fn(),
+  store: new Map<string, string>(),
+  local: new Map<string, string>(),
+}));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('sparkling-storage', () => ({
+  getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
+    answer({ code: 1, data: { data: local.get(asked.key) } }),
+  setItem: (asked: { key: string; data: string }, answer: (res: unknown) => void) => {
+    local.set(asked.key, asked.data);
+    answer({ code: 1 });
+  },
+}));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async (key: string) => store.get(key) ?? null),
   secretSet: vi.fn(async (key: string, value: string) => void store.set(key, value)),
@@ -11,7 +23,9 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { command } from '../../lib/api/client.js';
 import { forgetSessionInMemory, loadSession } from '../../lib/session.js';
-import { forgetTutorial } from '../../lib/tutorial.js';
+import { forgetTutorial, refreshTutorial } from '../../lib/tutorial.js';
+import { waitingWrites } from '../../lib/waiting.js';
+import { sendWrites } from '../../lib/writes.js';
 import { answer, asked, find, refusal, tap } from '../../test/screen.js';
 import type { TabKey } from './App.js';
 import { Tutorial } from './Tutorial.js';
@@ -61,6 +75,7 @@ beforeEach(async () => {
   done = [];
   skipped = false;
   store.clear();
+  local.clear();
   forgetSessionInMemory();
   forgetTutorial();
   store.set(
@@ -191,5 +206,32 @@ describe('tutorial', () => {
     render(<Tutorial tab="recipes" onTab={onTab} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(find('tutorial')).toBeNull();
+  });
+
+  it('shows the tutorial as the device keeps it while the api cannot be reached', async () => {
+    done = ['recipe'];
+    const first = await shown();
+    first.unmount();
+
+    fetchMock.mockResolvedValue(answer(499));
+    render(<Tutorial tab="recipes" onTab={onTab} />);
+    await waitFor(() => expect(find('tutorial')).not.toBeNull());
+    expect(find('tutorial-at')!.textContent).toContain('Step 2 of 5');
+  });
+
+  it('is skipped without a connection, for the api to be told later', async () => {
+    await shown();
+    fetchMock.mockResolvedValue(answer(499));
+    tap('tutorial-skip');
+    await waitFor(() => expect(find('tutorial')).toBeNull());
+    expect((await waitingWrites()).map((one) => one.write)).toEqual([{ kind: 'tutorial.skip' }]);
+
+    // Read again before the api was told: still skipped.
+    api();
+    await refreshTutorial();
+    expect(find('tutorial')).toBeNull();
+    await sendWrites();
+    expect(skipped).toBe(true);
+    expect(await waitingWrites()).toEqual([]);
   });
 });

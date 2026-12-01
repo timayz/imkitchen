@@ -1606,6 +1606,12 @@ async fn each_screen_is_read_from_what_admin_followed() {
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     admin.counts(3).await;
+    // The session of that sign-in follows on its own, after the user.
+    eventually("admin to follow the session of root", || async {
+        let sessions = users::sessions(&admin.db, "root").await.unwrap();
+        (!sessions.is_empty()).then_some(())
+    })
+    .await;
     let mut read = async |path: &str| {
         let answer = root.get(&router, path).await;
         assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.body);

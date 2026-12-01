@@ -35,6 +35,8 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), for each recipe being cooked the step the user is on and the timers they started, and for each recipe read where the user was on its page (how far down, the step they tapped), so that it opens there again |
 | `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked that the api has not taken yet, sent once it answers again |
 | `src/lib/api/tutorial.ts`, `src/lib/tutorial.ts` | The tutorial of the user, which is the api's: read, skip, start over; held for the `main` bundle and read again each time it may have moved (below) |
+| `src/lib/reads.ts`, `src/lib/listed.ts` | What the api last said, kept on the device by resource for every screen to show at once and without a connection; the recipes of the meals of the list, read whole to be cooked without one (below) |
+| `src/lib/waiting.ts`, `src/lib/writes.ts` | The commands that can wait for the api: kept on the device in the order they were made, shown as done meanwhile, sent once it answers again (below) |
 | `src/lib/timer-alarm.ts`, `src/lib/keep-awake.ts`, `src/lib/countdown.ts` | The ring of a cooking timer handed to the system, the screen kept on, and what is left of a timer counted from the time it rings at |
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
@@ -106,8 +108,9 @@ the `recipe` and `cook` screens each time the api answers), and where the user
 is lives in the local store only (`saveCooking`), per recipe, from the moment
 the screen opens until the last step is finished or the cooking is stopped.
 Closing the screen or the app keeps it: `main` lists what is being cooked
-above its tabs, and the recipes tab lists the recipes kept on the device when
-the api cannot be reached.
+above its tabs. The recipes of the meals of the list are read whole each time
+the list is (`src/lib/listed.ts`) and kept for as long as they are on it:
+what is planned is cooked without a connection, opened before or not.
 
 A timer is the time it rings at, not a countdown: the system rings it
 (`methods/timer-alarm`), the screen only shows what is left. A timer that
@@ -131,13 +134,54 @@ the command that does it. So the tutorial is read again when the tab changes,
 when `main` is back in front (a screen pushed on top wrote a recipe), and
 1.5 s after any command of `main` went through (`onCommand` of the client),
 once more at 4 s should the api be late. Nothing is asked once it is skipped
-or done. Without a connection it stays as it was last read, and an app
-started without one shows none.
+or done. It is kept on the device as the api last said it, so an app started
+without a connection shows it where it was; skipped or started over then, it
+is so at once and the api is told later (below).
+
+### Without a connection
+
+Every screen shows what the device keeps at once, then what the api answers,
+and what the device keeps alone when the api cannot be reached.
+
+- **What was read** (`src/lib/reads.ts`) is kept by resource, as the api said
+  it: the first page of the recipes and of the dishes, each dish that was
+  opened, the list, the settings, the devices, the tutorial. A recipe is kept
+  with what cooks it (`src/lib/cooking.ts`), the groceries with their checks
+  (`src/lib/groceries.ts`). A search and the pages that follow take the api.
+- **The commands that can wait** (`src/lib/writes.ts`): a meal put on the
+  list, taken off or replaced, a dish deleted, how the list is generated, the
+  language, the tutorial skipped or started over. `say(write)` sends one at
+  once when the api answers; when it cannot be reached the command is kept
+  (`src/lib/waiting.ts`), in the order it was made, and what the api last
+  said is shown with what waits said over it (`overList`, `overPlats`,
+  `overSettings`, `overTutorial`): never by rewriting what was read. The
+  shell of `main` sends what waits (`sendWrites`) when it starts, when the
+  api answers again, when it is back in front, and every 30 s while offline;
+  it says above the tabs how many wait. One the api refuses once it is sent
+  is dropped, and what the api said of it is shown until the user has read
+  it. A meal is only put on the list later when the api was not reached at
+  all (`NetworkError.unreached`): the api gives the entry its id, and one it
+  may have taken would be there twice.
+- **Everything else cannot wait**, and says so (`error.offline.command`):
+  signing in, importing, a picture, writing a recipe or a dish, generating
+  the list, the account.
+
+Every bundle is its own JS runtime over the same store, so a key has one
+writer: each command waits under a key of its own, that only the bundle which
+sends (`main`) empties, and the list of them is only rewritten when a command
+is added, by the screen in front. A new command that can wait is a kind of
+`Write`, its call in `tell`, what it does to what is kept in `done`, and what
+it shows meanwhile in an `over…`.
+
+It all belongs to the user who signed in last (`claimKitchen`): it stays
+through a session that ends, the commands that wait included, and is
+forgotten when someone else signs in.
 
 ### Talking to the api
 
-The app writes nothing itself and keeps no read model: everything goes
-through `src/lib/api/client.ts`, by the conventions of `api/README.md`.
+The app writes nothing itself: everything goes through
+`src/lib/api/client.ts`, by the conventions of `api/README.md`, and what it
+keeps is what the api said (above).
 
 ```ts
 const recipe = await read<Recipe>(['recipes', id]);             // GET  /v1/recipes/{id}

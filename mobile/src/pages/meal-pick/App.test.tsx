@@ -23,6 +23,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { waitingWrites } from '../../lib/waiting.js';
 import { App } from './App.js';
 
 function recipe(id: string, title: string) {
@@ -246,5 +247,22 @@ describe('picking a meal', () => {
     tap('pick-retry');
     await waitFor(() => expect(find('pick-recipe-r1')).not.toBeNull());
     expect(find('pick-unread')).toBeNull();
+  });
+
+  it('picks among what the device keeps without a connection, for the api to be told later', async () => {
+    kept.set('read.plats', JSON.stringify({ plats: [supper] }));
+    kept.set('read.recipes', JSON.stringify({ recipes: [soup, bread] }));
+    fetchMock.mockResolvedValue(answer(499));
+    render(<App />);
+    await waitFor(() => expect(find('pick-recipe-r2')).not.toBeNull());
+    await waitFor(() => expect(titles('pick-dishes')).toEqual(['Supper']));
+    expect(find('pick-unread')).toBeNull();
+
+    tap('pick-recipe-r2');
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect((await waitingWrites()).map((one) => one.write)).toEqual([
+      { kind: 'list.add', body: { recipe_id: 'r2' }, recipe: bread },
+    ]);
+    expect(kept.get('changed.list')).toBeDefined();
   });
 });

@@ -279,9 +279,9 @@ describe('recipe', () => {
 
     fetchMock.mockResolvedValue(answer(499));
     render(<App />);
-    await waitFor(() => expect(find('recipe-title')).not.toBeNull());
+    await waitFor(() => expect(find('recipe-error')).not.toBeNull());
+    expect(find('recipe-error')!.textContent).toBe('Affiché tel que lu la dernière fois.');
     expect(find('recipe-title')!.textContent).toBe('Soup');
-    expect(find('recipe-error')).not.toBeNull();
     expect(find('recipe-cook')).not.toBeNull();
   });
 

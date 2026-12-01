@@ -17,9 +17,12 @@ vi.mock('../../lib/secure-store.js', () => ({
   secretRemove: vi.fn(async () => {}),
 }));
 
+import { setOffline } from '../../lib/api/reachability.js';
 import { noteChange } from '../../lib/changes.js';
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { waitingWrites } from '../../lib/waiting.js';
+import { say, sendWrites } from '../../lib/writes.js';
 import { List } from './List.js';
 
 const bread = {
@@ -65,7 +68,11 @@ function texts(container: Element, selector: string): (string | null)[] {
 beforeEach(() => {
   open.mockReset();
   kept.clear();
+  // The recipes of the meals are kept as they stand: none is to be read.
+  kept.set('recipe.r1', JSON.stringify({ ...soup, ingredients: [], instructions: [] }));
+  kept.set('recipe.r2', JSON.stringify({ ...bread, ingredients: [], instructions: [] }));
   forgetSessionInMemory();
+  setOffline(false);
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset();
   lynx.__globalProps = { language: 'en-US', theme: 'light' };
@@ -209,7 +216,7 @@ describe('list', () => {
     render(<List />);
     await waitFor(() => expect(find('meal-e2')).not.toBeNull());
 
-    fetchMock.mockResolvedValueOnce(answer(499));
+    fetchMock.mockResolvedValueOnce(refusal(503, 'write_not_taken', 'Try again in a moment.'));
     tap('meal-e2-remove');
     await waitFor(() => expect(find('meal-e2-error')).not.toBeNull());
     expect(find('meal-e2')).not.toBeNull();
@@ -300,5 +307,97 @@ describe('list', () => {
     tap('meal-e3-cook');
     expect(find('meal-e3-recipes')).toBeNull();
     expect(opened()[2]).toContain('id=r1');
+  });
+
+  it('shows the list as the device keeps it at once, and alone while the api cannot be reached', async () => {
+    fetchMock.mockResolvedValue(answer(200, { entries: [monday, tuesday] }));
+    const first = render(<List />);
+    await waitFor(() => expect(kept.get('read.list')).toBeTruthy());
+    first.unmount();
+
+    fetchMock.mockResolvedValue(answer(499));
+    const { container } = render(<List />);
+    await waitFor(() => expect(find('list-offline')).not.toBeNull());
+    expect(texts(container, '.pcard__title')).toEqual(['Supper', 'Bread']);
+    expect(find('list-offline')!.textContent).toBe('Shown as last read.');
+    expect(find('list-unread')).toBeNull();
+
+    // The api answers again: the list as it now says it.
+    fetchMock.mockResolvedValue(answer(200, { entries: [tuesday] }));
+    setOffline(true);
+    setOffline(false);
+    await waitFor(() => expect(find('meal-e1')).toBeNull());
+    expect(find('list-offline')).toBeNull();
+  });
+
+  it('takes a meal off without a connection, and tells the api once it is back', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { entries: [monday, tuesday] }));
+    render(<List />);
+    await waitFor(() => expect(find('meal-e1')).not.toBeNull());
+
+    fetchMock.mockResolvedValue(answer(499));
+    tap('meal-e1-remove');
+    await waitFor(() => expect(find('meal-e1')).toBeNull());
+    expect(find('meal-e2')).not.toBeNull();
+    expect(find('list-done')!.textContent).toBe(
+      'Kept on this device. It will be sent once the connection is back.'
+    );
+    expect(find('meal-e1-error')).toBeNull();
+
+    // The network is back: the meal is removed on the api.
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'DELETE' ? answer(204) : answer(200, { entries: [tuesday] })
+    );
+    await sendWrites();
+    const sent = asked(fetchMock).filter((one) => one.method === 'DELETE');
+    expect(sent.map((one) => one.url)).toEqual(['http://api.test/v1/list/entries/e1']);
+    expect(await waitingWrites()).toEqual([]);
+    expect(JSON.parse(kept.get('read.list')!)).toEqual({ entries: [tuesday] });
+    expect(find('meal-e1')).toBeNull();
+    expect(find('meal-e2')).not.toBeNull();
+  });
+
+  it('shows a meal another screen put on it without a connection, as waiting', async () => {
+    fetchMock.mockResolvedValue(answer(499));
+    kept.set('read.list', JSON.stringify({ entries: [monday] }));
+    kept.set('read.settings', JSON.stringify({ list: settings }));
+    await say({ kind: 'list.add', body: { recipe_id: 'r2' }, recipe: bread });
+    const { container } = render(<List />);
+    await waitFor(() => expect(texts(container, '.pcard__title')).toEqual(['Supper', 'Bread']));
+    const added = (await waitingWrites())[0]!;
+    const id = `meal-waiting-${added.id}`;
+    expect(find(`${id}-waiting`)!.textContent).toBe('Waiting for the connection');
+    // For as many as the settings say, as the api will have it.
+    expect(texts(container, '.meal__serves')).toEqual(['Serves 4', 'Serves 4']);
+    // The api holds no such entry yet: nothing to replace it in.
+    tap(`${id}-replace`);
+    expect(open).not.toHaveBeenCalled();
+
+    // Taken off again, the api has nothing to hear of it.
+    tap(`${id}-remove`);
+    await waitFor(() => expect(find(id)).toBeNull());
+    expect(await waitingWrites()).toEqual([]);
+    expect(find('list-done')!.textContent).toBe('The meal is off your list.');
+  });
+
+  it('reads the recipes of its meals, for them to be cooked without a connection', async () => {
+    kept.clear();
+    const whole = (recipe: typeof bread) => ({ ...recipe, ingredients: [], instructions: [] });
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/v1/list')
+        ? answer(200, { entries: [monday, tuesday] })
+        : answer(200, whole(String(url).endsWith('/r1') ? soup : bread))
+    );
+    render(<List />);
+    await waitFor(() => expect(kept.get('recipe.r1')).toBeTruthy());
+    // Each once, a dish and a meal sharing one.
+    expect(asked(fetchMock).map((one) => one.url.replace('http://api.test', ''))).toEqual([
+      '/v1/list',
+      '/v1/recipes/r2',
+      '/v1/recipes/r1',
+    ]);
+    expect(JSON.parse(kept.get('recipes.listed')!)).toEqual(['r2', 'r1']);
+    expect(JSON.parse(kept.get('recipe.r2')!).title).toBe('Bread');
   });
 });

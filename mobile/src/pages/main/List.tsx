@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { errorMessage, fieldMessage } from '../../lib/api/client.js';
-import { type Entry, generateList, getList, removeEntry } from '../../lib/api/list.js';
+import { NetworkError, errorMessage, fieldMessage } from '../../lib/api/client.js';
+import { type Entry, type List as Kept, generateList, getList } from '../../lib/api/list.js';
+import { onOfflineChange } from '../../lib/api/reachability.js';
 import { imageUrl } from '../../lib/api/recipes.js';
-import { getSettings } from '../../lib/api/settings.js';
 import { lastChange } from '../../lib/changes.js';
 import { type MessageKey, t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
+import { keepListed } from '../../lib/listed.js';
 import { push } from '../../lib/nav.js';
+import { keepRead, keptRead } from '../../lib/reads.js';
 import { whole } from '../../lib/recipe-form.js';
 import { madeOf, serves } from '../../lib/recipe-text.js';
+import { isLocalEntry, overList, useWaiting } from '../../lib/waiting.js';
+import { afterWrites, keptSettings, readSettings, say } from '../../lib/writes.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { Loading } from '../../ui/Loading.js';
@@ -67,11 +71,23 @@ function shown(entry: Entry) {
  * at a time on a screen of its own (`cook`): a dish asks first which of
  * its recipes. One command is sent at a time, and
  * what the api says of it is said under what was tapped.
+ *
+ * The list is kept on the device as the api last said it (`lib/reads.ts`),
+ * and so are the recipes of its meals (`lib/listed.ts`): it is shown at
+ * once, then as the api says it, and it is read and cooked from when the
+ * api cannot be reached. A meal taken off, put on or replaced without a
+ * connection is shown so at once, and the api told later (`lib/writes.ts`);
+ * generating takes the api.
  */
 export function List() {
-  // `null` until the api answered.
-  const [entries, setEntries] = useState<Entry[] | null>(null);
+  // The meals as the api last said them: `null` until it or the device did.
+  const [said, setSaid] = useState<Entry[] | null>(null);
   const [unread, setUnread] = useState<unknown>(null);
+  // What the api was not told yet is said over them.
+  const waiting = useWaiting();
+  // For how many a meal is cooked when nobody said: as the settings say.
+  const [usual, setUsual] = useState(0);
+  const entries = said && overList({ entries: said }, waiting, usual);
   // What is being done: generating, or the entry being taken off.
   const [busy, setBusy] = useState<string | null>(null);
   // Told apart from `busy`, which only changes with the next render.
@@ -93,13 +109,27 @@ export function List() {
   // The marks the other screens left when the list was last read.
   const seen = useRef('');
 
+  /** The list as the api says it, kept for the next time, and its recipes. */
+  const hold = async (list: Kept) => {
+    // Something that answers in the place of the api says no list.
+    if (!Array.isArray(list?.entries)) return;
+    await keepRead('list', list);
+    setSaid(list.entries);
+    setUnread(null);
+    void keepListed(list.entries);
+  };
+
+  /** The list as the device keeps it: what was just sent is said in it. */
+  const showKept = async () => {
+    const list = await keptRead<Kept>('list');
+    if (Array.isArray(list?.entries)) setSaid(list.entries);
+  };
+
   const load = () => {
     const asked = ++turn.current;
-    getList().then(
+    afterWrites(getList).then(
       (list) => {
-        if (asked !== turn.current) return;
-        setEntries(list.entries);
-        setUnread(null);
+        if (asked === turn.current) void hold(list);
       },
       (err: unknown) => {
         if (asked !== turn.current) return;
@@ -108,10 +138,25 @@ export function List() {
     );
   };
 
+  // Whether the api did not answer the last time the list was asked for.
+  const missed = useRef(false);
+  missed.current = unread !== null;
+
   useEffect(() => {
     void marks().then((mark) => (seen.current = mark));
+    void keptSettings().then((settings) => setUsual(settings?.list.servings ?? 0));
     load();
+    // The api answers again: it is asked what it could not say.
+    return onOfflineChange((offline) => {
+      if (!offline && missed.current) load();
+    });
   }, []);
+
+  // What the device keeps is shown at once, until the api answers; and
+  // again each time something that waited was sent.
+  useEffect(() => {
+    void showKept();
+  }, [waiting]);
 
   // Back in front: read again when a screen pushed on top picked a meal, or
   // wrote one of the dishes or of the recipes. The list reads as the last
@@ -151,7 +196,7 @@ export function List() {
     setFailure(null);
     setDrawing(true);
     // Left blank when the settings cannot be read: the api goes by them.
-    void getSettings().then(
+    void readSettings().then(
       (settings) => {
         if (meals.current !== '' || servings.current !== '') return;
         meals.current = String(settings.list.meals);
@@ -170,18 +215,17 @@ export function List() {
       });
       // What was asked before is of the list that was replaced.
       turn.current++;
-      setEntries(list.entries);
-      setUnread(null);
+      await hold(list);
       setDrawing(false);
       setDone('list.generated');
     });
 
   const remove = (entry: Entry) =>
     send(entry.id, entry.id, async () => {
-      await removeEntry(entry.id);
+      const how = await say({ kind: 'list.remove', entry: entry.id });
       turn.current++;
-      setEntries((now) => now?.filter((one) => one.id !== entry.id) ?? null);
-      setDone('list.removed');
+      await showKept();
+      setDone(how === 'waiting' && !isLocalEntry(entry.id) ? 'writes.kept' : 'list.removed');
     });
 
   const replace = (entry: Entry, title: string) => {
@@ -206,6 +250,8 @@ export function List() {
   };
 
   const count = entries?.length ?? 0;
+  // Without a connection, the list as it was last read is enough.
+  const offline = unread instanceof NetworkError && entries !== null;
 
   return (
     <>
@@ -289,7 +335,12 @@ export function List() {
           {t(done)}
         </text>
       )}
-      {unread !== null && (
+      {offline && (
+        <text id="list-offline" className="notice notice--quiet">
+          {t('offline.kept')}
+        </text>
+      )}
+      {unread !== null && !offline && (
         <view className="failure">
           <text id="list-unread" className="notice notice--error">
             {errorMessage(unread)}
@@ -298,7 +349,7 @@ export function List() {
         </view>
       )}
       {entries === null && unread === null && <Loading id="list-loading" kind="cards" />}
-      {entries !== null && count === 0 && unread === null && (
+      {entries !== null && count === 0 && (unread === null || offline) && (
         <EmptyState id="list-none" title={t('list.empty.title')} text={t('list.empty')} />
       )}
       {count > 0 && (
@@ -310,6 +361,8 @@ export function List() {
         const meal = shown(entry);
         const off = busy !== null;
         const action = off ? 'meal__action meal__action--off' : 'meal__action';
+        // A meal the api does not hold yet has nothing to be replaced in.
+        const fixed = off || isLocalEntry(entry.id);
         return (
           <view key={entry.id} id={`meal-${entry.id}`} className="card">
             <view
@@ -338,7 +391,14 @@ export function List() {
                     {meal.madeOf}
                   </text>
                 )}
-                <text className="rcard__meta meal__serves">{serves(entry.servings)}</text>
+                {entry.servings > 0 && (
+                  <text className="rcard__meta meal__serves">{serves(entry.servings)}</text>
+                )}
+                {entry.waiting && (
+                  <text id={`meal-${entry.id}-waiting`} className="small">
+                    {t('writes.entry')}
+                  </text>
+                )}
               </view>
               <text className="muted">›</text>
             </view>
@@ -355,11 +415,11 @@ export function List() {
               </text>
               <text
                 id={`meal-${entry.id}-replace`}
-                className={`${action} meal__action--divided`}
+                className={`${fixed ? 'meal__action meal__action--off' : action} meal__action--divided`}
                 accessibility-element={true}
                 accessibility-label={t('list.replace_of', { title: meal.title })}
                 accessibility-traits="button"
-                bindtap={off ? undefined : () => replace(entry, meal.title)}
+                bindtap={fixed ? undefined : () => replace(entry, meal.title)}
               >
                 {t('list.replace')}
               </text>

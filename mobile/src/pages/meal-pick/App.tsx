@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
-import { errorMessage, fieldMessage } from '../../lib/api/client.js';
-import { type EntryBody, addEntry, replaceEntry } from '../../lib/api/list.js';
-import { type Plat, listPlats } from '../../lib/api/plats.js';
-import { type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
-import { getSettings } from '../../lib/api/settings.js';
-import { noteChange } from '../../lib/changes.js';
+import { NetworkError, errorMessage, fieldMessage } from '../../lib/api/client.js';
+import type { EntryBody } from '../../lib/api/list.js';
+import { type Plat, type PlatPage, listPlats } from '../../lib/api/plats.js';
+import { type RecipePage, type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
 import { t } from '../../lib/i18n/index.js';
 import { back, pageParams } from '../../lib/nav.js';
+import { keptRead } from '../../lib/reads.js';
 import { whole } from '../../lib/recipe-form.js';
 import { madeOf } from '../../lib/recipe-text.js';
+import { overPlats, waitingWrites } from '../../lib/waiting.js';
+import { readSettings, say } from '../../lib/writes.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { Screen } from '../../ui/Screen.js';
@@ -28,9 +29,13 @@ interface Page<T> {
 
 /**
  * What is found of the dishes, or of the recipes: the most recent first, a
- * page at a time, or those `q` is found in.
+ * page at a time, or those `q` is found in. When the api cannot be reached,
+ * the most recent are those the device `kept` (`lib/reads.ts`).
  */
-function useFound<T>(ask: (asked: { q: string; after?: string }) => Promise<Page<T>>) {
+function useFound<T>(
+  ask: (asked: { q: string; after?: string }) => Promise<Page<T>>,
+  kept: () => Promise<T[] | null>
+) {
   // `null` until the api answered.
   const [items, setItems] = useState<T[] | null>(null);
   const [next, setNext] = useState<string | undefined>(undefined);
@@ -46,6 +51,15 @@ function useFound<T>(ask: (asked: { q: string; after?: string }) => Promise<Page
     if (asked !== turn.current) return;
     setFailure(err);
     setLoadingMore(false);
+    if (!(err instanceof NetworkError) || q.current !== '') return;
+    void kept().then((items) => {
+      if (asked !== turn.current || items === null) return;
+      setSearched('');
+      setItems(items);
+      setNext(undefined);
+      // What is shown is enough to pick from.
+      setFailure(null);
+    });
   };
 
   /** Reads the first page again, in place of what is shown. */
@@ -88,7 +102,8 @@ function useFound<T>(ask: (asked: { q: string; after?: string }) => Promise<Page
  * many people: as many as their settings say, or as the meal it replaces,
  * until another number is typed. The most recent of each are shown, or
  * those a search finds, and a tap picks one: it goes to the api as it was
- * picked, and what the api refuses is said under it.
+ * picked, and what the api refuses is said under it. Without a connection
+ * it is kept to be sent later (`lib/writes.ts`), and the list shows it.
  */
 export function App() {
   const params = pageParams();
@@ -107,11 +122,16 @@ export function App() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const q = useRef('');
 
-  const dishes = useFound<Plat>((asked) =>
-    listPlats(asked).then((page) => ({ items: page.plats, next: page.next }))
+  const dishes = useFound<Plat>(
+    (asked) => listPlats(asked).then((page) => ({ items: page.plats, next: page.next })),
+    async () => {
+      const page = await keptRead<PlatPage>('plats');
+      return page && overPlats(page.plats, await waitingWrites());
+    }
   );
-  const recipes = useFound<RecipeSummary>((asked) =>
-    listRecipes(asked).then((page) => ({ items: page.recipes, next: page.next }))
+  const recipes = useFound<RecipeSummary>(
+    (asked) => listRecipes(asked).then((page) => ({ items: page.recipes, next: page.next })),
+    async () => (await keptRead<RecipePage>('recipes'))?.recipes ?? null
   );
 
   const find = () => {
@@ -124,7 +144,7 @@ export function App() {
     find();
     if (params.servings === undefined) {
       // Left blank when the settings cannot be read: the api goes by them.
-      void getSettings().then(
+      void readSettings().then(
         (settings) => {
           if (servings.current !== '') return;
           servings.current = String(settings.list.servings);
@@ -145,7 +165,11 @@ export function App() {
   };
 
   /** Hands the meal `meal` is to the api, then goes back to the list. */
-  const pick = async (key: string, meal: EntryBody) => {
+  const pick = async (
+    key: string,
+    meal: EntryBody,
+    shown: { recipe?: RecipeSummary; plat?: Plat }
+  ) => {
     if (picking.current) return;
     picking.current = true;
     setBusy(true);
@@ -153,9 +177,9 @@ export function App() {
     setFailure(null);
     const body = { ...meal, servings: whole(servings.current) };
     try {
-      if (replaces === '') await addEntry(body);
-      else await replaceEntry(replaces, body);
-      await noteChange('list');
+      // `say` leaves the mark the list reads again by.
+      if (replaces === '') await say({ kind: 'list.add', body, ...shown });
+      else await say({ kind: 'list.replace', entry: replaces, body, ...shown });
       back();
     } catch (err) {
       setFailure(err);
@@ -182,7 +206,14 @@ export function App() {
   const nothing = none && dishes.searched === '' && recipes.searched === '';
 
   /** A dish or a recipe to pick: `key` tells it from the others. */
-  const row = (key: string, index: number, title: string, made: string, meal: EntryBody) => {
+  const row = (
+    key: string,
+    index: number,
+    title: string,
+    made: string,
+    meal: EntryBody,
+    shown: { recipe?: RecipeSummary; plat?: Plat }
+  ) => {
     const refused = refusal(key);
     return (
       <view key={key} className={index === 0 ? 'pick__row' : 'pick__row row--divided'}>
@@ -192,7 +223,7 @@ export function App() {
           accessibility-element={true}
           accessibility-label={t('pick.choose_of', { title })}
           accessibility-traits="button"
-          bindtap={busy ? undefined : () => void pick(key, meal)}
+          bindtap={busy ? undefined : () => void pick(key, meal, shown)}
         >
           <view className="pick__body">
             <text className="body" text-maxline="2">
@@ -277,7 +308,14 @@ export function App() {
               <text className="h2">{t('tabs.dishes')}</text>
               <view id="pick-dishes" className="card">
                 {dishes.items.map((plat, index) =>
-                  row(`dish-${plat.id}`, index, plat.name, madeOf(plat), { plat_id: plat.id })
+                  row(
+                    `dish-${plat.id}`,
+                    index,
+                    plat.name,
+                    madeOf(plat),
+                    { plat_id: plat.id },
+                    { plat }
+                  )
                 )}
               </view>
               {dishes.next !== undefined && (
@@ -297,7 +335,14 @@ export function App() {
               <text className="h2">{t('tabs.recipes')}</text>
               <view id="pick-recipes" className="card">
                 {recipes.items.map((recipe, index) =>
-                  row(`recipe-${recipe.id}`, index, recipe.title, '', { recipe_id: recipe.id })
+                  row(
+                    `recipe-${recipe.id}`,
+                    index,
+                    recipe.title,
+                    '',
+                    { recipe_id: recipe.id },
+                    { recipe }
+                  )
                 )}
               </view>
               {recipes.next !== undefined && (
