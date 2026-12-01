@@ -25,6 +25,14 @@ on:
       - "mobile/**"
       - ".github/workflows/mobile.yaml"
   workflow_dispatch:
+  # From mobile-ios-pods.yaml, when Podfile.lock changes on the default
+  # branch: the `ios` job alone, up to its build, for the caches every
+  # branch reads.
+  workflow_call:
+    inputs:
+      build_only:
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,6 +45,7 @@ defaults:
 jobs:
   js:
     name: Typecheck, test, bundle
+    if: ${{ !inputs.build_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -93,7 +102,7 @@ jobs:
     name: iOS simulator build
     # Not on pull requests and pushes: run the workflow by hand to build the
     # shell, start it and collect the simulator screenshots.
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.build_only }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -113,15 +122,22 @@ jobs:
           bundler-cache: true
           working-directory: mobile
       # Both caches are keyed on Podfile.lock: the pods are the expensive part
-      # of the build, and a cache hit is never re-saved, so app-only changes
-      # restore the last pods build and only recompile the app target.
+      # of the build (over 20 minutes without them, under one with), and a
+      # cache hit is never re-saved, so app-only changes restore the last
+      # pods build and only recompile the app target.
       # `pod install` leaves untouched pods alone (`incremental_installation`
       # in the Podfile), which keeps the derived data valid across runs.
-      - uses: actions/cache@v6
+      # A branch reads its own caches and the ones of the default branch:
+      # run the workflow there after a change of Podfile.lock, or every new
+      # branch builds the pods again. They are saved as soon as the build is
+      # done, so that a smoke test that fails does not throw the build away.
+      - uses: actions/cache/restore@v6
+        id: pods
         with:
           path: mobile/ios/Pods
           key: ${{ runner.os }}-pods-${{ hashFiles('mobile/ios/Podfile.lock') }}
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: deriveddata
         with:
           path: mobile/ios/build
           key: ${{ runner.os }}-deriveddata-${{ hashFiles('mobile/ios/Podfile.lock') }}
@@ -147,6 +163,16 @@ jobs:
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             build 2>&1 | tee build.log | $filter
+      - uses: actions/cache/save@v6
+        if: steps.pods.outputs.cache-hit != 'true'
+        with:
+          path: mobile/ios/Pods
+          key: ${{ steps.pods.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v6
+        if: steps.deriveddata.outputs.cache-hit != 'true'
+        with:
+          path: mobile/ios/build
+          key: ${{ steps.deriveddata.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -156,6 +182,7 @@ jobs:
             mobile/ios/build.log
           if-no-files-found: ignore
       - name: Simulator smoke test + screenshots
+        if: ${{ !inputs.build_only }}
         working-directory: mobile/ios
         # The main page needs no backend. A crash on launch (missing pod, bad
         # bundle, QuickJS error) shows up as the app process being gone once
@@ -183,6 +210,10 @@ jobs:
             xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
             xcrun simctl spawn "$udid" log show --style compact --last 5m \
               --predicate "process == \"SparklingGo\"" > smoke/system.log 2>&1 || true
+            # Why the system says a launch ended, when the app left no word.
+            xcrun simctl spawn "$udid" log show --style compact --last 3m \
+              --predicate "process != \"SparklingGo\" AND (eventMessage CONTAINS[c] \"imkitchen\" OR eventMessage CONTAINS[c] \"SparklingGo\")" \
+              > smoke/exits.log 2>&1 || true
             xcrun simctl shutdown "$udid" 2>/dev/null || true
             cp ~/Library/Logs/DiagnosticReports/SparklingGo* smoke/ 2>/dev/null || true
           ' EXIT
@@ -191,6 +222,17 @@ jobs:
           xcrun simctl status_bar "$udid" override \
             --time 9:41 --batteryLevel 100 --batteryState charged --cellularBars 4 --wifiBars 3
           xcrun simctl install "$udid" "$app"
+          # Waits for the page of a launch to be set up, which Lynx says in
+          # the app's output about a second after the launch, then for it to
+          # be drawn; gives up after `$2` seconds, on an app that died or on
+          # a page that rendered nothing, which are told apart below.
+          shown() {
+            for _ in $(seq "$2"); do
+              if grep -aq 'performance.timing.onSetup' "$1" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            sleep 2
+          }
           # A page takes the theme when its container opens, so each
           # appearance gets its own launch.
           for appearance in light dark; do
@@ -198,8 +240,8 @@ jobs:
             xcrun simctl terminate "$udid" app.imkitchen.ios 2>/dev/null || true
             xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \
               > "smoke/app-$appearance.log" 2>&1 &
-            sleep 30
-            pgrep -xq SparklingGo || { echo "::error::SparklingGo exited within 30 s of launch in $appearance mode (see the ios-smoke artifact)"; exit 1; }
+            shown "smoke/app-$appearance.log" 30
+            pgrep -xq SparklingGo || { echo "::error::SparklingGo exited on launch in $appearance mode (see the ios-smoke artifact)"; exit 1; }
             xcrun simctl io "$udid" screenshot "smoke/main-$appearance.png"
             # The component gallery, a section a screen: a debug build opens
             # the page `IMKITCHEN_PAGE` names instead of main.
@@ -208,7 +250,7 @@ jobs:
               SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=$section" \
                 xcrun simctl launch --console-pty "$udid" app.imkitchen.ios \
                 > "smoke/app-$appearance-$section.log" 2>&1 &
-              sleep 10
+              shown "smoke/app-$appearance-$section.log" 15
               pgrep -xq SparklingGo || { echo "::error::SparklingGo exited on the $section section of the gallery in $appearance mode (see the ios-smoke artifact)"; exit 1; }
               xcrun simctl io "$udid" screenshot "smoke/gallery-$section-$appearance.png"
             done
@@ -219,7 +261,7 @@ jobs:
           while read -r line; do echo "::error::iOS page error: $line"; done < smoke/lynx-errors.log
           test ! -s smoke/lynx-errors.log
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && !inputs.build_only }}
         with:
           name: ios-smoke
           path: mobile/ios/smoke

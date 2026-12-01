@@ -1,12 +1,13 @@
 @import './tokens.css';
-@import './fonts.css';
 
 /*
  * What every screen is built from. A rule takes its colours, its fonts, its
  * sizes of text, its distances and its corners from the design tokens
  * (tokens.css), through `var()`: src/styles/theme.test.ts refuses anything
  * else. A text names its font: Lynx hands none down from a parent, and one
- * that names none is drawn in the font of the system.
+ * that names none is drawn in the font of the system. The fonts are named,
+ * never declared: their files come with the app, not with a bundle
+ * (`output.copy` in app.config.ts), and the shell gives them to Lynx.
  */
 
 .screen {
