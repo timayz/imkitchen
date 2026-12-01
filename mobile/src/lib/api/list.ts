@@ -41,13 +41,21 @@ export function getList(): Promise<List> {
   return read<List>(['list']);
 }
 
+/** How many a list is generated with, for this once: as they were typed. */
+export interface GenerateBody {
+  /** Left out, as many meals as the settings of the user say. */
+  meals?: Typed;
+  /** Left out, each for as many as the settings of the user say. */
+  servings?: Typed;
+}
+
 /**
- * Draws the list anew, as the settings of the user say, in place of what it
- * held, and answers it. Refused with `nothing_to_generate` when the user has
- * nothing to draw from.
+ * Draws the list anew, as the settings of the user say but for what `body`
+ * says otherwise, in place of what it held, and answers it. Refused with
+ * `nothing_to_generate` when the user has nothing to draw from.
  */
-export function generateList(): Promise<List> {
-  return create<List>(['list', 'generate'], undefined);
+export function generateList(body: GenerateBody = {}): Promise<List> {
+  return create<List>(['list', 'generate'], body);
 }
 
 /** Puts a meal on the list, after those it holds. */

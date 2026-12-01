@@ -1,0 +1,4 @@
+.to-list {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}

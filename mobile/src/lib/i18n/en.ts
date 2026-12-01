@@ -113,7 +113,15 @@ export const en = {
   'list.generate': 'Generate my list',
   'list.generating': 'Generating…',
   'list.generate.hint':
-    'Generating draws your meals from your dishes and your recipes, as your settings say, in place of what the list holds.',
+    'Generating draws your meals at random from your dishes and your recipes, as your settings say.',
+  'list.generate.once': 'For this list only: your settings stay as they are.',
+  'list.generate.replaces':
+    'Your list holds %{count} meals: they are replaced by the ones drawn. Your groceries follow the list, and what you checked off is to buy again unless the new list takes as much of it.',
+  'list.generate.replaces.one':
+    'Your list holds 1 meal: it is replaced by the ones drawn. Your groceries follow the list, and what you checked off is to buy again unless the new list takes as much of it.',
+  'list.generate.confirm': 'Replace my list',
+  'list.put_on': 'Add to my list',
+  'list.added': 'The meal is on your list.',
   'list.add': 'Add a meal',
   'list.empty': 'Your list is empty. Generate it, or add the meals you choose.',
   'list.empty.title': 'Nothing is planned yet',

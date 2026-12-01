@@ -451,13 +451,25 @@ people; the same one may be on the list more than once.
 
 | Address | What it is |
 | --- | --- |
-| `/list` | The list: each meal leading to its recipe or its dish, with what replaces it and what takes it off, and the button that generates the list. |
+| `/list` | The list: each meal leading to its recipe or its dish, with what replaces it and what takes it off, and the way to generating the list. |
+| `/list/generate` | Where the list is generated: how many meals and for how many people, and what is replaced. |
 | `/list/add` | Where a meal is picked by hand, to go after the others. |
 | `/list/{entry}/replace` | The same page, for a meal that takes the place of another. |
 
-Generating is one action (`POST /list/generate`, the api's
-`POST /v1/list/generate`): the api draws the meals as the settings say, in
+Generating replaces what the list holds, so no tap on the list does it:
+`/list/generate` asks first. It takes how many meals and for how many
+people, as the settings say until another number is typed, for this once
+(the settings stay as they are), and over a list that holds meals it says
+how many are replaced, and that the groceries follow. Its form posts to
+itself (the api's `POST /v1/list/generate`): the api draws the meals, in
 place of what the list held, and refuses when there is nothing to draw.
+
+A recipe and a dish are put on the list from their own page too
+(`POST /recipes/{id}/list`, `POST /dishes/{id}/list`, the api's
+`POST /v1/list/entries`), for as many people as the settings say until
+another number is typed. The browser comes back to the page, which says
+the meal is on the list and leads there; a dish made of no recipe has no
+such form.
 
 Picking works without a script. The page shows the user's dishes and their
 recipes, the most recent or those a search finds (dishes by name, recipes

@@ -302,16 +302,35 @@ fn draw(mut pool: Vec<Meal>, meals: usize, held: &[Entry], rng: &mut impl Rng) -
     pool
 }
 
-/// Generates the list of `owner_id` as their settings say, from the
-/// recipes and the plats `db` lists of them, in place of what it held, and
-/// answers the meals it now holds. It holds fewer meals than asked when
-/// there are not as many to draw.
-pub async fn generate<E: Executor>(executor: &E, db: &Db, owner_id: &str) -> ApiResult<Vec<Entry>> {
+/// How many a list is generated with, for this once: `None` for as many
+/// as the user's settings say.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Draw {
+    /// How many meals the list holds.
+    pub meals: Option<u32>,
+    /// How many each meal is cooked for.
+    pub servings: Option<u32>,
+}
+
+/// Generates the list of `owner_id` as their settings say, but for what
+/// `asked` says otherwise, from the recipes and the plats `db` lists of
+/// them, in place of what it held, and answers the meals it now holds. It
+/// holds fewer meals than asked when there are not as many to draw.
+pub async fn generate<E: Executor>(
+    executor: &E,
+    db: &Db,
+    owner_id: &str,
+    asked: Draw,
+) -> ApiResult<Vec<Entry>> {
     let ListSettings {
         servings,
         meals,
         sources,
     } = settings::of(executor, owner_id).await?;
+    let (servings, meals) = (
+        asked.servings.unwrap_or(servings),
+        asked.meals.unwrap_or(meals),
+    );
     let plats = plats::composed_by(db, owner_id).await?;
     let recipes = recipes::ids_of(db, owner_id).await?;
     let pool = pool(sources, &plats, &recipes);

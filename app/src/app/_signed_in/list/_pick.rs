@@ -13,7 +13,7 @@
 
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use topcoat::{
     Result,
     context::Cx,
@@ -23,7 +23,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{ADDED, Meal, REPLACED, changed, entries, entry_id, meal_of, meals, show};
+use super::{ADDED, EntryBody, Meal, REPLACED, changed, entries, entry_id, meal_of, meals, show};
 use crate::app::_signed_in::recipes::_form::Number;
 use crate::app::_signed_in::{Failure, account, asking, failed, read, recipes, settings};
 use crate::app::{api, db, language, t};
@@ -45,20 +45,6 @@ pub(crate) struct Typed {
     /// posted to search.
     recipe_id: Option<String>,
     dish_id: Option<String>,
-}
-
-/// A meal as the api takes it: the body of `POST /v1/list/entries` and of
-/// `PUT /v1/list/entries/{id}`. A number the api cannot read as one is
-/// sent as it was typed, for the api to refuse.
-#[derive(Serialize)]
-struct EntryBody<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    recipe_id: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    plat_id: Option<&'a str>,
-    /// Left out when nothing was typed: as many as the settings say.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    servings: Option<Number<'a>>,
 }
 
 /// How a form that was posted went, when it did not send the browser on.

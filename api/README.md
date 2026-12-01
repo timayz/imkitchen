@@ -176,6 +176,8 @@ with its `recipe` or its `plat`, as it now stands:
   `servings`. Going by `sources` they are the user's plats, their recipes,
   or both: then a recipe that is part of a plat comes with its plat, not on
   its own. A plat made of no recipe is never drawn.
+- The body is optional: `meals` (1 to 31) and `servings` (1 to 1000) say
+  how many for this once, and leave the settings as they are.
 - There are fewer meals than asked when the user has not as many, and what
   the list held is drawn last, so that a list generated again changes as
   much as it can. With nothing to draw it is refused

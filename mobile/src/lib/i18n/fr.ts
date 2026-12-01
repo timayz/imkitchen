@@ -116,7 +116,15 @@ export const fr: Record<MessageKey, string> = {
   'list.generate': 'Générer ma liste',
   'list.generating': 'Génération…',
   'list.generate.hint':
-    'Générer tire vos repas de vos plats et de vos recettes, selon vos réglages, à la place de ce que la liste contient.',
+    'Générer tire vos repas au hasard parmi vos plats et vos recettes, selon vos réglages.',
+  'list.generate.once': 'Pour cette liste seulement : vos réglages restent tels quels.',
+  'list.generate.replaces':
+    'Votre liste contient %{count} repas : ils sont remplacés par ceux qui sont tirés. Vos courses suivent la liste, et ce que vous aviez coché est à racheter sauf si la nouvelle liste en demande autant.',
+  'list.generate.replaces.one':
+    'Votre liste contient 1 repas : il est remplacé par ceux qui sont tirés. Vos courses suivent la liste, et ce que vous aviez coché est à racheter sauf si la nouvelle liste en demande autant.',
+  'list.generate.confirm': 'Remplacer ma liste',
+  'list.put_on': 'Ajouter à ma liste',
+  'list.added': 'Le repas est sur votre liste.',
   'list.add': 'Ajouter un repas',
   'list.empty': 'Votre liste est vide. Générez-la, ou ajoutez les repas que vous choisissez.',
   'list.empty.title': 'Rien n’est encore prévu',

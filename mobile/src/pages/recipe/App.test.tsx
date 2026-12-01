@@ -22,7 +22,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap } from '../../test/screen.js';
+import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
 import { App } from './App.js';
 
 const soup = {
@@ -163,6 +163,44 @@ describe('recipe', () => {
     fetchMock.mockResolvedValue(answer(200, { ...soup, title: 'Hot soup' }));
     lynx.getJSModule('GlobalEventEmitter').emit('onShow', []);
     await waitFor(() => expect(find('recipe-title')!.textContent).toBe('Hot soup'));
+  });
+
+  it('puts the recipe on the list, for as many as the settings say or as typed', async () => {
+    fetchMock.mockResolvedValue(answer(200, soup));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-list')).not.toBeNull());
+
+    fetchMock.mockResolvedValue(
+      answer(200, { list: { servings: 4, meals: 7, sources: 'recipes' } })
+    );
+    tap('recipe-list');
+    await waitFor(() => expect(find('recipe-list-servings')!.getAttribute('value')).toBe('4'));
+
+    // What the api refuses is said under what was typed, and nothing is added.
+    type('recipe-list-servings', '0');
+    fetchMock.mockResolvedValue(
+      refusal(422, 'validation_failed', 'Certains champs ne sont pas valides.', [
+        { field: 'servings', code: 'range', message: 'Entre 1 et 1000.' },
+      ])
+    );
+    tap('recipe-list-confirm');
+    await waitFor(() =>
+      expect(find('recipe-list-card')!.textContent).toContain('Entre 1 et 1000.')
+    );
+    expect(kept.has('changed.list')).toBe(false);
+
+    type('recipe-list-servings', '6');
+    fetchMock.mockResolvedValue(answer(201, { id: 'e1', servings: 6, recipe: soup }));
+    tap('recipe-list-confirm');
+    await waitFor(() => expect(find('recipe-listed')).not.toBeNull());
+    const sent = asked(fetchMock).at(-1)!;
+    expect(`${sent.method} ${sent.url}`).toBe('POST http://api.test/v1/list/entries');
+    expect(sent.body).toEqual({ recipe_id: 'r1', servings: 6 });
+    expect(find('recipe-listed')!.textContent).toBe('Le repas est sur votre liste.');
+    expect(find('recipe-list-card')).toBeNull();
+    // The list is told to read again.
+    expect(kept.has('changed.list')).toBe(true);
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('deletes the recipe once it is confirmed, and leaves', async () => {

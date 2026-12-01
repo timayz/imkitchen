@@ -6,6 +6,7 @@ import { noteChange } from '../../lib/changes.js';
 import { t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams, push } from '../../lib/nav.js';
+import { AddToList } from '../../ui/AddToList.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { RecipeCard } from '../../ui/RecipeCard.js';
@@ -15,7 +16,8 @@ import './App.css';
 /**
  * A dish of the user: `dish.lynx.bundle`, opened with its `id`. Its name,
  * and the recipes it is composed of in the order they are served, each as
- * the recipe now stands and opened on a screen of its own.
+ * the recipe now stands and opened on a screen of its own. It is put on the
+ * list from here, for so many people.
  */
 export function App() {
   const id = pageParams().id ?? '';
@@ -101,6 +103,8 @@ export function App() {
                 />
               ))}
 
+              {/* A dish made of nothing is no meal. */}
+              {plat.recipes.length > 0 && <AddToList id="dish" meal={{ plat_id: id }} />}
               <Button
                 id="dish-edit"
                 label={t('dish.edit')}

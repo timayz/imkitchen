@@ -250,6 +250,53 @@ async fn a_list_is_generated_as_the_settings_say() {
     assert_eq!(meal(&generated[0]), ("plat", id(&roast)));
     assert_eq!(generated[0]["servings"], 8);
 
+    // For this once, as the body says: the settings stay as they were.
+    set_list(
+        &api,
+        &token,
+        json!({ "servings": 8, "meals": 5, "sources": "recipes" }),
+    )
+    .await;
+    let asked = json!({ "meals": 2, "servings": 3 });
+    let (status, body) = api.post(GENERATE, Some(&token), asked).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let generated = body["entries"].as_array().unwrap();
+    assert_eq!(generated.len(), 2, "{generated:?}");
+    assert!(generated.iter().all(|entry| entry["servings"] == 3));
+    let (_, settings) = api.get("/v1/settings", Some(&token)).await;
+    assert_eq!(
+        settings["list"],
+        json!({ "servings": 8, "meals": 5, "sources": "recipes" })
+    );
+    // One of the two: the other as the settings say.
+    let (_, body) = api
+        .post(GENERATE, Some(&token), json!({ "meals": 1 }))
+        .await;
+    let generated = body["entries"].as_array().unwrap();
+    assert_eq!(generated.len(), 1, "{generated:?}");
+    assert_eq!(generated[0]["servings"], 8);
+    // Without a body at all, as the settings say.
+    let (status, body) = api.call(Method::POST, GENERATE, Some(&token), None).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["entries"].as_array().unwrap().len(), 3, "{body}");
+    assert_eq!(body["entries"][0]["servings"], 8);
+    // What cannot be a number of meals or of people is refused, the list
+    // as it was.
+    let held = entries(&api, &token).await;
+    for asked in [
+        json!({ "meals": 0 }),
+        json!({ "meals": 32 }),
+        json!({ "servings": 0 }),
+    ] {
+        let (status, body) = api.post(GENERATE, Some(&token), asked.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{asked}: {body}");
+        assert_eq!(
+            body["error"]["code"], "validation_failed",
+            "{asked}: {body}"
+        );
+    }
+    assert_eq!(entries(&api, &token).await, held);
+
     // Someone with recipes and no plat has nothing to draw plats from.
     let (bob, _) = register(&api, &outbox, "bob@example.com").await;
     recipe(&api, &bob, "Waffles").await;

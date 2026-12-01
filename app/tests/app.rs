@@ -2331,7 +2331,7 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     assert!(page.body.contains("Soup"), "{}", page.body);
     // Nothing is done though: the api is handed the token with a command,
     // and the browser keeps nothing of a session it refuses.
-    let answer = cook.post(&router, "/list/generate", &[]).await;
+    let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
     assert!(cook.cookies.is_empty(), "{:?}", answer.set_cookies);
 
@@ -2385,7 +2385,7 @@ async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
     assert!(devices(&page.body).is_empty(), "{}", page.body);
 
     // What they do is not done, and the page says so.
-    let answer = cook.post(&router, "/list/generate", &[]).await;
+    let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(
         answer.body.contains("data-command=\"failed\""),
@@ -4054,6 +4054,7 @@ async fn a_user_signs_a_device_out_and_deletes_their_account() {
 /// The list, and where a meal is added to it.
 const LIST: &str = "/list";
 const ADD_MEAL: &str = "/list/add";
+const GENERATE: &str = "/list/generate";
 
 /// The ids of the entries `page` shows, in the order it shows them.
 fn entries(page: &str) -> Vec<String> {
@@ -4092,17 +4093,33 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("data-empty"), "{page}");
     assert!(page.contains("data-entries=\"0\""), "{page}");
-    assert!(page.contains("action=\"/list/generate\""), "{page}");
+    assert!(link(&page, GENERATE).is_some(), "{page}");
     assert!(link(&page, ADD_MEAL).is_some(), "{page}");
+    // Generating is asked on a page of its own: nothing on the list does it
+    // in one tap.
+    assert!(!page.contains("action=\"/list/generate\""), "{page}");
+    let Answer {
+        status, body: page, ..
+    } = cook.get(&router, GENERATE).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("<title>Generate my list — imkitchen</title>"),
+        "{page}"
+    );
+    assert!(page.contains("action=\"/list/generate\""), "{page}");
+    // As many meals, for as many, as the settings say until another number
+    // is typed; an empty list has nothing to be replaced.
+    assert!(tag(&page, "name=\"meals\"").contains("value=\"7\""));
+    assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
+    assert!(!page.contains("data-replaces"), "{page}");
 
     // With no recipe there is nothing to generate, nor to pick: the api
     // says the first, the page the second.
     let Answer {
         status, body: page, ..
-    } = cook.post(&router, "/list/generate", &[]).await;
+    } = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
     assert!(page.contains("data-code=\"nothing_to_generate\""), "{page}");
-    assert!(page.contains("data-empty"), "{page}");
     let Answer {
         status, body: page, ..
     } = cook.get(&router, ADD_MEAL).await;
@@ -4143,7 +4160,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
 
     // Generated in one action: as the settings say by default, the dish
     // and the recipe that is part of none, each for four.
-    let answer = cook.post(&router, "/list/generate", &[]).await;
+    let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(
         answer.sent_to(),
         (StatusCode::SEE_OTHER, "/list?done=generated"),
@@ -4292,6 +4309,81 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     let answer = cook.post(&router, &remove, &[]).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
 
+    // Put on the list from its own page: a recipe, for as many as the
+    // settings say until another number is typed.
+    let (tart_page, tart_listed) = (format!("/recipes/{tart}"), format!("/recipes/{tart}/list"));
+    let page = cook.get(&router, &tart_page).await.body;
+    assert!(
+        page.contains(&format!("action=\"{tart_listed}\"")),
+        "{page}"
+    );
+    assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
+    assert!(!page.contains("data-done"), "{page}");
+    // What the api refuses is said on the page of the recipe, as it was
+    // typed, and the list stays.
+    let Answer {
+        status, body: page, ..
+    } = cook.post(&router, &tart_listed, &[("servings", "0")]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
+    assert!(page.contains("data-field=\"servings\""), "{page}");
+    assert!(tag(&page, "name=\"servings\"").contains("value=\"0\""));
+    assert!(page.contains(&format!("data-recipe=\"{tart}\"")), "{page}");
+    let answer = cook.post(&router, &tart_listed, &[("servings", "3")]).await;
+    let listed_at = format!("{tart_page}?done=listed");
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, listed_at.as_str()),
+        "{}",
+        answer.body
+    );
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("data-done=\"listed\""), "{page}");
+    assert!(link(&page, LIST).is_some(), "{page}");
+    // And a dish, for as many as the settings say when nothing is typed.
+    let (sunday_page, sunday_listed) = (
+        format!("/dishes/{sunday}"),
+        format!("/dishes/{sunday}/list"),
+    );
+    let page = cook.get(&router, &sunday_page).await.body;
+    assert!(
+        page.contains(&format!("action=\"{sunday_listed}\"")),
+        "{page}"
+    );
+    let answer = cook
+        .post(&router, &sunday_listed, &[("servings", "")])
+        .await;
+    let listed_at = format!("{sunday_page}?done=listed");
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, listed_at.as_str()),
+        "{}",
+        answer.body
+    );
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("data-done=\"listed\""), "{page}");
+    let page = cook.get(&router, LIST).await.body;
+    let listed = entries(&page);
+    assert_eq!(listed[..2], generated[..], "{page}");
+    assert_eq!(listed.len(), 4, "{page}");
+    let shown = entry(&page, &listed[2]);
+    assert!(shown.contains("Tart"), "{shown}");
+    assert!(shown.contains("data-kind=\"recipe\""), "{shown}");
+    assert!(shown.contains("data-servings=\"3\""), "{shown}");
+    let shown = entry(&page, &listed[3]);
+    assert!(shown.contains("data-kind=\"dish\""), "{shown}");
+    assert!(shown.contains("data-servings=\"4\""), "{shown}");
+    // A recipe that is not theirs is not found, and not put on a list.
+    let answer = cook
+        .post(&router, "/recipes/nothing/list", &[("servings", "2")])
+        .await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
+    for added in &listed[2..] {
+        let answer = cook
+            .post(&router, &format!("/list/{added}/remove"), &[])
+            .await;
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    }
+
     // A recipe that is deleted leaves the list, the other meals as they
     // were: on the page once app followed the recipe out of its table, and
     // in the list itself once the api took it off.
@@ -4315,25 +4407,51 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     })
     .await;
 
-    // Generated again: in place of what it held.
-    let answer = cook.post(&router, "/list/generate", &[]).await;
+    // Generated again, in place of what it held: the page says what is
+    // replaced before anything is.
+    let page = cook
+        .read_once(&router, GENERATE, "the meal to be off the list", |page| {
+            page.contains("data-replaces=\"1\"")
+        })
+        .await;
+    assert!(page.contains("Replace my list"), "{page}");
+    // A number the api refuses is said under its field, as it was typed,
+    // and the list stays.
+    let refused = [("meals", "0"), ("servings", "3")];
+    let Answer {
+        status, body: page, ..
+    } = cook.post(&router, GENERATE, &refused).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
+    assert!(page.contains("data-field=\"meals\""), "{page}");
+    assert!(tag(&page, "name=\"meals\"").contains("value=\"0\""));
+    assert!(tag(&page, "name=\"servings\"").contains("value=\"3\""));
+    let page = cook.get(&router, LIST).await.body;
+    assert_eq!(entries(&page).len(), 1, "{page}");
+    assert!(page.contains("data-servings=\"4\""), "{page}");
+    // For this once, for three: the settings stay as they were.
+    let asked = [("meals", "5"), ("servings", "3")];
+    let answer = cook.post(&router, GENERATE, &asked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook.get(&router, LIST).await.body;
     assert!(page.contains("data-entries=\"1\""), "{page}");
     assert!(page.contains("data-kind=\"dish\""), "{page}");
+    assert!(page.contains("data-servings=\"3\""), "{page}");
+    let page = cook.get(&router, GENERATE).await.body;
+    assert!(tag(&page, "name=\"meals\"").contains("value=\"7\""));
+    assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
 
     // Nobody reads or fills a list without signing in.
-    for path in [LIST, ADD_MEAL, replace.as_str()] {
+    for path in [LIST, GENERATE, ADD_MEAL, replace.as_str()] {
         let (status, location, _) = get(&router, path, "en").await;
         assert_eq!(
             (status, location.as_str()),
             (StatusCode::SEE_OTHER, SIGN_IN)
         );
     }
-    let answer = Browser::reading("en")
-        .post(&router, "/list/generate", &[])
-        .await;
-    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN));
+    for path in [GENERATE, tart_listed.as_str(), sunday_listed.as_str()] {
+        let answer = Browser::reading("en").post(&router, path, &[]).await;
+        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN));
+    }
 
     app.stop().await;
     api.shutdown().await;
@@ -5216,7 +5334,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
         (recipes["recipes"].as_array().map_or(0, Vec::len) == 1).then_some(())
     })
     .await;
-    let answer = cook.post(&router, "/list/generate", &[]).await;
+    let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(
         answer.sent_to(),
         (StatusCode::SEE_OTHER, "/list?done=generated"),

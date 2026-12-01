@@ -193,7 +193,17 @@ dish_save = Enregistrer le plat
 list_meta_title = Liste — imkitchen
 list_title = Liste
 list_generate = Générer ma liste
-list_generate_hint = Générer tire vos repas de vos plats et de vos recettes, selon vos réglages, à la place de ce que la liste contient.
+list_generate_hint = Générer tire vos repas au hasard parmi vos plats et vos recettes, selon vos réglages.
+list_generate_meta_title = Générer ma liste — imkitchen
+list_generate_once = Pour cette liste seulement : vos réglages restent tels quels.
+list_generate_replaces =
+    { $count ->
+        [one] Votre liste contient { $count } repas : il est remplacé par ceux qui sont tirés. Vos courses suivent la liste, et ce que vous aviez coché est à racheter sauf si la nouvelle liste en demande autant.
+       *[other] Votre liste contient { $count } repas : ils sont remplacés par ceux qui sont tirés. Vos courses suivent la liste, et ce que vous aviez coché est à racheter sauf si la nouvelle liste en demande autant.
+    }
+list_generate_confirm = Remplacer ma liste
+list_put_on = Ajouter à ma liste
+list_see = Voir ma liste
 list_add = Ajouter un repas
 list_none = Votre liste est vide. Générez-la, ou ajoutez les repas que vous choisissez.
 list_none_title = Rien n’est encore prévu

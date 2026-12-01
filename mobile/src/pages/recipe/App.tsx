@@ -16,6 +16,7 @@ import { type MessageKey, t } from '../../lib/i18n/index.js';
 import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams, push } from '../../lib/nav.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
+import { AddToList } from '../../ui/AddToList.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { Loading } from '../../ui/Loading.js';
@@ -43,8 +44,8 @@ const RESTORED_MS = 400;
 
 /**
  * A recipe of the user, all it says: `recipe.lynx.bundle`, opened with its
- * `id`. Imported or written, it reads the same, and is rewritten and deleted
- * the same way.
+ * `id`. Imported or written, it reads the same, and is put on the list,
+ * rewritten and deleted the same way.
  *
  * It is read from a step away, the phone against the tiles: its picture
  * large, its title, then its ingredients and its steps in a text that is
@@ -222,6 +223,7 @@ export function App() {
                   onTap={() => void push('cook', { id })}
                 />
               )}
+              <AddToList id="recipe" meal={{ recipe_id: id }} />
 
               <text className="h2">{t('recipe.ingredients')}</text>
               {recipe.ingredients.length === 0 ? (

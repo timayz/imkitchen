@@ -1,6 +1,7 @@
 //! `/dishes`: the dishes of who reads the page, searched by name, and
 //! `/dishes/{dish_id}`: one of them, the recipes it is made of in the order
-//! they are served, and the button that deletes it. A dish is composed at
+//! they are served, and the buttons that put it on the list and that delete
+//! it. A dish is composed at
 //! `/dishes/new` ([`new`]) and recomposed at `/dishes/{dish_id}/edit`
 //! ([`_form`]), by picking recipes. Cooking one (`/dishes/{dish_id}/cook`)
 //! asks which of its recipes to cook.
@@ -23,12 +24,14 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{
+        content::Form,
         error::{not_found, see_other},
         href, page, path_param, query_params,
     },
-    view::{View, view},
+    view::{View, component, view},
 };
 
+use super::list::{EntryBody, LISTED, Planned, listed, onto, planned};
 use super::recipes::{self, recipe_id};
 use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
@@ -262,7 +265,37 @@ struct Part {
 
 #[page("./{dish_id}", with(Metadata::new().title(t!(dishes_meta_title))))]
 pub async fn show(cx: &Cx) -> Result<impl View> {
+    Ok(view! { page_of(again: None) })
+}
+
+/// Puts the dish on the list, for as many as were typed, and sends the
+/// browser back to the dish, which says so.
+#[page(POST "./{dish_id}/list", with(Metadata::new().title(t!(dishes_meta_title))))]
+async fn put_on_list(cx: &Cx, Form(typed): Form<Planned>) -> Result<impl View> {
     let id = dish_id(cx);
+    let body = EntryBody {
+        recipe_id: None,
+        plat_id: Some(id),
+        servings: recipes::_form::Number::whole(&typed.servings),
+    };
+    let back = href!(show, dish_id: id)
+        .query([("done", LISTED)])
+        .resolve(cx)
+        .to_string();
+    let failure = planned(cx, &body, &back).await?;
+
+    Ok(view! { page_of(again: Some((typed, failure))) })
+}
+
+/// The page of the dish; `again`, what the form that puts it on the list
+/// posted when the api refused it, and why.
+#[component]
+async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View> {
+    let id = dish_id(cx);
+    // Just put on the list: what a form that was just refused says replaces
+    // it.
+    let on_list = again.is_none()
+        && query_params::<Query>(cx).is_ok_and(|query| query.done.as_deref() == Some(LISTED));
     let Some(dish) = own(cx, id).await? else {
         return Err(not_found().into());
     };
@@ -292,6 +325,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
         <main class="page" data-dish=(dish.id)>
             <p class="text-sm"><a class="link" href=(href!(list))>(t!(dishes_title))</a></p>
             <h1 class="h1 mt-2 wrap-break-word">(dish.name)</h1>
+            if on_list {
+                <div class="mt-6">listed()</div>
+            }
 
             <h2 class="h2 mt-10">(t!(dish_recipes))</h2>
             if parts.is_empty() {
@@ -339,6 +375,8 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                         (t!(recipe_cook_it))
                     </a>
                 </p>
+                // A dish made of nothing is no meal.
+                onto(action: href!(put_on_list, dish_id: id).resolve(cx).to_string(), again: again)
             }
 
             <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6 text-sm">
