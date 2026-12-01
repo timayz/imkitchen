@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
 /** Written from the tokens: what the others take their values from. */
-const GENERATED = ['styles/tokens.css', 'styles/fonts.css'];
+const GENERATED = ['styles/tokens.css'];
 
 function files(dir: string, ending: RegExp): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -116,6 +116,16 @@ describe('the stylesheets', () => {
       .filter(({ declarations }) => declarations.some(([property]) => property === 'font-weight'))
       .map(({ file, selector }) => `${file} ${selector}`);
     expect(weights).toEqual([]);
+  });
+
+  // A font a stylesheet declares is inlined in every bundle that takes the
+  // stylesheet, and drawn late: the shells ship the files once, and give
+  // them to Lynx under the names of the tokens before a page is shown.
+  it('declare no font', () => {
+    const declared = files(SRC, /\.css$/)
+      .filter((path) => /@font-face|\.(ttf|otf|woff2?)\b/.test(readFileSync(path, 'utf8')))
+      .map((path) => relative(SRC, path));
+    expect(declared).toEqual([]);
   });
 
   // Lynx hands no font down from a parent: a text that sets its size and

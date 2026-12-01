@@ -61,11 +61,10 @@ danger-soft = "#45201b"
 # in an application and serving them on the web. `web` is the file of
 # design/fonts a browser is served, `weight` the range of weights it holds.
 #
-# The mobile app is given one file a weight (Lynx takes no variable font, and
-# no weight in a `@font-face`): `lynx` names the files of
-# mobile/src/assets/fonts by what each is for, `--font-title`, `--font-text`
-# and `--font-strong` to a screen. A text is made heavier by its font, never
-# by a `font-weight`.
+# The mobile app is given one file a weight (Lynx takes no variable font):
+# `lynx` names the files of mobile/src/assets/fonts by what each is for,
+# `--font-title`, `--font-text` and `--font-strong` to a screen. A text is
+# made heavier by its font, never by a `font-weight`.
 [font.serif]
 family = "Fraunces"
 fallback = ["Georgia", "Times New Roman", "serif"]

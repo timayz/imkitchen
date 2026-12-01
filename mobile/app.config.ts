@@ -59,9 +59,14 @@ const lynxConfig = defineConfig({
   },
   output: {
     assetPrefix: 'asset:///',
-    // Lynx loads custom fonts from url()/data: only, so the fonts
-    // src/styles/fonts.css declares are inlined as base64 whatever their size.
-    dataUriLimit: { font: Number.MAX_SAFE_INTEGER },
+    // The fonts of the design come with the app, once, next to the bundles:
+    // each shell gives them to Lynx under the name of their file before a
+    // page is shown (HostFonts), so no stylesheet declares one and no bundle
+    // holds one.
+    copy: [{ from: './src/assets/fonts/*.ttf', to: 'fonts/[name][ext]' }],
+    // A picture stays inside the bundle that shows it (the tab icons): iOS
+    // shows none that is a file next to the bundles.
+    dataUriLimit: { image: 4 * 1024 },
     filename: {
       bundle: '[name].lynx.bundle',
     },

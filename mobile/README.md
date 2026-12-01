@@ -43,7 +43,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
 | `src/lib/session.ts`, `src/lib/secure-store.ts` | The session of the device, kept in the Android Keystore / iOS Keychain |
 | `src/lib/device.ts` | What the host says about the device (`lynx.__globalProps`), null-safe |
-| `src/styles/fonts.css`, `src/assets/fonts/` | The fonts of the design tokens, one static file a weight (Latin subsets, SIL OFL): Fraunces SemiBold for titles, Inter Regular and SemiBold for text, inlined as base64 into every bundle |
+| `src/assets/fonts/` | The fonts of the design tokens, one static file a weight (Latin subsets, SIL OFL): Fraunces SemiBold for titles, Inter Regular and SemiBold for text. A build puts them next to the bundles (`dist/fonts`), and each shell gives them to Lynx under the name of their file before a page is shown (`HostFonts`): no stylesheet declares one, no bundle holds one |
 | `methods/secure-store/` | `sparkling-secure-store`: a few secrets (the session token) sealed by the Android Keystore or kept in the iOS Keychain, linked into both shells |
 | `methods/picture/` | `sparkling-picture`: one picture chosen with the photo picker of the system, handed over as a JPEG small enough to upload; no permission asked |
 | `src/lib/web-page.ts`, `methods/web-page/` | `sparkling-web-page`: a page of the web shown to the person in a web view of the platform, and handed over as it is shown once they say so: how a recipe is imported from a site that refuses the api |

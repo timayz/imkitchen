@@ -27,7 +27,6 @@ make test.design   # they are up to date, and the colours are legible
 | --- | --- | --- |
 | `design/web/tokens.css` | www, admin, app | a Tailwind theme, imported by the `styles.css` of each: `bg-paper`, `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`… It drops what Tailwind comes with (its palette, its fonts, its sizes of text, its corners, its shadows): a class of none of the tokens draws nothing. Dark follows the system. |
 | `mobile/src/styles/tokens.css` | mobile | the custom properties of the Lynx pages (`--color-*`, `--font-*`, `--text-*`, `--leading-*`, `--space-*`, `--radius-*`, `--shadow-*`), dark under `.theme--dark` |
-| `mobile/src/styles/fonts.css` | mobile | the `@font-face` of each file the tokens name for Lynx |
 | `mobile/src/lib/tokens.ts` | mobile | the colours for what takes a literal: the splash screen, `tint-color`, the container of a pushed page |
 | `design/reference.html` | everyone | the reference page: every token as it looks, in light and in dark, and the contrast of every pair. Open it in a browser. |
 
@@ -120,9 +119,9 @@ the web. Nothing is loaded from a third party:
   the tokens names a static file of `mobile/src/assets/fonts` (cut down to
   Latin) for each use: `--font-title` (Fraunces SemiBold), `--font-text`
   (Inter Regular) and `--font-strong` (Inter SemiBold).
-  `mobile/src/styles/fonts.css` is written from them, and rspeedy inlines
-  the files in the bundles. A text is made heavier by its font, never by a
-  `font-weight`.
+  The files come with the app, once, and its shells give them to Lynx
+  under the name of their file (`HostFonts`): no stylesheet declares them.
+  A text is made heavier by its font, never by a `font-weight`.
   Each file carries a name of its own (its PostScript name is the name of
   the file): iOS registers a font under the name it carries, and two files
   that share one are drawn as the same font. With fonttools, from the

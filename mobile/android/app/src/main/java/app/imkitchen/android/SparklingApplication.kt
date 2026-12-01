@@ -110,6 +110,7 @@ class SparklingApplication : Application() {
         }
         HybridKit.setHybridConfig(hybridConfig, this)
         HybridKit.initLynxKit()
+        HostFonts.register(this)
         // `LynxInputComponent` has no generated props setter (the Lynx
         // annotation processor is not part of this build): its props are set
         // by reflection, which a release build does on its own and a debug
