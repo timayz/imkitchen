@@ -57,6 +57,8 @@ struct Step {
     number: usize,
     text: String,
     timer_minutes: Option<u32>,
+    /// Where the picture it shows is, and its size.
+    picture: Option<(String, u32, u32)>,
     /// What it takes of the ingredients it names.
     uses: Vec<Taken>,
 }
@@ -90,6 +92,10 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
             number: at + 1,
             text: step.text,
             timer_minutes: step.timer_minutes,
+            picture: step.picture.map(|picture| {
+                let address = api(cx).picture(&picture.file_id, Rendition::Page);
+                (address, picture.width, picture.height)
+            }),
             uses,
         })
         .collect();
@@ -183,6 +189,17 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                                 <p class="mt-3 whitespace-pre-line text-3xl wrap-break-word md:text-4xl xl:text-5xl">
                                     (step.text)
                                 </p>
+                                if let Some((picture, width, height)) = step.picture {
+                                    <img
+                                        class="mt-6 block w-full max-w-2xl rounded-lg bg-sunken"
+                                        src=(picture)
+                                        width=(width)
+                                        height=(height)
+                                        alt=""
+                                        loading="lazy"
+                                        data-step-picture=""
+                                    >
+                                }
                                 if !step.uses.is_empty() {
                                     <ul
                                         class="mt-6 flex flex-wrap gap-2"

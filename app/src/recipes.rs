@@ -1,5 +1,5 @@
-//! What app knows of the recipes: all each one says, whose it is and the
-//! picture it shows.
+//! What app knows of the recipes: all each one says, whose it is, the
+//! picture it shows and those of its steps.
 //!
 //! A recipe is its owner's alone: nothing is read without saying whose is
 //! asked for.
@@ -49,6 +49,19 @@ fn ingredients(ingredients: &[recipe::Ingredient]) -> Vec<Ingredient> {
         .collect()
 }
 
+/// The picture a step shows, as the table keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepPicture {
+    /// What the recipe knows it by: what a step says to keep it when the
+    /// recipe is rewritten.
+    pub id: String,
+    /// What its files are named after.
+    pub file_id: String,
+    /// The size of the larger of the two.
+    pub width: u32,
+    pub height: u32,
+}
+
 /// One step of a recipe, as the table keeps it and as the api tells of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Instruction {
@@ -57,6 +70,9 @@ pub struct Instruction {
     /// wait for.
     #[serde(default)]
     pub timer_minutes: Option<u32>,
+    /// The picture shown with it, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<StepPicture>,
 }
 
 fn instructions(instructions: &[recipe::Instruction]) -> Vec<Instruction> {
@@ -65,6 +81,15 @@ fn instructions(instructions: &[recipe::Instruction]) -> Vec<Instruction> {
         .map(|one| Instruction {
             text: one.text.clone(),
             timer_minutes: one.timer_minutes,
+            picture: one.image.as_ref().map(|image| {
+                let large = image.picture.rendition(Rendition::Page);
+                StepPicture {
+                    id: image.use_id.clone(),
+                    file_id: image.file_id.clone(),
+                    width: large.width,
+                    height: large.height,
+                }
+            }),
         })
         .collect()
 }

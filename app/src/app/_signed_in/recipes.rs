@@ -734,6 +734,17 @@ async fn page_of(
                                     (number)
                                 </span>
                                 <div class="min-w-0">
+                                    if let Some(picture) = &step.picture {
+                                        <img
+                                            class="mb-3 block w-full rounded-lg bg-sunken"
+                                            src=(api(cx).picture(&picture.file_id, Rendition::Page))
+                                            width=(picture.width)
+                                            height=(picture.height)
+                                            alt=""
+                                            loading="lazy"
+                                            data-step-picture=""
+                                        >
+                                    }
                                     <p class="whitespace-pre-line text-xl wrap-break-word">(step.text)</p>
                                     if !uses.is_empty() {
                                         <ul
