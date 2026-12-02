@@ -10,6 +10,7 @@ pub mod error;
 pub mod groceries;
 mod health;
 pub mod images;
+pub mod ingredients;
 pub mod list;
 pub mod locale;
 pub mod mail;

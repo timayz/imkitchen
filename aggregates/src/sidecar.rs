@@ -9,6 +9,7 @@ use crate::identity::{
     AccountInvitation, EmailAdded, EmailRegistered, PasswordChanged, Session, User,
 };
 use crate::image::Image;
+use crate::ingredients::IngredientNames;
 use crate::list::List;
 use crate::plat::Plat;
 use crate::recipe::Recipe;
@@ -57,7 +58,8 @@ impl Sidecar {
             // `timada_identity::read_model_subscription` follows) and who
             // among them is suspended, and what the people who run
             // imkitchen look after: the recipes, how their imports went,
-            // their pictures and the messages written to imkitchen.
+            // their pictures, the messages written to imkitchen and the
+            // names of ingredients said to be the same.
             Sidecar::Admin => vec![
                 User::aggregate_type(),
                 Session::aggregate_type(),
@@ -67,11 +69,13 @@ impl Sidecar {
                 RecipeImport::aggregate_type(),
                 Image::aggregate_type(),
                 ContactMessage::aggregate_type(),
+                IngredientNames::aggregate_type(),
             ],
             // What a user reads in app: their recipes, the plats they
             // compose of them, their list, what they say of its groceries,
-            // the aisles they sort them into, their settings and how far
-            // they are through the tutorial. And who reads it: the
+            // the aisles they sort them into, the names of ingredients
+            // said to be the same, which their groceries merge by, their
+            // settings and how far they are through the tutorial. And who reads it: the
             // sessions, and the users they sign in, less their passwords
             // ([`Sidecar::told`]).
             Sidecar::App => vec![
@@ -82,6 +86,7 @@ impl Sidecar {
                 List::aggregate_type(),
                 Groceries::aggregate_type(),
                 Aisles::aggregate_type(),
+                IngredientNames::aggregate_type(),
                 Settings::aggregate_type(),
                 Tutorial::aggregate_type(),
             ],

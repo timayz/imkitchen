@@ -162,22 +162,17 @@ pub struct Taken {
 /// their streams leave them: read as [`summaries`] reads them, from the
 /// rows of `db` where they are as far as the streams. Without `db`, every
 /// one is read from its stream.
-///
-/// With `item_id`, only what is part of that item of the groceries is
-/// sure to be answered: the rows are read of the ingredients of the
-/// recipes that take it, and the others are answered as taking nothing.
 pub async fn taken<E: evento::Executor>(
     executor: &E,
     db: Option<&Db>,
     owner_id: &str,
     ids: &[String],
-    item_id: Option<&str>,
 ) -> anyhow::Result<HashMap<String, Taken>> {
     let ids = distinct(ids);
     let mut recipes = HashMap::new();
     if let Some(db) = db.filter(|_| !ids.is_empty()) {
         let behind = read_model::behind(executor).await?;
-        let rows = read_model::taken_in(db, owner_id, &ids, item_id).await?;
+        let rows = read_model::taken_in(db, owner_id, &ids).await?;
         recipes.extend(
             rows.into_iter()
                 .filter(|row| !behind.is(&row.id))

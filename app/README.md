@@ -112,7 +112,7 @@ when topcoat moves its own.
 | `src/api.rs` | The api over HTTP: registering, signing in and out, a forgotten password, and the commands. |
 | `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
 | `src/events.rs` | The connection to the api's events. |
-| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/aisles.rs`, `src/settings.rs`, `src/tutorial.rs`, `src/sessions.rs` | The read models: the subscription of each and what the pages read from it. |
+| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/aisles.rs`, `src/names.rs`, `src/settings.rs`, `src/tutorial.rs`, `src/sessions.rs` | The read models: the subscription of each and what the pages read from it. |
 | `src/subscriptions.rs` | Every subscription app runs. |
 | `src/db.rs` | The store and the migrations of its tables. |
 | `Dockerfile`, `builder.Dockerfile`, `helm/` | The image and the chart app is deployed with. |
@@ -420,8 +420,10 @@ units of one kind, by name. Nothing of it is kept: it is worked out at every
 read from the list, the dishes and the recipes as app knows them
 (`src/groceries.rs`), the way the api works its own out
 (`imkitchen_aggregates::groceries::items`, which both call). So the
-groceries are the list's as it stands, and an item has the same id for app
-and for the api.
+groceries are the list's as it stands, the names an administrator said are
+the same thing merged as the api merges them (`src/names.rs`, one row app
+follows from `imkitchen/IngredientNames`), and an item has the same id for
+app and for the api.
 
 An item is checked once it is in the basket: a command of the api's
 (`PUT` and `DELETE /v1/groceries/items/{id}/check`), which app follows into

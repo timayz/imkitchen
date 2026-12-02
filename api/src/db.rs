@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 10] = [
+const APPLIED: [Migration<'static>; 11] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -227,6 +227,14 @@ const APPLIED: [Migration<'static>; 10] = [
         "DELETE FROM recipes;
             DELETE FROM subscriber WHERE key = 'imkitchen-api/recipes';
             DELETE FROM dead_letter WHERE subscriber = 'imkitchen-api/recipes';",
+    ),
+    Migration::up(
+        "0011_recipes_without_item_ids",
+        // Which item of the groceries an ingredient is part of is no
+        // longer its recipe's to say: it depends on the names an
+        // administrator says are the same thing. The rows stay, each as
+        // far through its stream as it was.
+        "ALTER TABLE recipes DROP COLUMN item_ids;",
     ),
 ];
 

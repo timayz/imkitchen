@@ -16,6 +16,7 @@ pub mod db;
 pub mod events;
 pub mod images;
 pub mod imports;
+pub mod ingredients;
 pub mod listing;
 pub mod messages;
 pub mod recipes;

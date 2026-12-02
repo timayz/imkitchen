@@ -74,6 +74,18 @@ pub struct Credentials {
     pub code: Option<String>,
 }
 
+/// What a command says of the names of ingredients: several of them, the
+/// one they are the same as, or one alone.
+#[derive(Serialize)]
+struct Names<'a> {
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    names: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    same_as: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+}
+
 /// What makes a user an administrator or one no more: the body of
 /// `PUT /v1/admin/users/{id}/role`.
 #[derive(Serialize)]
@@ -280,6 +292,52 @@ impl Api {
     pub async fn reopen_message(&self, token: &str, id: &str) -> Result<(), CommandError> {
         let thing = ["admin", "contact-messages", id, "resolution"];
         self.command(Method::DELETE, &thing, token).await
+    }
+
+    /// Says the ingredients named `names` are the same thing as the one
+    /// named `same_as`, for everybody.
+    pub async fn same_ingredients(
+        &self,
+        token: &str,
+        names: &[String],
+        same_as: &str,
+    ) -> Result<(), CommandError> {
+        let thing = ["admin", "ingredients", "same"];
+        let body = Names {
+            names,
+            same_as: Some(same_as),
+            name: None,
+        };
+        self.command_with(Method::PUT, &thing, token, Some(&body))
+            .await
+    }
+
+    /// Takes the ingredient named `name` out of its group.
+    pub async fn ingredient_apart(&self, token: &str, name: &str) -> Result<(), CommandError> {
+        let thing = ["admin", "ingredients", "apart"];
+        let body = Names {
+            names: &[],
+            same_as: None,
+            name: Some(name),
+        };
+        self.command_with(Method::PUT, &thing, token, Some(&body))
+            .await
+    }
+
+    /// Says the ingredients named `names` were looked at.
+    pub async fn ingredients_seen(
+        &self,
+        token: &str,
+        names: &[String],
+    ) -> Result<(), CommandError> {
+        let thing = ["admin", "ingredients", "seen"];
+        let body = Names {
+            names,
+            same_as: None,
+            name: None,
+        };
+        self.command_with(Method::PUT, &thing, token, Some(&body))
+            .await
     }
 
     /// Sends the command `method` on `thing` (the segments of its address

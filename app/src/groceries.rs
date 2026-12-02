@@ -36,6 +36,7 @@ use imkitchen_aggregates::groceries::items::{Item, Portion, merge, same_amount};
 use imkitchen_aggregates::groceries::{
     Adjusted, Checked, Continued, Deleted, Groceries, STREAM_FULL, Unchecked, stream_id,
 };
+use imkitchen_aggregates::ingredients::SameNames;
 use imkitchen_aggregates::recipe;
 use serde::{Deserialize, Serialize};
 use timada_core::db::{FromRow, Json};
@@ -253,8 +254,14 @@ pub struct Grocery {
 }
 
 /// What `owner_id` has to buy to cook the meals of their list, `entries`,
-/// as app knows the dishes and the recipes they name.
-async fn items(db: &Db, owner_id: &str, entries: &[Entry]) -> anyhow::Result<Vec<Item>> {
+/// as app knows the dishes and the recipes they name, the names `same`
+/// says are the same thing merged.
+async fn items(
+    db: &Db,
+    owner_id: &str,
+    entries: &[Entry],
+    same: &SameNames,
+) -> anyhow::Result<Vec<Item>> {
     let dish_ids: Vec<String> = entries
         .iter()
         .filter_map(|entry| entry.dish_id.clone())
@@ -305,7 +312,7 @@ async fn items(db: &Db, owner_id: &str, entries: &[Entry]) -> anyhow::Result<Vec
             }));
         }
     }
-    Ok(merge(portions))
+    Ok(merge(portions, same))
 }
 
 /// The groceries of `owner_id`, by name: what the meals of their list,
@@ -316,8 +323,9 @@ async fn worked_out(
     owner_id: &str,
     entries: &[Entry],
     marks: &BTreeMap<String, Mark>,
+    same: &SameNames,
 ) -> anyhow::Result<Vec<Grocery>> {
-    let items = items(db, owner_id, entries).await?;
+    let items = items(db, owner_id, entries, same).await?;
     Ok(items
         .into_iter()
         .map(|item| {
@@ -383,7 +391,8 @@ async fn row_marks(db: &Db, owner_id: &str) -> anyhow::Result<BTreeMap<String, M
 pub async fn row_of(db: &Db, owner_id: &str) -> anyhow::Result<Vec<Grocery>> {
     let entries = crate::list::row_of(db, owner_id).await?;
     let marks = row_marks(db, owner_id).await?;
-    worked_out(db, owner_id, &entries, &marks).await
+    let same = crate::names::row(db).await?;
+    worked_out(db, owner_id, &entries, &marks, &same).await
 }
 
 /// The groceries of `owner_id`, by name, from their list and what they said
@@ -411,5 +420,6 @@ pub async fn of<E: Executor>(
             break;
         }
     }
-    worked_out(db, owner_id, &entries, &marks).await
+    let same = crate::names::of(executor, db).await?;
+    worked_out(db, owner_id, &entries, &marks, &same).await
 }

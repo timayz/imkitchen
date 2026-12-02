@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
 use evento::{Aggregate, Executor};
-use helpers::api::{Api, Outbox, invalid, refusal, register, start};
+use helpers::api::{Api, Outbox, invalid, refusal, register, sign_in_root, start};
 use helpers::{TestCluster, eventually};
 use imkitchen_aggregates::groceries::{
     Checked, Groceries, GroceriesEvent, STREAM_FULL, Unchecked, stream_id,
 };
+use imkitchen_aggregates::ingredients::{IngredientNames, STREAM};
 use serde_json::{Value, json};
 
 const GROCERIES: &str = "/v1/groceries";
@@ -524,6 +525,135 @@ async fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
         "checked": true,
     });
     assert_eq!(shown(&api, &token).await[2], said);
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_list() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (alice, _) = register(&api, &outbox, "alice@example.com").await;
+    let (bob, _) = register(&api, &outbox, "bob@example.com").await;
+    let root = sign_in_root(&api).await;
+    const SAME: &str = "/v1/admin/ingredients/same";
+    const APART: &str = "/v1/admin/ingredients/apart";
+    const SEEN: &str = "/v1/admin/ingredients/seen";
+    let named = |items: Vec<Value>| -> Vec<(String, f64)> {
+        let named = |item: &Value| {
+            let name = item["name"].as_str().unwrap().to_owned();
+            (name, item["quantity"].as_f64().unwrap())
+        };
+        items.iter().map(named).collect()
+    };
+    let one = |name: &str, quantity: f64| (name.to_owned(), quantity);
+
+    for (token, ripe, plain) in [
+        (&alice, "Tomates bien mûres", "tomate"),
+        (&bob, "tomates bien mûres", "Tomates"),
+    ] {
+        let salad =
+            json!([{ "name": ripe, "quantity": 2 }, { "name": "Courgette", "quantity": 1 }]);
+        let sauce =
+            json!([{ "name": plain, "quantity": 3 }, { "name": "zucchini", "quantity": 1 }]);
+        for (title, ingredients) in [("Salad", salad), ("Sauce", sauce)] {
+            let id = recipe(&api, token, title, 4, ingredients).await;
+            pick(&api, token, json!({ "recipe_id": id, "servings": 4 })).await;
+        }
+    }
+    let apart = [
+        one("Courgette", 1.0),
+        one("tomate", 3.0),
+        one("Tomates bien mûres", 2.0),
+        one("zucchini", 1.0),
+    ];
+    assert_eq!(named(items(&api, &alice).await), apart);
+    let ripe = item_id(&api, &alice, "Tomates bien mûres", None).await;
+    check(&api, &alice, &ripe).await;
+
+    // Nobody but an administrator says names the same, apart or seen.
+    let body = json!({ "names": ["tomates bien mûres"], "same_as": "tomate" });
+    for (path, body) in [
+        (SAME, body.clone()),
+        (APART, json!({ "name": "tomate" })),
+        (SEEN, json!({ "names": ["tomate"] })),
+    ] {
+        let (status, _) = api.call(Method::PUT, path, None, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            api.call(Method::PUT, path, Some(&alice), Some(body)).await,
+            (StatusCode::FORBIDDEN, refusal("not_allowed"))
+        );
+    }
+    assert_eq!(named(items(&api, &alice).await), apart);
+
+    // Said once, however the names are spelled: one item for every user,
+    // named as their own recipes spell it, the first of them when they
+    // tie. Said again, nothing more is written.
+    for _ in 0..2 {
+        call(&api, &root, Method::PUT, SAME, Some(body.clone())).await;
+    }
+    let courgette = json!({ "names": ["Zucchinis"], "same_as": "COURGETTE" });
+    call(&api, &root, Method::PUT, SAME, Some(courgette)).await;
+    call(
+        &api,
+        &root,
+        Method::PUT,
+        SEEN,
+        Some(json!({ "names": ["sel"] })),
+    )
+    .await;
+    let written = evento::read::<IngredientNames>(STREAM)
+        .execute(&api.state.executor)
+        .await
+        .unwrap();
+    assert_eq!(written.len(), 3, "{written:?}");
+    let same = [one("Courgette", 2.0), one("Tomates bien mûres", 5.0)];
+    assert_eq!(named(items(&api, &alice).await), same);
+    assert_eq!(
+        named(items(&api, &bob).await),
+        [one("Courgette", 2.0), one("tomates bien mûres", 5.0)],
+        "who writes it another way reads it their way"
+    );
+    // The item is known by the name the others are the same as: what was
+    // said of the one it was is no longer said, and what is said of it is
+    // said of what all its recipes take.
+    let merged = &items(&api, &alice).await[1];
+    assert_eq!(merged["placed_as"], "tomate");
+    assert_eq!(merged["checked"], false);
+    assert_ne!(merged["id"], json!(ripe));
+    let tomato = id(merged).to_owned();
+    check(&api, &alice, &tomato).await;
+    adjust(&api, &alice, &tomato, 6.0).await;
+    let said = &items(&api, &alice).await[1];
+    assert_eq!(
+        (&said["checked"], &said["adjusted_quantity"]),
+        (&json!(true), &json!(6.0))
+    );
+
+    // Taken out of its group, a name is an item of its own again.
+    for _ in 0..2 {
+        let body = json!({ "name": "Tomates bien mûres" });
+        call(&api, &root, Method::PUT, APART, Some(body)).await;
+    }
+    assert_eq!(
+        named(items(&api, &alice).await),
+        [
+            one("Courgette", 2.0),
+            one("tomate", 3.0),
+            one("Tomates bien mûres", 2.0),
+        ]
+    );
+
+    // A body that names nothing is refused.
+    let (status, body) = api
+        .call(
+            Method::PUT,
+            SAME,
+            Some(&root),
+            Some(json!({ "names": [], "same_as": "" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 
     api.shutdown().await;
 }

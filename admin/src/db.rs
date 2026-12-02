@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-admin", &APPLIED);
 
 /// Each migration of admin, in the order they are applied.
-const APPLIED: [Migration<'static>; 5] = [
+const APPLIED: [Migration<'static>; 6] = [
         Migration::up(
             "0001_users",
             // One row per user whose account is not deleted, and nothing of
@@ -204,6 +204,40 @@ const APPLIED: [Migration<'static>; 5] = [
             // there is.
             "ALTER TABLE contact_messages ADD COLUMN resolved_at INTEGER;
             ALTER TABLE contact_messages ADD COLUMN resolved_by TEXT;",
+        ),
+        Migration::up(
+            "0006_ingredients",
+            // `ingredient_uses`: one row per name a recipe takes, as it is
+            // compared (`key`) and as the recipe spells it (`name`), for
+            // the names of all recipes to be listed with how many take
+            // each. Part of the snapshot of a recipe, as its row is.
+            //
+            // `ingredient_names`: what the administrators say of the
+            // names, in one row under the id of their one stream: each
+            // name with the one it is the same as (`same` as JSON) and
+            // those that were looked at (`seen` as JSON). The snapshot of
+            // a projection, like the others.
+            //
+            // The recipes that were there have no row for what they take:
+            // they are forgotten and their subscription starts from the
+            // first event.
+            "CREATE TABLE ingredient_uses (
+                recipe_id TEXT NOT NULL,
+                key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                PRIMARY KEY (recipe_id, key)
+            );
+            CREATE INDEX ingredient_uses_named ON ingredient_uses (key);
+            CREATE TABLE ingredient_names (
+                id TEXT NOT NULL PRIMARY KEY,
+                same TEXT NOT NULL,
+                seen TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );
+            DELETE FROM recipes;
+            DELETE FROM subscriber WHERE key = 'imkitchen-admin/recipes';
+            DELETE FROM dead_letter WHERE subscriber = 'imkitchen-admin/recipes';",
         ),
 ];
 

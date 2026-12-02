@@ -2,7 +2,8 @@
 //! picture it shows.
 //!
 //! A recipe is a projection of its stream ([`RecipeState`]) whose snapshot
-//! is its row of the `recipes` table: one row per recipe that is not
+//! is its row of the `recipes` table, and one row of `ingredient_uses` per
+//! name it takes ([`crate::ingredients`]): one row per recipe that is not
 //! deleted, kept by a projection subscription ([`subscription`]). One
 //! recipe is loaded from its row and the events written after it ([`get`]),
 //! so its page shows it as the command an administrator just handed the api
@@ -12,10 +13,10 @@ use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::recipe::{
-    self, Created, Deleted, Edited, ImageRemoved, ImageSet, Recipe as RecipeStream,
+    self, Created, Deleted, Edited, ImageRemoved, ImageSet, Recipe as RecipeStream, name,
 };
 use serde::{Deserialize, Serialize};
-use timada_core::db::{FromRow, Json, search_key};
+use timada_core::db::{FromRow, Json, execute, search_key};
 use timada_core::like_contains;
 
 use crate::db::Db;
@@ -232,48 +233,79 @@ impl<E: Executor> Snapshot<E> for RecipeState {
     }
 
     /// A deleted recipe loses its row: loading it again folds its stream
-    /// from the start, which says it is deleted.
+    /// from the start, which says it is deleted. The names it takes are
+    /// written with its row, and go with it.
     async fn take_snapshot(&self, context: &Context<'_, E>) -> anyhow::Result<()> {
         let db: Db = context.extract();
-        if self.deleted {
-            db.execute("DELETE FROM recipes WHERE id = ?1", (context.id.as_str(),))
+        let (ingredients, instructions) = (
+            Json(&self.ingredients).to_text()?,
+            Json(&self.instructions).to_text()?,
+        );
+        let written = (context.id.as_str(), self, ingredients, instructions);
+        db.write(&written, |tx, (id, recipe, ingredients, instructions)| {
+            Box::pin(async move {
+                execute(
+                    tx,
+                    "DELETE FROM ingredient_uses WHERE recipe_id = ?1",
+                    (*id,),
+                )
                 .await?;
-            return Ok(());
-        }
-        db.execute(
-            "INSERT INTO recipes (id, owner_id, title, description, ingredients, instructions,
-                prep_minutes, cook_minutes, servings, image_id, file_id, search, created_at,
-                updated_at, cursor, aggregate_version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
-             ON CONFLICT (id) DO UPDATE SET
-                title = excluded.title, description = excluded.description,
-                ingredients = excluded.ingredients, instructions = excluded.instructions,
-                prep_minutes = excluded.prep_minutes, cook_minutes = excluded.cook_minutes,
-                servings = excluded.servings, image_id = excluded.image_id,
-                file_id = excluded.file_id, search = excluded.search,
-                updated_at = excluded.updated_at, cursor = excluded.cursor,
-                aggregate_version = excluded.aggregate_version",
-            (
-                context.id.as_str(),
-                self.owner_id.as_str(),
-                self.title.as_str(),
-                self.description.as_str(),
-                Json(&self.ingredients).to_text()?,
-                Json(&self.instructions).to_text()?,
-                self.prep_minutes,
-                self.cook_minutes,
-                self.servings,
-                self.image_id.as_deref(),
-                self.file_id.as_deref(),
-                searched(&self.title, &self.ingredients),
-                self.created_at as i64,
-                self.updated_at as i64,
-                self.cursor.as_str(),
-                i64::from(self.aggregate_version),
-            ),
-        )
-        .await?;
-        Ok(())
+                if recipe.deleted {
+                    execute(tx, "DELETE FROM recipes WHERE id = ?1", (*id,)).await?;
+                    return Ok(());
+                }
+                execute(
+                    tx,
+                    "INSERT INTO recipes (id, owner_id, title, description, ingredients,
+                        instructions, prep_minutes, cook_minutes, servings, image_id, file_id,
+                        search, created_at, updated_at, cursor, aggregate_version)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                        ?16)
+                     ON CONFLICT (id) DO UPDATE SET
+                        title = excluded.title, description = excluded.description,
+                        ingredients = excluded.ingredients,
+                        instructions = excluded.instructions,
+                        prep_minutes = excluded.prep_minutes,
+                        cook_minutes = excluded.cook_minutes, servings = excluded.servings,
+                        image_id = excluded.image_id, file_id = excluded.file_id,
+                        search = excluded.search, updated_at = excluded.updated_at,
+                        cursor = excluded.cursor,
+                        aggregate_version = excluded.aggregate_version",
+                    (
+                        *id,
+                        recipe.owner_id.as_str(),
+                        recipe.title.as_str(),
+                        recipe.description.as_str(),
+                        ingredients.as_str(),
+                        instructions.as_str(),
+                        recipe.prep_minutes,
+                        recipe.cook_minutes,
+                        recipe.servings,
+                        recipe.image_id.as_deref(),
+                        recipe.file_id.as_deref(),
+                        searched(&recipe.title, &recipe.ingredients),
+                        recipe.created_at as i64,
+                        recipe.updated_at as i64,
+                        recipe.cursor.as_str(),
+                        i64::from(recipe.aggregate_version),
+                    ),
+                )
+                .await?;
+                // A name the recipe takes twice is one name it takes, as
+                // it first spells it.
+                for one in &recipe.ingredients {
+                    execute(
+                        tx,
+                        "INSERT INTO ingredient_uses (recipe_id, key, name) VALUES (?1, ?2, ?3)
+                         ON CONFLICT (recipe_id, key) DO NOTHING",
+                        (*id, name::key(&one.name), one.name.as_str()),
+                    )
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await
     }
 }
 

@@ -27,6 +27,7 @@ pub mod dishes;
 pub mod events;
 pub mod groceries;
 pub mod list;
+pub mod names;
 pub mod recipes;
 pub mod session;
 pub mod sessions;
