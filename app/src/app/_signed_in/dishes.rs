@@ -117,8 +117,22 @@ pub(crate) async fn own(cx: &Cx, id: &str) -> Result<Option<Dish>> {
 /// The recipes `ids` name among those of who reads the page, by id: one
 /// that was deleted is not among them.
 pub(crate) async fn named(cx: &Cx, ids: &[String]) -> Result<HashMap<String, RecipeRow>> {
-    let rows = read(crate::recipes::listed_own(db(cx), &account(cx).id, ids).await)?;
-    Ok(rows.into_iter().map(|row| (row.id.clone(), row)).collect())
+    let (db, owner_id) = (db(cx), account(cx).id.as_str());
+    let rows = read(crate::recipes::listed_own(db, owner_id, ids).await)?;
+    let mut named: HashMap<String, RecipeRow> =
+        rows.into_iter().map(|row| (row.id.clone(), row)).collect();
+    // On a page that follows a command, a recipe written a moment ago may
+    // have no row yet: it is read as the command left it.
+    for id in ids {
+        if named.contains_key(id) {
+            continue;
+        }
+        let loaded = crate::recipes::get_own(events(cx), db, owner_id, id);
+        if let Some(recipe) = fresh(cx, loaded, async { Ok(None) }).await? {
+            named.insert(recipe.id.clone(), RecipeRow::from(recipe));
+        }
+    }
+    Ok(named)
 }
 
 /// A dish as the list shows it.

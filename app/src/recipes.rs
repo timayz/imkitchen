@@ -312,6 +312,22 @@ impl RecipeRow {
     }
 }
 
+/// What a list shows of a recipe read whole, while the table does not hold
+/// it: it stands where it was last written.
+impl From<Recipe> for RecipeRow {
+    fn from(recipe: Recipe) -> Self {
+        Self {
+            id: recipe.id,
+            title: recipe.title,
+            prep_minutes: recipe.prep_minutes,
+            cook_minutes: recipe.cook_minutes,
+            servings: recipe.servings,
+            file_id: recipe.file_id,
+            created_at: recipe.updated_at,
+        }
+    }
+}
+
 /// A recipe, with all it says. Times are minutes, 0 when it says none.
 #[derive(Debug, Clone, FromRow, PartialEq)]
 pub struct Recipe {
