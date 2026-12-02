@@ -190,8 +190,8 @@ dish_others_more = Only the most recent are shown here: search to find another.
 dish_no_recipe_yet = You have no recipe yet, and a dish is composed of your recipes.
 dish_save = Save the dish
 
-list_meta_title = List — imkitchen
-list_title = List
+list_meta_title = Kitchen — imkitchen
+list_title = Kitchen
 list_generate = Generate my list
 list_generate_hint = Generating draws your meals at random from your dishes, as your settings say.
 list_generate_meta_title = Generate my list — imkitchen

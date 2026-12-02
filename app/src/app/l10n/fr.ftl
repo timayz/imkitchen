@@ -190,8 +190,8 @@ dish_others_more = Seules les plus récentes sont affichées ici : cherchez pour
 dish_no_recipe_yet = Vous n’avez pas encore de recette, et un plat se compose de vos recettes.
 dish_save = Enregistrer le plat
 
-list_meta_title = Liste — imkitchen
-list_title = Liste
+list_meta_title = Cuisine — imkitchen
+list_title = Cuisine
 list_generate = Générer ma liste
 list_generate_hint = Générer tire vos repas au hasard parmi vos plats, selon vos réglages.
 list_generate_meta_title = Générer ma liste — imkitchen

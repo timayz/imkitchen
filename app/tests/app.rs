@@ -93,9 +93,9 @@ const OFFLINE: &str = "/_app/offline";
 /// The screens, as their addresses, with their names in English and in
 /// French.
 const SCREENS: [(&str, &str, &str); 5] = [
+    ("/list", "Kitchen", "Cuisine"),
     ("/recipes", "Recipes", "Recettes"),
     ("/dishes", "Dishes", "Plats"),
-    ("/list", "List", "Liste"),
     ("/groceries", "Groceries", "Courses"),
     ("/settings", "Settings", "Réglages"),
 ];

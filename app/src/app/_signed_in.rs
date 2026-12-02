@@ -378,9 +378,9 @@ struct Screen {
 fn screens(cx: &Cx) -> Vec<Screen> {
     let reading = uri(cx).path();
     [
+        (href!(list::show).resolve(cx), t!(list_title)),
         (href!(recipes::list).resolve(cx), t!(recipes_title)),
         (href!(dishes::list).resolve(cx), t!(dishes_title)),
-        (href!(list::show).resolve(cx), t!(list_title)),
         (href!(groceries::show).resolve(cx), t!(groceries_title)),
         (href!(settings::show).resolve(cx), t!(settings_title)),
     ]

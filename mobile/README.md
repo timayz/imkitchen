@@ -127,7 +127,7 @@ the list is (`src/lib/listed.ts`) and kept for as long as they are on it:
 what is planned is cooked without a connection, opened before or not.
 
 A meal of the list is cooked for its servings, as the groceries were bought
-for them: the List tab hands them to `cook` (`servings`), which scales the
+for them: the Kitchen tab hands them to `cook` (`servings`), which scales the
 quantities (`takenFor`, to two decimals as `app` does) and keeps the number
 with the cooking, so that it is come back to for as many. Opened from the
 page of the recipe, it is cooked for as many as it is written for.
@@ -317,7 +317,7 @@ cd android && ./gradlew assembleDebug   # debug APK without the CLI
 
 | Bundle | Params | What |
 |---|---|---|
-| `main` | `tab?` | The sign-in form (sign in, create an account, set a new password for one forgotten) for whoever is not signed in; else the tab shell: Recipes, Dishes, List (generated once confirmed, for so many meals and people, a meal taken off), Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
+| `main` | `tab?` | The sign-in form (sign in, create an account, set a new password for one forgotten) for whoever is not signed in; else the tab shell: Kitchen (the list: generated once confirmed, for so many meals and people, a meal taken off), Recipes, Dishes, Groceries (what the list takes, checked in the shop, with or without a connection), Settings (how the list is generated, language, tutorial, name, password, the other devices, sign out); above every tab, the step of the tutorial the user is at |
 | `about` | — | Version of the app and what the host reports (platform, language, theme); in a build with the development tools, the way to the gallery |
 | `gallery` | `section?` | Development only (below): every component and every token, a section a screen |
 | `recipe` | `id` | A recipe, all it says; put on the list for so many people, edit, delete (confirmed) |
