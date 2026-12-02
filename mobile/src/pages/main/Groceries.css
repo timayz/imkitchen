@@ -10,8 +10,45 @@
   gap: var(--space-2);
 }
 
+/* The groceries aisle by aisle, each under its name. */
+.groceries__aisles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.groceries__aisle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* An item, and at its end where it is put in an aisle. */
+.grocery-line {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.grocery__place {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--color-line);
+}
+
+.grocery__place-mark {
+  font-family: var(--font-strong);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  color: var(--color-ink-muted);
+}
+
 /* An item: tall, the whole of it tapped. */
 .grocery {
+  flex: 1;
   min-height: 64px;
   gap: var(--space-4);
 }

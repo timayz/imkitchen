@@ -23,6 +23,7 @@ import { claimKitchen } from './cooking.js';
 import { keepRead, keptRead } from './reads.js';
 import {
   type Waiting,
+  overAisles,
   overList,
   overPlats,
   overSettings,
@@ -166,6 +167,40 @@ describe('a command that can wait', () => {
     expect(await keptRead<List>('list')).toEqual({ entries: [monday] });
   });
 
+  it('says nothing of an aisle or an item that was already gone', async () => {
+    fetchMock.mockResolvedValue(unreachable());
+    await say({ kind: 'aisle.rename', id: 'a1', name: 'Dairy' });
+    await say({ kind: 'item.place', item: 'flour', name: 'Flour', aisle: 'a1' });
+    await say({ kind: 'aisles.order', ids: ['a2', 'a1'] });
+
+    // The aisle was removed on another device, and the list changed.
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/aisles')
+        ? answer(204)
+        : refusal(404, 'aisle_not_found', 'This aisle does not exist.')
+    );
+    await sendWrites();
+    // The first was tried once before it waited.
+    expect(commands()).toHaveLength(4);
+    expect(await waitingWrites()).toEqual([]);
+    expect(await refusedWrites()).toEqual([]);
+  });
+
+  it('rewrites the groceries the device keeps once the api took what was said of the aisles', async () => {
+    const flour = { id: 'flour', name: 'Flour', unit: 'g', quantity: 350, checked: false };
+    store.set('groceries.items', JSON.stringify([flour]));
+    store.set('groceries.aisles', JSON.stringify([{ id: 'a1', name: 'Grocery' }]));
+    fetchMock.mockResolvedValue(answer(204));
+
+    expect(await say({ kind: 'item.place', item: 'flour', name: 'Flour', aisle: 'a1' })).toBe(
+      'sent'
+    );
+    expect(JSON.parse(store.get('groceries.items')!)).toEqual([{ ...flour, aisle_id: 'a1' }]);
+    await say({ kind: 'aisle.remove', id: 'a1' });
+    expect(JSON.parse(store.get('groceries.items')!)).toEqual([flour]);
+    expect(JSON.parse(store.get('groceries.aisles')!)).toEqual([]);
+  });
+
   it('waits for the same user to sign in again when the session ended', async () => {
     fetchMock.mockResolvedValue(unreachable());
     await say({ kind: 'list.remove', entry: 'e1' });
@@ -240,6 +275,39 @@ describe('what waits, said over what the api last said', () => {
     const deleted = waiting({ kind: 'plat.delete', id: 'p1' });
     expect(overPlats([supper], deleted)).toEqual([]);
     expect(overList({ entries: [monday, tuesday] }, deleted)).toEqual([tuesday]);
+  });
+
+  it('shows the groceries sorted as the aisles were left', () => {
+    const aisles = [
+      { id: 'a1', name: 'Grocery' },
+      { id: 'a2', name: 'Dairy' },
+      { id: 'a3', name: 'Bakery' },
+    ];
+    const item = (id: string, name: string, aisle_id?: string) => ({
+      id,
+      name,
+      checked: false,
+      ...(aisle_id ? { aisle_id } : {}),
+    });
+    const items = [item('f1', 'Flour'), item('f2', 'flour '), item('m', 'milk', 'a2')];
+    const sorted = overAisles({ items, aisles }, [
+      ...waiting({ kind: 'aisle.rename', id: 'a1', name: 'Épicerie' }),
+      // The aisles it does not name come after, as they were.
+      ...waiting({ kind: 'aisles.order', ids: ['a3', 'gone'] }),
+      // Said of the name: of the item whatever it is counted in.
+      ...waiting({ kind: 'item.place', item: 'f1', name: 'Flour', aisle: 'a1' }),
+      // An aisle that is no more takes nothing.
+      ...waiting({ kind: 'item.place', item: 'm', name: 'milk', aisle: 'gone' }),
+    ]);
+    expect(sorted.aisles.map((aisle) => aisle.name)).toEqual(['Bakery', 'Épicerie', 'Dairy']);
+    expect(sorted.items.map((one) => one.aisle_id)).toEqual(['a1', 'a1', 'a2']);
+
+    const removed = overAisles(sorted, [
+      ...waiting({ kind: 'aisle.remove', id: 'a1' }),
+      ...waiting({ kind: 'item.place', item: 'm', name: 'milk', aisle: null }),
+    ]);
+    expect(removed.aisles.map((aisle) => aisle.id)).toEqual(['a3', 'a2']);
+    expect(removed.items).toEqual([item('f1', 'Flour'), item('f2', 'flour '), item('m', 'milk')]);
   });
 
   it('shows the settings and the tutorial as they were set', () => {
