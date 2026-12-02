@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-app", &APPLIED);
 
 /// Each migration of app, in the order they are applied.
-const APPLIED: [Migration<'static>; 10] = [
+const APPLIED: [Migration<'static>; 11] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, and nothing of what it
@@ -243,6 +243,40 @@ const APPLIED: [Migration<'static>; 10] = [
                 owner_id TEXT NOT NULL PRIMARY KEY,
                 aisles TEXT NOT NULL,
                 placed TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );",
+    ),
+    Migration::up(
+        "0011_sessions",
+        // Who reads app. One row per session that has not expired, under
+        // the id of its stream (a hash of its token, which is kept
+        // nowhere): whose it is, what its device named itself, when it
+        // signed in, when it was last used and when it expires, and
+        // whether it ended. And one row per user: the address and the
+        // name app shows of them, and the last time they signed out
+        // everywhere (`revoked_at_ms`, but on the session
+        // `revoked_except`). The snapshots of two projections, like the
+        // others.
+        "CREATE TABLE sessions (
+                id TEXT NOT NULL PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                user_agent TEXT,
+                started_at INTEGER NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                last_used_at INTEGER NOT NULL,
+                ended INTEGER NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );
+            CREATE INDEX sessions_of ON sessions (user_id);
+            CREATE TABLE users (
+                id TEXT NOT NULL PRIMARY KEY,
+                email TEXT NOT NULL,
+                name TEXT NOT NULL,
+                revoked_at_ms INTEGER,
+                revoked_except TEXT,
                 cursor TEXT NOT NULL,
                 aggregate_version INTEGER NOT NULL
             );",

@@ -538,7 +538,7 @@ async fn devices(State(state): State<AppState>, session: Session) -> ApiResult<J
         .into_iter()
         .map(|row| {
             let current = row.id == current_id;
-            let (app, system) = sessions::device(row.user_agent.as_deref());
+            let (app, system) = imkitchen_aggregates::identity::device(row.user_agent.as_deref());
             Device {
                 id: row.id,
                 app,

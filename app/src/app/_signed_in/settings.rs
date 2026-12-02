@@ -10,12 +10,14 @@
 //! for the page and its language, before it: [`standing`]): what
 //! is set here is set on every device the user signs in on, the language
 //! among it ([`super::signed_in_only`] reads every page in it). The account
-//! is the api's alone: its name comes with who the session signs in, and
-//! its devices are asked of the api each time the page is read.
+//! is the api's, and app follows what it shows of it: its name comes with
+//! who the session signs in, and its devices are the sessions app holds of
+//! it ([`crate::sessions`]).
 //!
 //! Changing the list or the language is the third step of the tutorial
 //! ([`tutorial`]), which is skipped and started over from here too.
 
+use imkitchen_aggregates::identity::device as device_named;
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -29,9 +31,12 @@ use topcoat::{
 };
 
 use super::recipes::_form::Number;
-use super::{Failure, account, asking, failed, settings_of, signed_out, spoken, tutorial};
+use super::{
+    Failure, account, asking, failed, fresh, session_of, settings_of, signed_out, spoken, tutorial,
+};
 use crate::api::CommandError;
-use crate::app::{api, language, t};
+use crate::app::{api, db, events, language, t};
+use crate::sessions;
 use crate::settings::Settings;
 
 /// A part of the settings: what one form sets.
@@ -372,24 +377,6 @@ async fn delete_account(cx: &Cx, Form(posted): Form<DeletionForm>) -> Result<imp
     })
 }
 
-/// A device the account is signed in on, as `GET /v1/account/sessions`
-/// answers it.
-#[derive(Debug, Deserialize)]
-struct Device {
-    id: String,
-    app: Option<String>,
-    system: Option<String>,
-    /// Unix seconds, exact to the day.
-    last_used_at: u64,
-    current: bool,
-}
-
-/// What `GET /v1/account/sessions` answers.
-#[derive(Deserialize)]
-struct Devices {
-    sessions: Vec<Device>,
-}
-
 /// A device as the page shows it.
 struct Shown {
     id: String,
@@ -400,31 +387,44 @@ struct Shown {
     current: bool,
 }
 
-/// The devices of who reads the page, as the api holds them: `None` when
-/// it cannot be asked, and the page is shown without them.
-async fn devices(cx: &Cx) -> Result<Option<Vec<Shown>>> {
-    let language = language(cx);
-    let asked = api(cx)
-        .read::<Devices>(asking(cx, &language), &["account", "sessions"])
-        .await;
-    let devices = match asked {
-        Ok(devices) => devices.sessions,
-        Err(err) => {
-            Failure::of(cx, err)?;
-            return Ok(None);
-        }
-    };
-    let now = unix_now();
-    let shown = devices.into_iter().map(|device| Shown {
-        id: device.id,
-        name: match (device.app, device.system) {
-            (Some(app), Some(system)) => Some(format!("{app} · {system}")),
-            (name, None) | (None, name) => name,
-        },
-        days: now.saturating_sub(device.last_used_at) / (24 * 3600),
-        current: device.current,
+/// The devices of who reads the page, as app holds their sessions: the one
+/// the page is read on first, then the last used first. On a page that
+/// follows a command, as the command left them: the device just signed out
+/// is not among them.
+async fn devices(cx: &Cx) -> Result<Vec<Shown>> {
+    let (db, user_id, now) = (db(cx), account(cx).id.as_str(), unix_now());
+    let mut devices = fresh(
+        cx,
+        sessions::devices(events(cx), db, user_id, now),
+        sessions::devices_kept(db, user_id, now),
+    )
+    .await?;
+    // The session of the page signs in, whatever app holds of it: one that
+    // just signed in has no row yet.
+    let current = session_of(cx);
+    devices.retain(|device| device.id != current.id);
+    devices.sort_by(|a, b| {
+        (b.last_used_at, b.started_at, &b.id).cmp(&(a.last_used_at, a.started_at, &a.id))
     });
-    Ok(Some(shown.collect()))
+    devices.insert(0, current.clone());
+    let shown = devices.into_iter().map(|device| {
+        let current = device.id == current.id;
+        Shown {
+            name: match device_named(device.user_agent.as_deref()) {
+                (Some(app), Some(system)) => Some(format!("{app} · {system}")),
+                (name, None) | (None, name) => name.map(str::to_owned),
+            },
+            // The page is read on it now.
+            days: if current {
+                0
+            } else {
+                now.saturating_sub(device.last_used_at) / (24 * 3600)
+            },
+            id: device.id,
+            current,
+        }
+    });
+    Ok(shown.collect())
 }
 
 /// A language as its own speakers name it.
@@ -520,9 +520,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let email = account(cx).email.clone();
     let devices = devices(cx).await?;
     // Nothing to sign out elsewhere when this device is known to be alone.
-    let elsewhere = devices
-        .as_ref()
-        .is_none_or(|devices| devices.iter().any(|device| !device.current));
+    let elsewhere = devices.iter().any(|device| !device.current);
 
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
     let section = "mt-10 border-t border-line pt-2";
@@ -743,7 +741,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         </p>
                     }
                     failed(failure: device_failure)
-                    if let Some(devices) = devices {
+                    {
                         <ul class="divide-y divide-line border-y border-line">
                             for device in devices {
                                 <li

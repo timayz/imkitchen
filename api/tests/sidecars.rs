@@ -31,6 +31,7 @@ use tokio_rustls::rustls::{self, ClientConfig, RootCertStore};
 
 const WWW_TOKEN: &str = "the token of www in the tests, 32 characters";
 const ADMIN_TOKEN: &str = "the token of admin in the tests, 32 characters";
+const APP_TOKEN: &str = "the token of app in the tests, 32 characters";
 
 fn config() -> SidecarsConfig {
     SidecarsConfig {
@@ -40,7 +41,7 @@ fn config() -> SidecarsConfig {
         tokens: SidecarTokens {
             www: Some(Secret::new(WWW_TOKEN)),
             admin: Some(Secret::new(ADMIN_TOKEN)),
-            app: None,
+            app: Some(Secret::new(APP_TOKEN)),
         },
     }
 }
@@ -563,6 +564,39 @@ async fn a_sidecar_reads_its_aggregates_and_no_other() {
     let read = everything(&www).await;
     assert_eq!(read.len(), 1);
     assert_eq!(read[0].aggregate_id, soup);
+
+    // app reads who reads it, and not the hash of their password: neither
+    // when it loads a user, nor when it follows them all. admin is told
+    // the users whole.
+    let app = RemoteClient::builder(addr)
+        .token(APP_TOKEN)
+        .connect()
+        .await
+        .unwrap();
+    let registered = |events: Vec<evento::Event>| {
+        let event = events
+            .into_iter()
+            .find(|event| event.aggregate_id == alice)
+            .unwrap();
+        bitcode::decode::<EmailRegistered>(&event.data).unwrap()
+    };
+    let loaded = evento::read::<User>(&alice).execute(&app).await.unwrap();
+    let followed = everything(&app).await;
+    assert_eq!(followed.len(), 2);
+    for said in [registered(loaded), registered(followed)] {
+        assert_eq!(said.email, "alice@example.com");
+        assert_eq!(said.label, "Alice");
+        assert_eq!(said.password_hash, "");
+    }
+    assert_eq!(
+        registered(everything(&admin).await).password_hash,
+        "$argon2id$not-a-hash"
+    );
+    let err = evento::read::<EmailAccount>(&index)
+        .execute(&app)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("may not read"), "{err:#}");
 
     server.shutdown().await;
     node.cluster.shutdown().await;

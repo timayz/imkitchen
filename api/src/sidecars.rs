@@ -134,6 +134,8 @@ impl Drop for Connected {
 /// - Reads are confined to [`Sidecar::reads`]. A read that names no
 ///   aggregate is narrowed to that list; one that names an aggregate outside
 ///   it fails with the reason.
+/// - What is read is said as the sidecar is told it ([`Sidecar::told`]):
+///   app reads the users without the hashes of their passwords.
 /// - Writes are refused: a sidecar sends its commands to the HTTP routes.
 /// - The subscriber calls are refused: a sidecar keeps the cursors of its
 ///   subscriptions in its own store, and a cursor kept here would be a write
@@ -259,9 +261,11 @@ impl<E: evento::Executor> evento::Executor for ReadOnly<E> {
         to_micros: Option<u64>,
     ) -> anyhow::Result<ReadResult<Event>> {
         let aggregators = self.narrow(aggregators)?;
-        self.inner
+        let read = self
+            .inner
             .read(aggregators, routing_key, tenant, args, to_micros)
-            .await
+            .await?;
+        Ok(read.map(|event| self.sidecar.told(event)))
     }
 
     async fn latest_timestamp(

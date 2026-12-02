@@ -1,8 +1,9 @@
 //! The api over HTTP: who reads app, and what they do.
 //!
 //! app knows nobody itself: a user registers and signs in at the api, which
-//! answers a session token (`api/README.md` says how), and app asks the api
-//! whose token it is, once in a while ([`crate::accounts`]).
+//! answers a session token (`api/README.md` says how). Whose token it is,
+//! app reads from the sessions it follows ([`crate::sessions`]), not from
+//! here.
 //!
 //! app writes nothing itself either: what a user does is a command of the
 //! api's, sent with their token ([`Api::command`]). What the api refuses
@@ -148,14 +149,6 @@ pub struct Session {
     pub user: Account,
 }
 
-/// Who a token signs in, and until when (unix seconds) if it is not used
-/// again.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Me {
-    pub expires_at: u64,
-    pub user: Account,
-}
-
 /// A user, as the api tells of them.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Account {
@@ -263,9 +256,10 @@ impl Api {
         }
     }
 
-    /// Who `token` signs in: nobody once its session ended, whatever ended
-    /// it.
-    pub async fn account(&self, token: &str) -> anyhow::Result<Option<Me>> {
+    /// Tells the api the session `token` opened is in use, by asking whose
+    /// it is: the api extends a session it sees used, and notes the day.
+    /// Whether the session still signs anyone in is not what is asked.
+    pub async fn in_use(&self, token: &str) -> anyhow::Result<()> {
         let path = "/v1/account";
         let response = self
             .http
@@ -275,12 +269,7 @@ impl Api {
             .await
             .with_context(|| format!("the api does not answer at {}", self.url))?;
         match response.status() {
-            StatusCode::OK => response
-                .json()
-                .await
-                .map(Some)
-                .with_context(|| format!("{path} answered, and not an account")),
-            StatusCode::UNAUTHORIZED => Ok(None),
+            StatusCode::OK | StatusCode::UNAUTHORIZED => Ok(()),
             status => Err(anyhow!("{path} answered {status}")),
         }
     }

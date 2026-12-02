@@ -109,11 +109,10 @@ when topcoat moves its own.
 | `src/app/_app.rs`, `src/app/_app/` | What is not a page, under `/_app`: the health, and what a browser installs app and reads it without network with (`_installed.rs`: the web manifest, the service worker `worker.js`, the page it shows without a copy, and `keep.js`, which registers it). |
 | `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen, of the groceries and of what registers the service worker), served under `/_app/assets`. |
 | `src/app/l10n/` | The sentences of the pages, one Fluent file per language. |
-| `src/api.rs` | The api over HTTP: registering, signing in and out, a forgotten password, who a session is, and the commands. |
+| `src/api.rs` | The api over HTTP: registering, signing in and out, a forgotten password, and the commands. |
 | `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
-| `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
-| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/aisles.rs`, `src/settings.rs`, `src/tutorial.rs` | The read models: the subscription of each and what the pages read from it. |
+| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/aisles.rs`, `src/settings.rs`, `src/tutorial.rs`, `src/sessions.rs` | The read models: the subscription of each and what the pages read from it. |
 | `src/subscriptions.rs` | Every subscription app runs. |
 | `src/db.rs` | The store and the migrations of its tables. |
 | `Dockerfile`, `builder.Dockerfile`, `helm/` | The image and the chart app is deployed with. |
@@ -215,20 +214,30 @@ session lasts, closed or not:
 
 The two are written together and taken back together. Every page a user
 reads is declared under `src/app/_signed_in/`, which lets the session the
-browser keeps through (`signed_in_only`). Whose it is, the api says: app
-asks it, and goes by its answer for thirty seconds (`src/accounts.rs`),
-each replica for itself. It asks again on the pages that follow a command.
-A session that ended elsewhere reads that much longer, and does nothing:
-the api is handed the token with every command.
+browser keeps through (`signed_in_only`). Whose it is, app reads from its
+own store: it follows the sessions of the api and the users they sign in
+like the rest (`src/sessions.rs`), and asks the api nothing. A session is
+kept under the id of its stream, a hash of its token: the token is in the
+cookie and nowhere in the store. On the pages that follow a command, the
+session and its user are read with the events the api wrote after their
+rows, like what the page shows. A session that ended elsewhere reads until
+app followed its end, a second or two, and does nothing meanwhile: the api
+is handed the token with every command.
 
 - A browser that keeps nothing is sent to `/auth/sign-in`. Behind the
   gateway this does not happen: without the marker the main domain is www.
 - A session the api no longer knows (signed out elsewhere, expired,
   suspended), or a marker without a session, has both cookies taken back
   and the browser sent to `/`: the main domain, which is then www.
-- While the api does not answer, app goes by what it last said of the
-  session: the pages are read all the same. A session it never said
-  anything of (app just started) is a `503`, and the cookies stay.
+- While the api does not answer, app goes by what it followed of the
+  session: the pages are read all the same, by an app that just started
+  too. A session app has not followed yet (it signed in a moment ago) is
+  read from the api's events; while they are away it is a `503`, and the
+  cookies stay.
+- The api extends a session it sees used, and notes the day: it sees the
+  commands, not the pages read. app tells it once a day that a session is
+  in use (`GET /v1/account`, on its own time: no page waits for it), so a
+  user who only reads stays signed in.
 
 `POST /auth/sign-out` ends the session at the api, takes back both cookies
 and sends the browser to `/` the same way.
@@ -266,9 +275,8 @@ that posts anything keeps a third cookie, `changed`, for ten seconds, and
 the pages it reads meanwhile load the recipe, the dish, the list, the
 groceries, the settings and the tutorial they show from their row and the
 events the api wrote after it (`fresh`). Any other page is read from the
-rows alone and asks the api nothing, so it is read while the api is away;
-the one exception is `/settings`, which asks the api for the devices of the
-account and is shown without them when it cannot.
+rows alone and asks the api nothing, so it is read while the api is away:
+`/settings` with the devices of the account among them.
 
 The settings (for the language) and the tutorial (for the step above the
 page) are read once per request and together, before the page
@@ -596,8 +604,10 @@ the picture it shows (`src/recipes.rs`), and the plats, its dishes: the name
 of each, whose it is and the recipes it names (`src/dishes.rs`), the list
 of each user, the meals it names (`src/list.rs`), what each user says of
 their groceries, item by item (`src/groceries.rs`), the settings of each
-user who set some (`src/settings.rs`), and the tutorial of each user who
-did a step of it or skipped it (`src/tutorial.rs`).
+user who set some (`src/settings.rs`), the tutorial of each user who
+did a step of it or skipped it (`src/tutorial.rs`), and who reads app: the
+sessions and the users they sign in (`src/sessions.rs`). Of a user the api
+tells app all but the hash of their password (`Sidecar::told`).
 
 To show something else of imkitchen:
 

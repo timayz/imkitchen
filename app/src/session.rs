@@ -3,7 +3,8 @@
 //! The api holds the sessions; the browser holds the token of its own, in a
 //! private (encrypted, authenticated) cookie no script reads, for as long as
 //! the api says the session lasts: closing the browser does not end it.
-//! Nothing of it is kept by app.
+//! The token is kept nowhere else: what app follows of a session is under a
+//! hash of it (`crate::sessions`).
 //!
 //! Beside it goes a second cookie, the marker ([`MARKER`]): it says a
 //! session is there and nothing else. It is what the gateway in front of
