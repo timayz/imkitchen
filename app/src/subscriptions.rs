@@ -45,6 +45,52 @@ pub async fn start(executor: &Executor, db: &Db) -> Result<Vec<Subscription>> {
     ])
 }
 
+/// Handles in every subscription of app what the api wrote until now, once,
+/// and returns: the read models hold it from then on. For what fills them
+/// when it says and not on their own time, a test above all; not beside
+/// [`start`], whose workers hold the same cursors.
+pub async fn run_once(executor: &Executor, db: &Db) -> Result<()> {
+    tokio::try_join!(
+        async {
+            crate::recipes::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the recipes subscription")
+        },
+        async {
+            crate::dishes::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the dishes subscription")
+        },
+        async {
+            crate::list::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the list subscription")
+        },
+        async {
+            crate::groceries::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the groceries subscription")
+        },
+        async {
+            crate::settings::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the settings subscription")
+        },
+        async {
+            crate::tutorial::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the tutorial subscription")
+        },
+    )?;
+    Ok(())
+}
+
 /// Stops them, each once the event it is on is handled.
 pub async fn shutdown(subscriptions: Vec<Subscription>) {
     for subscription in subscriptions {

@@ -471,21 +471,43 @@ impl Api {
     }
 }
 
-/// app over the store at `path`, following the api at `addr`.
+/// app over the store at `path`, reading the events of the api at `addr`.
 struct App {
     db: Db,
     events: Events,
+    /// What follows the api on its own time, when anything does
+    /// ([`App::following`]).
     subscriptions: Vec<Subscription>,
     /// Where it asks the api over HTTP.
     api: String,
 }
 
 impl App {
+    /// app that follows the api when a test says ([`App::drain`]) and not
+    /// on its own time: what its tables hold is what the test had it
+    /// follow, whatever the machine is busy with. The api is reached: a
+    /// page that follows a command reads what the command left.
     async fn start(addr: SocketAddr, path: &Path) -> Self {
-        Self::start_with(addr, path, APP_TOKEN).await
+        let app = Self::open(addr, path, APP_TOKEN).await;
+        assert!(app.events.reached(SETTLE).await.unwrap());
+        app
     }
 
-    async fn start_with(addr: SocketAddr, path: &Path, token: &str) -> Self {
+    /// app as it runs: its subscriptions started, following the api on
+    /// their own time. A test waits for what they do ([`App::counts`]).
+    async fn following(addr: SocketAddr, path: &Path) -> Self {
+        Self::following_with(addr, path, APP_TOKEN).await
+    }
+
+    async fn following_with(addr: SocketAddr, path: &Path, token: &str) -> Self {
+        let mut app = Self::open(addr, path, token).await;
+        app.subscriptions = subscriptions::start(app.events.executor(), &app.db)
+            .await
+            .unwrap();
+        app
+    }
+
+    async fn open(addr: SocketAddr, path: &Path, token: &str) -> Self {
         drop(db::migrate(path).await.unwrap());
         let store = db::open(path).await.unwrap();
         let db = Db::from(store.clone());
@@ -498,16 +520,53 @@ impl App {
             tls_server_name: None,
         };
         let events = Events::connect(&api, store).unwrap();
-        let subscriptions = subscriptions::start(events.executor(), &db).await.unwrap();
         Self {
             db,
             events,
-            subscriptions,
+            subscriptions: Vec::new(),
             api: NOWHERE.to_owned(),
         }
     }
 
-    /// Waits until app counts `expected` recipes.
+    /// Follows all the api wrote until now into the tables, and returns
+    /// once they hold it. What the api writes on its own time after a
+    /// command (its sagas) may come later: see [`App::settles`].
+    async fn drain(&self) {
+        subscriptions::run_once(self.events.executor(), &self.db)
+            .await
+            .unwrap();
+    }
+
+    /// Follows all the api wrote until now, and counts `expected` recipes.
+    async fn holds(&self, expected: u64) {
+        self.drain().await;
+        assert_eq!(followed(&self.db).await, expected);
+    }
+
+    /// Follows the api until `check` answers, and panics past [`SETTLE`]:
+    /// for what the api writes on its own time, a moment after the command
+    /// that led to it was answered.
+    async fn settles<T, F, Fut>(&self, what: &str, mut check: F) -> T
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Option<T>>,
+    {
+        let deadline = tokio::time::Instant::now() + SETTLE;
+        loop {
+            self.drain().await;
+            if let Some(value) = check().await {
+                return value;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// Waits until app counts `expected` recipes, following on its own
+    /// time ([`App::following`]).
     async fn counts(&self, expected: u64) {
         eventually(&format!("app to count {expected} recipes"), || async {
             (followed(&self.db).await == expected).then_some(())
@@ -694,12 +753,14 @@ impl Browser {
         self.send(router, "GET", path, None).await
     }
 
-    /// The page at `path` once `shown` finds what it looks for in it: what
-    /// a page reads from the tables of app, and not of the aggregate a
-    /// command just changed, is there a moment later. Panics past
-    /// [`SETTLE`].
+    /// The page at `path` once `app` followed the api and `shown` finds
+    /// what it looks for in it: what a page reads from the tables of app,
+    /// and not of the aggregate a command just changed, is there once app
+    /// followed the command, or what the api wrote after it on its own
+    /// time. Panics past [`SETTLE`].
     async fn read_once(
         &mut self,
+        app: &App,
         router: &Router,
         path: &str,
         what: &str,
@@ -707,6 +768,7 @@ impl Browser {
     ) -> String {
         let deadline = tokio::time::Instant::now() + SETTLE;
         loop {
+            app.drain().await;
             let page = self.get(router, path).await.body;
             if shown(&page) {
                 return page;
@@ -959,7 +1021,7 @@ async fn app_counts_the_recipes_from_scratch_then_as_events_come() {
     let soup = api.write_recipe("Soup").await;
     api.write_recipe("Pancakes").await;
 
-    let app = App::start(api.addr, &dir.path().join("app.db")).await;
+    let app = App::following(api.addr, &dir.path().join("app.db")).await;
     app.counts(2).await;
 
     api.write_recipe("Tart").await;
@@ -979,7 +1041,7 @@ async fn app_that_was_away_catches_up_from_where_it_stopped() {
     let api = Api::start(dir.path()).await;
     let soup = api.write_recipe("Soup").await;
 
-    let app = App::start(api.addr, &store).await;
+    let app = App::following(api.addr, &store).await;
     app.counts(1).await;
     app.stop().await;
 
@@ -989,7 +1051,7 @@ async fn app_that_was_away_catches_up_from_where_it_stopped() {
     api.delete_recipe(&soup).await;
 
     // The same store: what it counted is there, and its cursor.
-    let app = App::start(api.addr, &store).await;
+    let app = App::following(api.addr, &store).await;
     assert_eq!(followed(&app.db).await, 1);
     app.counts(2).await;
 
@@ -1005,7 +1067,7 @@ async fn app_starts_without_the_api_and_catches_up_when_it_is_back() {
     api.stop_listening().await;
 
     // Nothing listens where app dials.
-    let app = App::start(api.addr, &dir.path().join("app.db")).await;
+    let app = App::following(api.addr, &dir.path().join("app.db")).await;
     assert!(
         !app.events
             .reached(Duration::from_millis(200))
@@ -1036,7 +1098,7 @@ async fn app_is_told_when_the_api_does_not_know_its_token() {
     let api = Api::start(dir.path()).await;
     api.write_recipe("Soup").await;
 
-    let app = App::start_with(
+    let app = App::following_with(
         api.addr,
         &dir.path().join("app.db"),
         "not the token of app, whatever its length is",
@@ -1460,7 +1522,7 @@ async fn the_home_leads_to_the_kitchen_which_is_read_from_what_app_followed() {
     api.write_recipe("Pancakes").await;
     let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
     app.api = api.serve_http().await;
-    app.counts(2).await;
+    app.holds(2).await;
     let router = app.router();
     let mut reader = Browser::signed_in(&router, "en").await;
 
@@ -2285,7 +2347,7 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     let mut cook = Browser::signed_in(&router, "en").await;
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
-    app.counts(1).await;
+    app.holds(1).await;
     let page = cook.get(&router, &format!("/recipes/{soup}")).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Soup"), "{}", page.body);
@@ -2293,7 +2355,6 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
 
     // app follows nothing from here on: what a page shows that its rows do
     // not hold, it asked the api for.
-    subscriptions::shutdown(std::mem::take(&mut app.subscriptions)).await;
     let toast = recipe_of(&api, &token, "Toast").await;
     let toast = format!("/recipes/{toast}");
     // Written elsewhere: the page is read from the rows, which do not hold
@@ -2359,7 +2420,7 @@ async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
     let crepes = answer.location.clone();
     recipe_sent_to(&answer);
     assert_eq!(cook.get(&router, &crepes).await.status, StatusCode::OK);
-    app.counts(1).await;
+    app.holds(1).await;
 
     api.stop_http().await;
     api.stop_listening().await;
@@ -2675,7 +2736,7 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     let listed = format!("data-recipe=\"{id}\"");
     let small = format!("src=\"{PICTURES}/v1/images/400/");
     let page = cook
-        .read_once(&router, RECIPES, "the recipe to be listed", |page| {
+        .read_once(&app, &router, RECIPES, "the recipe to be listed", |page| {
             page.contains(&listed) && page.contains(&small)
         })
         .await;
@@ -2843,7 +2904,7 @@ async fn what_the_api_refuses_of_a_recipe_is_said_on_its_form() {
     // Nothing was written so far.
     let page = cook.get(&router, RECIPES).await.body;
     assert!(page.contains("data-empty"), "{page}");
-    assert_eq!(followed(&app.db).await, 0);
+    app.holds(0).await;
 
     // What is not a picture is refused, and the recipe is written without
     // it: the form says both, and rewrites the recipe from then on.
@@ -2855,13 +2916,14 @@ async fn what_the_api_refuses_of_a_recipe_is_said_on_its_form() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
     assert!(page.contains("data-saved=\"without-picture\""), "{page}");
     assert!(page.contains("data-code=\"unsupported_image\""), "{page}");
-    let id = eventually("the recipe to be followed", || async {
-        let page = cook.clone().get(&router, RECIPES).await.body;
-        let from = page.find("data-recipe=\"")? + "data-recipe=\"".len();
-        let to = from + page[from..].find('"')?;
-        Some(page[from..to].to_owned())
-    })
-    .await;
+    let id = app
+        .settles("the recipe to be followed", || async {
+            let page = cook.clone().get(&router, RECIPES).await.body;
+            let from = page.find("data-recipe=\"")? + "data-recipe=\"".len();
+            let to = from + page[from..].find('"')?;
+            Some(page[from..to].to_owned())
+        })
+        .await;
     assert!(
         page.contains(&format!("action=\"/recipes/{id}/edit\"")),
         "{page}"
@@ -3075,7 +3137,7 @@ async fn a_recipe_is_its_owners_alone() {
     let soup = api.write_recipe("Soup").await;
     let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
     app.api = api.serve_http().await;
-    app.counts(1).await;
+    app.holds(1).await;
     let router = app.router();
     let mut cook = Browser::signed_in(&router, "en").await;
     let at = format!("/recipes/{soup}");
@@ -3098,7 +3160,7 @@ async fn a_recipe_is_its_owners_alone() {
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
     let answer = cook.post(&router, &format!("{at}/delete"), &[]).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
-    assert_eq!(followed(&app.db).await, 1);
+    app.holds(1).await;
 
     // Nobody reads anything of the recipes without signing in.
     for path in [RECIPES, NEW_RECIPE, IMPORT, at.as_str()] {
@@ -3134,7 +3196,7 @@ async fn the_list_of_the_recipes_is_read_a_page_at_a_time() {
             .await;
         assert_eq!(status, 201, "{body}");
     }
-    app.counts(26).await;
+    app.holds(26).await;
 
     // The most recent first, and the way to those that follow.
     let page = cook.get(&router, RECIPES).await.body;
@@ -3220,7 +3282,7 @@ async fn a_user_composes_a_dish_of_their_recipes_recomposes_it_and_deletes_it() 
     let soup = recipe_of(&api, &token, "Soup").await;
     let roast = recipe_of(&api, &token, "Roast").await;
     let tart = recipe_of(&api, &token, "Tart").await;
-    app.counts(3).await;
+    app.holds(3).await;
     let chosen = |id: &str| format!("data-chosen=\"{id}\"");
     let other = |id: &str| format!("data-other=\"{id}\"");
 
@@ -3363,14 +3425,14 @@ async fn a_user_composes_a_dish_of_their_recipes_recomposes_it_and_deletes_it() 
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook
-        .read_once(&router, &at, "the recipe to leave the dish", |page| {
+        .read_once(&app, &router, &at, "the recipe to leave the dish", |page| {
             page.contains("data-recipes=\"1\"")
         })
         .await;
     assert!(!page.contains(&recipe(&roast)), "{page}");
     // The api takes it out a moment later, and app follows.
     let left = json!([soup]).to_string();
-    eventually("the recipe to be taken out of the dish", || async {
+    app.settles("the recipe to be taken out of the dish", || async {
         let named: String = app
             .db
             .fetch_scalar("SELECT recipe_ids FROM dishes WHERE id = ?1", (id,))
@@ -3384,16 +3446,24 @@ async fn a_user_composes_a_dish_of_their_recipes_recomposes_it_and_deletes_it() 
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook
-        .read_once(&router, &at, "the last recipe to leave the dish", |page| {
-            page.contains("data-recipes=\"0\"")
-        })
+        .read_once(
+            &app,
+            &router,
+            &at,
+            "the last recipe to leave the dish",
+            |page| page.contains("data-recipes=\"0\""),
+        )
         .await;
     assert!(page.contains("This dish has no recipe left."), "{page}");
     // The list reads the dish and the recipes from the tables of app: a
     // moment later than the dish's own page.
-    cook.read_once(&router, DISHES, "the list to show no recipe", |page| {
-        link(page, &at).is_some_and(|card| card.contains("No recipe"))
-    })
+    cook.read_once(
+        &app,
+        &router,
+        DISHES,
+        "the list to show no recipe",
+        |page| link(page, &at).is_some_and(|card| card.contains("No recipe")),
+    )
     .await;
 
     // Deleted for good: the list says so, and the dish is nowhere, though
@@ -3431,7 +3501,7 @@ async fn a_recipe_becomes_a_dish_in_one_tap_and_joins_another() {
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
     let roast = recipe_of(&api, &token, "Roast").await;
-    app.counts(2).await;
+    app.holds(2).await;
     let at = format!("/recipes/{soup}");
     let roast_at = format!("/recipes/{roast}");
 
@@ -3473,7 +3543,7 @@ async fn a_recipe_becomes_a_dish_in_one_tap_and_joins_another() {
     // served last.
     let offered = format!("<option value=\"{dish}\"");
     let page = cook
-        .read_once(&router, &roast_at, "the dish to be offered", |page| {
+        .read_once(&app, &router, &roast_at, "the dish to be offered", |page| {
             page.contains(&offered)
         })
         .await;
@@ -3509,9 +3579,13 @@ async fn a_recipe_becomes_a_dish_in_one_tap_and_joins_another() {
     // The table says it too, a moment later, and a recipe that is in a
     // dish can still be made a new one of.
     let page = cook
-        .read_once(&router, &roast_at, "the recipe to name its dish", |page| {
-            page.contains(&format!("data-dish=\"{dish}\""))
-        })
+        .read_once(
+            &app,
+            &router,
+            &roast_at,
+            "the recipe to name its dish",
+            |page| page.contains(&format!("data-dish=\"{dish}\"")),
+        )
         .await;
     assert!(page.contains(">Make a new dish of it</button>"), "{page}");
     assert!(!page.contains("data-done"), "{page}");
@@ -3538,7 +3612,7 @@ async fn the_dishes_screen_tells_apart_the_recipes_that_are_in_no_dish() {
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
     let roast = recipe_of(&api, &token, "Roast").await;
-    app.counts(2).await;
+    app.holds(2).await;
     let apart = |id: &str| format!("data-apart-recipe=\"{id}\"");
     let shown = |what: &str| format!("aria-current=\"page\" data-show=\"{what}\"");
 
@@ -3589,7 +3663,7 @@ async fn the_dishes_screen_tells_apart_the_recipes_that_are_in_no_dish() {
 
     // The tables say the same a moment later, whatever the address.
     let page = cook
-        .read_once(&router, DISHES, "the dish to be listed", |page| {
+        .read_once(&app, &router, DISHES, "the dish to be listed", |page| {
             page.contains(&listed) && !page.contains(&apart(&soup))
         })
         .await;
@@ -3631,10 +3705,9 @@ async fn a_recipe_a_dish_lacks_is_written_or_imported_from_its_form() {
     let mut cook = Browser::signed_in(&router, "en").await;
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
-    app.counts(1).await;
+    app.holds(1).await;
     // app follows nothing from here on: no table holds what is written
     // below, and the pages that follow a command show it all the same.
-    subscriptions::shutdown(std::mem::take(&mut app.subscriptions)).await;
     let chosen = |id: &str| format!("data-chosen=\"{id}\"");
     // An address as a page writes it in a link.
     let linked = |address: &str| address.replace('&', "&amp;");
@@ -3788,7 +3861,7 @@ async fn what_the_api_refuses_of_a_dish_is_said_on_its_form() {
     let mut cook = Browser::signed_in(&router, "fr").await;
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soupe").await;
-    app.counts(1).await;
+    app.holds(1).await;
 
     // A dish without a name, made of nothing: each is said where it is
     // typed, in the language of the page.
@@ -3851,7 +3924,7 @@ async fn a_dish_is_its_owners_alone() {
         .unwrap();
     let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
     app.api = api.serve_http().await;
-    eventually("app to follow the dish", || async {
+    app.settles("app to follow the dish", || async {
         dishes::row_own(&app.db, "alice", &stew).await.unwrap()
     })
     .await;
@@ -3918,7 +3991,7 @@ async fn the_list_of_the_dishes_is_read_a_page_at_a_time() {
             .await;
         assert_eq!(status, 201, "{body}");
     }
-    eventually("app to follow the dishes", || async {
+    app.settles("app to follow the dishes", || async {
         let dishes: i64 = app
             .db
             .fetch_scalar("SELECT count(*) FROM dishes", ())
@@ -3927,7 +4000,7 @@ async fn the_list_of_the_dishes_is_read_a_page_at_a_time() {
         (dishes == 26).then_some(())
     })
     .await;
-    app.counts(1).await;
+    app.holds(1).await;
 
     // The most recent first, and the way to those that follow.
     let page = cook.get(&router, DISHES).await.body;
@@ -4077,7 +4150,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     let page = elsewhere
-        .read_once(&router, KITCHEN, "the language chosen", |page| {
+        .read_once(&app, &router, KITCHEN, "the language chosen", |page| {
             page.contains("<html lang=\"fr\"")
         })
         .await;
@@ -4510,7 +4583,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
         .await;
     assert_eq!(status, 201, "{body}");
     let sunday = body["id"].as_str().unwrap().to_owned();
-    app.counts(3).await;
+    app.holds(3).await;
     // The api draws from its own lists, a moment behind what was written.
     eventually("the api to list what was written", || async {
         let (_, recipes) = api
@@ -4760,12 +4833,16 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook
-        .read_once(&router, KITCHEN, "the recipe to leave the list", |page| {
-            page.contains("data-entries=\"1\"")
-        })
+        .read_once(
+            &app,
+            &router,
+            KITCHEN,
+            "the recipe to leave the list",
+            |page| page.contains("data-entries=\"1\""),
+        )
         .await;
     assert!(!page.contains("Soup"), "{page}");
-    eventually("the meal to be taken off the list", || async {
+    app.settles("the meal to be taken off the list", || async {
         let entries: String = app
             .db
             .fetch_scalar("SELECT entries FROM lists", ())
@@ -4778,9 +4855,13 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     // Generated again, in place of what it held: the page says what is
     // replaced before anything is.
     let page = cook
-        .read_once(&router, GENERATE, "the meal to be off the list", |page| {
-            page.contains("data-replaces=\"1\"")
-        })
+        .read_once(
+            &app,
+            &router,
+            GENERATE,
+            "the meal to be off the list",
+            |page| page.contains("data-replaces=\"1\""),
+        )
         .await;
     assert!(page.contains("Replace my list"), "{page}");
     // A number the api refuses is said under its field, as it was typed,
@@ -4835,7 +4916,7 @@ async fn a_list_is_its_owners_alone() {
     let mut cook = Browser::signed_in(&router, "en").await;
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
-    app.counts(1).await;
+    app.holds(1).await;
     let picked = [("servings", "3"), ("recipe_id", soup.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
@@ -4907,7 +4988,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     assert_eq!(status, 201, "{body}");
     let bread = body["id"].as_str().unwrap().to_owned();
     let toast = recipe_of(&api, &token, "Toast").await;
-    app.counts(3).await;
+    app.holds(3).await;
 
     // Cooked from the recipe.
     let at = format!("/recipes/{bread}");
@@ -5006,7 +5087,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let breakfast = body["id"].as_str().unwrap().to_owned();
     // The list names its meals as the tables of app hold them.
     let listed = format!("data-dish=\"{breakfast}\"");
-    cook.read_once(&router, DISHES, "app to follow the dish", |page| {
+    cook.read_once(&app, &router, DISHES, "app to follow the dish", |page| {
         page.contains(&listed)
     })
     .await;
@@ -5044,7 +5125,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
         .await;
     assert_eq!(status, 201, "{body}");
     let snack = body["id"].as_str().unwrap().to_owned();
-    eventually("app to follow the dish", || async {
+    app.settles("app to follow the dish", || async {
         let page = cook.clone().get(&router, &format!("/dishes/{snack}")).await;
         (page.status == StatusCode::OK).then_some(())
     })
@@ -5167,8 +5248,8 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
         .await;
     assert_eq!(status, 201, "{body}");
     let breakfast = body["id"].as_str().unwrap().to_owned();
-    app.counts(2).await;
-    eventually("app to follow the dish", || async {
+    app.holds(2).await;
+    app.settles("app to follow the dish", || async {
         let listed = cook.clone().get(&router, DISHES).await.body;
         listed.contains(&breakfast).then_some(())
     })
@@ -5271,13 +5352,14 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
         )
         .await;
     assert_eq!(status, 204, "{body}");
-    let page = eventually("app to follow what was said at the api", || async {
-        let page = cook.clone().get(&router, GROCERIES).await.body;
-        (item(&page, salt).contains("data-checked=\"true\"")
-            && item(&page, eggs).contains("data-called-for"))
-        .then_some(page)
-    })
-    .await;
+    let page = app
+        .settles("app to follow what was said at the api", || async {
+            let page = cook.clone().get(&router, GROCERIES).await.body;
+            (item(&page, salt).contains("data-checked=\"true\"")
+                && item(&page, eggs).contains("data-called-for"))
+            .then_some(page)
+        })
+        .await;
     let row = item(&page, eggs);
     assert!(row.contains("data-amount=\"6\""), "{row}");
     assert!(row.contains("data-called-for=\"3\""), "{row}");
@@ -5375,7 +5457,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
         )
         .await;
     assert!(status == 200 || status == 204, "{status}: {body}");
-    eventually("app to follow the recipe", || async {
+    app.settles("app to follow the recipe", || async {
         let page = cook.clone().get(&router, GROCERIES).await.body;
         (items(&page) == [flour.clone()] && item(&page, flour).contains("data-amount=\"600 g\""))
             .then_some(())
@@ -5462,11 +5544,12 @@ async fn groceries_whose_stream_is_full_are_followed_in_the_next_one() {
         )
         .await;
     assert_eq!(status, 201, "{body}");
-    let page = eventually("app to follow the list", || async {
-        let page = cook.clone().get(&router, GROCERIES).await.body;
-        (items(&page).len() == 2).then_some(page)
-    })
-    .await;
+    let page = app
+        .settles("app to follow the list", || async {
+            let page = cook.clone().get(&router, GROCERIES).await.body;
+            (items(&page).len() == 2).then_some(page)
+        })
+        .await;
     let shown = items(&page);
     let (flour, salt) = (&shown[0], &shown[1]);
 
@@ -5507,7 +5590,7 @@ async fn groceries_whose_stream_is_full_are_followed_in_the_next_one() {
     )
     .await;
     let db = app.db.clone();
-    eventually("app to follow the stream after the full one", || async {
+    app.settles("app to follow the stream after the full one", || async {
         let groceries = imkitchen_app::groceries::row_of(&db, timada_core::ROOT_USER_ID)
             .await
             .unwrap();
@@ -5666,7 +5749,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     let page = elsewhere
-        .read_once(&router, TUTORIAL, "the steps done", |page| {
+        .read_once(&app, &router, TUTORIAL, "the steps done", |page| {
             tutorial_at(page) == Some("settings")
         })
         .await;
@@ -5763,7 +5846,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     assert_eq!(told["skipped"], json!(false), "{told}");
     elsewhere.language = "fr".to_owned();
     let page = elsewhere
-        .read_once(&router, TUTORIAL, "the tutorial done", |page| {
+        .read_once(&app, &router, TUTORIAL, "the tutorial done", |page| {
             page.contains(">Vous avez fait le tutoriel</h2>")
         })
         .await;
@@ -5859,7 +5942,7 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     );
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     elsewhere
-        .read_once(&router, TUTORIAL, "the tutorial skipped", |page| {
+        .read_once(&app, &router, TUTORIAL, "the tutorial skipped", |page| {
             tutorial_at(page).is_none()
         })
         .await;
@@ -5896,9 +5979,13 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     let all = ["recipe", "plat", "settings", "list", "groceries"];
     assert!(steps_done(&page, &all, false), "{page}");
     elsewhere
-        .read_once(&router, RECIPES, "the tutorial started over", |page| {
-            banner_at(page) == Some("recipe")
-        })
+        .read_once(
+            &app,
+            &router,
+            RECIPES,
+            "the tutorial started over",
+            |page| banner_at(page) == Some("recipe"),
+        )
         .await;
     let page = cook.get(&router, SETTINGS).await.body;
     let tutorial = part(&page, "tutorial");
@@ -6026,7 +6113,7 @@ async fn app_keeps_nothing_of_a_user_whose_account_was_deleted() {
         .await;
     assert_eq!(status, 204, "{body}");
     // A recipe, a dish, a list, groceries, settings and a tutorial.
-    eventually("app to follow all of it", || async {
+    app.settles("app to follow all of it", || async {
         (kept_of(&app, &user_id).await == 6).then_some(())
     })
     .await;
@@ -6036,7 +6123,7 @@ async fn app_keeps_nothing_of_a_user_whose_account_was_deleted() {
         .call(reqwest::Method::DELETE, &path, Some(&root), json!({}))
         .await;
     assert_eq!(status, 204, "{body}");
-    eventually("app to keep nothing of the user", || async {
+    app.settles("app to keep nothing of the user", || async {
         (kept_of(&app, &user_id).await == 0).then_some(())
     })
     .await;
