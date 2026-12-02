@@ -1,5 +1,6 @@
-//! The pages: what a signed-in user reads ([`_signed_in`]: the home at `/`
-//! and each screen of the application at the address of its module), what
+//! The pages: what a signed-in user reads ([`_signed_in`]: each screen of
+//! the application at the address of its module, `/` leading to the
+//! kitchen), what
 //! a visitor who is not is shown ([`auth`], all of it under `/auth`), and
 //! what is not a page ([`_app`], under `/_app`): the health, for the probes,
 //! and what a browser installs app and reads it without network with.

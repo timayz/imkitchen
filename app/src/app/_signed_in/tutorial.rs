@@ -5,10 +5,11 @@
 //!
 //! It is the api's ([`crate::tutorial`] follows it), so it is the same on
 //! every device: who leaves finds it where they left it, here or elsewhere.
-//! It is shown on the home, every step with where it is done ([`steps`]),
-//! and above every other page while a step is ahead, the one the user is
-//! at ([`banner`]). It is skipped from the home (`/tutorial/skip`), and
-//! skipped or started over from the settings ([`super::settings`]).
+//! It is shown at `/tutorial`, every step with where it is done
+//! ([`steps`]), and above every other page while a step is ahead, the one
+//! the user is at ([`banner`]). It is skipped from its page
+//! (`/tutorial/skip`), and skipped or started over from the settings
+//! ([`super::settings`]).
 //!
 //! The api notes a step a moment after the command that does it: a page
 //! that hands such a command waits for the api to have noted it
@@ -25,13 +26,13 @@ use topcoat::{
     Result,
     context::{Cx, context},
     l10n::Translation,
+    metadata::Metadata,
     router::{error::see_other, href, page},
     view::{View, class, component, view},
 };
 
 use super::{
-    Failure, account, asking, dishes, failed, groceries, home, list, recipes, settings,
-    tutorial_of, welcome,
+    Failure, account, asking, dishes, failed, groceries, kitchen, recipes, settings, tutorial_of,
 };
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
@@ -93,11 +94,11 @@ fn guide(cx: &Cx, step: Step) -> Guide {
             text: t!(tutorial_list_text),
             ways: vec![
                 (
-                    href!(list::show).resolve(cx).to_string(),
+                    href!(kitchen::show).resolve(cx).to_string(),
                     t!(tutorial_list_generate),
                 ),
                 (
-                    href!(list::_pick::add).resolve(cx).to_string(),
+                    href!(kitchen::_pick::add).resolve(cx).to_string(),
                     t!(tutorial_list_pick),
                 ),
             ],
@@ -190,19 +191,42 @@ async fn asked(cx: &Cx, command: &str) -> Result<(), CommandError> {
         .await
 }
 
-/// Skips the tutorial from the home, or closes it once every step is done,
-/// and sends the browser back to the home; or says why it was not.
-#[page(POST "./skip")]
+/// `/tutorial`: every step of the tutorial of who reads the page. One who
+/// skipped it has nothing to read here, and is sent to the kitchen.
+#[page(with(Metadata::new().title(t!(tutorial_meta_title))))]
+pub async fn show(cx: &Cx) -> Result<impl View> {
+    if progress(cx).skipped {
+        return Err(see_other(href!(kitchen::show).resolve(cx)).into());
+    }
+
+    Ok(view! { whole(failure: None) })
+}
+
+/// Skips the tutorial from its page, or closes it once every step is done,
+/// and sends the browser to the kitchen; or says why it was not.
+#[page(POST "./skip", with(Metadata::new().title(t!(tutorial_meta_title))))]
 pub(crate) async fn skip(cx: &Cx) -> Result<impl View> {
     let failure = match skipped(cx).await {
-        Ok(()) => return Err(see_other(href!(home).resolve(cx)).into()),
+        Ok(()) => return Err(see_other(href!(kitchen::show).resolve(cx)).into()),
         Err(err) => Failure::of(cx, err)?,
     };
 
-    Ok(view! { welcome(failure: Some(failure)) })
+    Ok(view! { whole(failure: Some(failure)) })
 }
 
-/// A step of the tutorial, as the home shows it.
+/// The page of the tutorial, and what `failure` says of skipping it, when
+/// that was just refused.
+#[component]
+async fn whole(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
+    Ok(view! {
+        <main class="page">
+            <h1 class="h1">(t!(tutorial_heading))</h1>
+            steps(failure: failure)
+        </main>
+    })
+}
+
+/// A step of the tutorial, as its page shows it.
 struct Row {
     word: &'static str,
     number: usize,
@@ -212,7 +236,7 @@ struct Row {
     guide: Guide,
 }
 
-/// The tutorial of who reads the page, on the home: every step, those they
+/// The tutorial of who reads the page, on its page: every step, those they
 /// did and the one they are at, with where each is done; and what
 /// `failure` says of skipping it, when that was just refused. Once every
 /// step is done it says so, until it is closed. Nothing once it is skipped.
@@ -247,7 +271,7 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
     Ok(view! {
         if shown {
             <section
-                class="card mt-10 p-5 md:p-6"
+                class="card mt-6 p-5 md:p-6"
                 aria-labelledby="tutorial-title"
                 data-tutorial=(current.map_or("none", word))
             >
@@ -329,7 +353,7 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
 }
 
 /// The step of the tutorial who reads the page is at, above every page but
-/// the home: what it asks, where it is done, and the way to every step.
+/// its own: what it asks, where it is done, and the way to every step.
 /// Nothing once the tutorial is skipped or every step done.
 #[component]
 pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
@@ -337,7 +361,7 @@ pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
         .current()
         .map(|step| (word(step), number(step), guide(cx, step)));
     let total = Step::ALL.len();
-    let all = href!(home).resolve(cx).to_string();
+    let all = href!(show).resolve(cx).to_string();
 
     Ok(view! {
         if let Some((at, position, asked)) = current {

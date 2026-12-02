@@ -84,6 +84,9 @@ const REGISTER: &str = "/auth/register";
 const PASSWORD_RESET: &str = "/auth/password-reset";
 const SIGN_OUT: &str = "/auth/sign-out";
 
+/// Where who signs in is sent: the screen that holds the list.
+const KITCHEN: &str = "/kitchen";
+
 /// What a browser installs app with, the service worker that keeps what
 /// was read, and the page it shows for what was not.
 const MANIFEST: &str = "/_app/manifest.webmanifest";
@@ -93,9 +96,9 @@ const OFFLINE: &str = "/_app/offline";
 /// The screens, as their addresses, with their names in English and in
 /// French.
 const SCREENS: [(&str, &str, &str); 5] = [
+    ("/kitchen", "Kitchen", "Cuisine"),
     ("/recipes", "Recipes", "Recettes"),
     ("/dishes", "Dishes", "Plats"),
-    ("/list", "List", "Liste"),
     ("/groceries", "Groceries", "Courses"),
     ("/settings", "Settings", "Réglages"),
 ];
@@ -930,7 +933,7 @@ impl Browser {
         let answer = browser.post(router, SIGN_IN, &credentials).await;
         assert_eq!(
             answer.sent_to(),
-            (StatusCode::SEE_OTHER, "/"),
+            (StatusCode::SEE_OTHER, KITCHEN),
             "{}",
             answer.body
         );
@@ -1270,7 +1273,7 @@ async fn app_is_installed_from_any_page() {
     let (_, _, page) = get(&router, SIGN_IN, "en").await;
     assert!(page.contains(&named), "{page}");
     let mut reader = Browser::signed_in(&router, "en").await;
-    let page = reader.get(&router, "/").await.body;
+    let page = reader.get(&router, KITCHEN).await.body;
     assert!(page.contains(&named), "{page}");
 
     // It is served to a browser that sends no cookie, as a manifest.
@@ -1286,10 +1289,10 @@ async fn app_is_installed_from_any_page() {
     );
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let manifest: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    // app opens on the home, in a window of its own, over the whole main
-    // domain, on the paper of the design.
+    // app opens on the kitchen, in a window of its own, over the whole
+    // main domain, on the paper of the design.
     assert_eq!(manifest["name"], "imkitchen");
-    assert_eq!(manifest["start_url"], "/");
+    assert_eq!(manifest["start_url"], KITCHEN);
     assert_eq!(manifest["scope"], "/");
     assert_eq!(manifest["display"], "standalone");
     let paper = imkitchen_design::web::paper().unwrap();
@@ -1401,10 +1404,10 @@ async fn a_service_worker_keeps_what_was_read_for_one_user_alone() {
     assert!(!answer.body.contains("keep.js"), "{}", answer.body);
 
     // Every page of a signed-in user registers the worker and says whose
-    // it is: the home, a screen, the page of what does not exist.
+    // it is: the kitchen, another screen, the page of what does not exist.
     let mut root = Browser::signed_in(&router, "en").await;
-    let home = root.get(&router, "/").await;
-    let whose = home.reader.clone().expect("the home says whose it is");
+    let home = root.get(&router, KITCHEN).await;
+    let whose = home.reader.clone().expect("the kitchen says whose it is");
     assert!(!whose.is_empty());
     let registers = format!(
         "<script src=\"https://assets.test/keep.js\" defer=\"\" data-worker=\"{WORKER}\"></script>"
@@ -1424,7 +1427,7 @@ async fn a_service_worker_keeps_what_was_read_for_one_user_alone() {
         .fill(&router, &api, REGISTER, "alice@example.com", PASSWORD, 0)
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let hers = alice.get(&router, "/").await.reader.expect("hers");
+    let hers = alice.get(&router, KITCHEN).await.reader.expect("hers");
     assert_ne!(hers, whose);
 
     // Signing out answers nothing that is anyone's, and neither does what
@@ -1440,16 +1443,18 @@ async fn a_service_worker_keeps_what_was_read_for_one_user_alone() {
     api.shutdown().await;
 }
 
-/// The link of the navigation to `address`, when the page has one.
+/// The link of the navigation to `address`, or the first after it, when
+/// the page has one: the name of app, before it, leads to the kitchen too.
 fn link<'a>(page: &'a str, address: &str) -> Option<&'a str> {
-    let at = page.find(&format!("href=\"{address}\""))?;
+    let nav = page.find("<nav").unwrap_or_default();
+    let at = nav + page[nav..].find(&format!("href=\"{address}\""))?;
     let from = page[..at].rfind("<a ")?;
     let to = at + page[at..].find("</a>")?;
     Some(&page[from..to])
 }
 
 #[tokio::test]
-async fn the_home_is_read_from_what_app_followed() {
+async fn the_home_leads_to_the_kitchen_which_is_read_from_what_app_followed() {
     let dir = dir();
     let mut api = Api::start(dir.path()).await;
     api.write_recipe("Soup").await;
@@ -1460,18 +1465,23 @@ async fn the_home_is_read_from_what_app_followed() {
     let router = app.router();
     let mut reader = Browser::signed_in(&router, "en").await;
 
+    // `/` is no page of its own: it leads to the kitchen.
+    let answer = reader.get(&router, "/").await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN));
+
     let Answer {
         status, body: page, ..
-    } = reader.get(&router, "/").await;
+    } = reader.get(&router, KITCHEN).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         page.starts_with("<!DOCTYPE html><html lang=\"en\""),
         "{page}"
     );
-    assert!(page.contains("Your kitchen"), "{page}");
-    // The recipes app followed are someone else's: the home shows none of
-    // them, nor how many they are.
-    assert!(page.contains("data-empty=\"recipes\""), "{page}");
+    assert!(page.contains(">Kitchen</h1>"), "{page}");
+    // The recipes app followed are someone else's: the kitchen shows none
+    // of them, nor how many they are.
+    assert!(page.contains("data-empty=\"\""), "{page}");
+    assert!(!page.contains("Soup"), "{page}");
     assert!(!page.contains("kept in imkitchen"), "{page}");
     assert!(
         page.contains("href=\"https://assets.test/tailwind.css\""),
@@ -1510,8 +1520,8 @@ async fn every_screen_is_reached_from_every_other() {
     let router = app.router();
     let mut reader = Browser::signed_in(&router, "en").await;
 
-    // The home is no screen of the navigation: its name leads to it.
-    let page = reader.get(&router, "/").await.body;
+    // The tutorial is no screen of the navigation.
+    let page = reader.get(&router, TUTORIAL).await.body;
     assert!(!page.contains("aria-current=\"page\""), "{page}");
 
     for (address, name, _) in SCREENS {
@@ -1524,7 +1534,6 @@ async fn every_screen_is_reached_from_every_other() {
             "{page}"
         );
         assert!(page.contains(&format!(">{name}</h1>")), "{page}");
-        assert!(link(&page, "/").is_some(), "{page}");
         // Every screen is a link away, and the one being read says so.
         for (other, name, _) in SCREENS {
             let link = link(&page, other).unwrap_or_else(|| panic!("no {other} in {page}"));
@@ -1551,10 +1560,10 @@ async fn the_pages_are_read_in_the_language_of_the_browser() {
     let mut reader = Browser::signed_in(&router, "en").await;
 
     reader.language = "fr-FR,fr;q=0.9,en;q=0.8".to_owned();
-    let page = reader.get(&router, "/").await.body;
+    let page = reader.get(&router, KITCHEN).await.body;
     assert!(page.contains("<html lang=\"fr\""), "{page}");
-    assert!(page.contains("Votre cuisine"), "{page}");
-    assert!(page.contains("Vos dernières recettes"), "{page}");
+    assert!(page.contains(">Cuisine</h1>"), "{page}");
+    assert!(page.contains("Rien n’est encore prévu"), "{page}");
     for (address, _, name) in SCREENS {
         let link = link(&page, address).unwrap();
         assert!(link.ends_with(&format!(">{name}")), "{link}");
@@ -1568,9 +1577,9 @@ async fn the_pages_are_read_in_the_language_of_the_browser() {
 
     // English when app speaks none of the languages the browser reads.
     reader.language = "de".to_owned();
-    let page = reader.get(&router, "/").await.body;
+    let page = reader.get(&router, KITCHEN).await.body;
     assert!(page.contains("<html lang=\"en\""), "{page}");
-    assert!(page.contains("Your kitchen"), "{page}");
+    assert!(page.contains(">Kitchen</h1>"), "{page}");
 
     app.stop().await;
     api.shutdown().await;
@@ -1645,7 +1654,7 @@ async fn nobody_reads_a_page_without_signing_in() {
         "{}",
         page.body
     );
-    assert!(!page.body.contains("home-latest"), "{}", page.body);
+    assert!(!page.body.contains("data-empty"), "{}", page.body);
     // And leads back to the public pages, in the language it is read in.
     for public in ["/en", "/en/help", "/en/terms", "/en/privacy"] {
         assert!(
@@ -1816,7 +1825,7 @@ async fn a_visitor_registers_and_stays_signed_in() {
         .await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
@@ -1846,9 +1855,9 @@ async fn a_visitor_registers_and_stays_signed_in() {
     assert!(marker.starts_with("signed_in=1;"), "{marker}");
 
     // The pages are hers to read.
-    let page = alice.get(&router, "/").await;
+    let page = alice.get(&router, KITCHEN).await;
     assert_eq!(page.status, StatusCode::OK);
-    assert!(page.body.contains("Votre cuisine"), "{}", page.body);
+    assert!(page.body.contains(">Cuisine</h1>"), "{}", page.body);
     assert!(
         page.body.contains("data-account=\"alice@example.com\""),
         "{}",
@@ -1864,7 +1873,7 @@ async fn a_visitor_registers_and_stays_signed_in() {
     // Signed in, the two forms have nothing for her.
     for path in [SIGN_IN, REGISTER] {
         let answer = alice.get(&router, path).await;
-        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"), "{path}");
+        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN), "{path}");
     }
 
     // A session never goes without its marker: lost, it is written again.
@@ -2061,7 +2070,7 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         .await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
@@ -2079,7 +2088,7 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
     );
     // Signed in, the page has nothing for her.
     let answer = carol.get(&router, PASSWORD_RESET).await;
-    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN));
 
     // The new password signs her in from then on, the forgotten one does
     // not.
@@ -2102,7 +2111,7 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         .await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
@@ -2165,7 +2174,7 @@ async fn a_user_signs_in_and_out() {
         .await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
@@ -2232,9 +2241,9 @@ async fn nobody_is_let_through_while_the_api_is_away() {
     // Nothing answers where app asks who reads it.
     app.api = NOWHERE.to_owned();
     let router = app.router();
-    let answer = root.get(&router, "/").await;
+    let answer = root.get(&router, KITCHEN).await;
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(!answer.body.contains("home-latest"), "{}", answer.body);
+    assert!(!answer.body.contains("data-empty"), "{}", answer.body);
     assert!(
         root.keeps("session") && root.keeps(MARKER),
         "the session is kept for later"
@@ -2365,12 +2374,12 @@ async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
 
     // Any other page asks it nothing.
     cook.forgets(CHANGED);
-    for path in ["/", RECIPES, crepes.as_str()] {
+    for path in [RECIPES, crepes.as_str()] {
         let page = cook.get(&router, path).await;
         assert_eq!(page.status, StatusCode::OK, "{path}");
         assert!(page.body.contains("Crêpes"), "{path}: {}", page.body);
     }
-    for path in [DISHES, LIST, GROCERIES, NEW_RECIPE] {
+    for path in [DISHES, KITCHEN, GROCERIES, NEW_RECIPE] {
         assert_eq!(
             cook.get(&router, path).await.status,
             StatusCode::OK,
@@ -3702,11 +3711,11 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     let page = elsewhere
-        .read_once(&router, "/", "the language chosen", |page| {
+        .read_once(&router, KITCHEN, "the language chosen", |page| {
             page.contains("<html lang=\"fr\"")
         })
         .await;
-    assert!(page.contains(">Votre cuisine</h1>"), "{page}");
+    assert!(page.contains(">Cuisine</h1>"), "{page}");
 
     // A language the api does not speak is refused, and nothing changes.
     let Answer {
@@ -4044,9 +4053,8 @@ async fn a_user_signs_a_device_out_and_deletes_their_account() {
 }
 
 /// The list, and where a meal is added to it.
-const LIST: &str = "/list";
-const ADD_MEAL: &str = "/list/add";
-const GENERATE: &str = "/list/generate";
+const ADD_MEAL: &str = "/kitchen/add";
+const GENERATE: &str = "/kitchen/generate";
 
 /// The ids of the entries `page` shows, in the order it shows them.
 fn entries(page: &str) -> Vec<String> {
@@ -4081,7 +4089,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     // Nothing yet, and the two ways to fill it.
     let Answer {
         status, body: page, ..
-    } = cook.get(&router, LIST).await;
+    } = cook.get(&router, KITCHEN).await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("data-empty"), "{page}");
     assert!(page.contains("data-entries=\"0\""), "{page}");
@@ -4089,7 +4097,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(link(&page, ADD_MEAL).is_some(), "{page}");
     // Generating is asked on a page of its own: nothing on the list does it
     // in one tap.
-    assert!(!page.contains("action=\"/list/generate\""), "{page}");
+    assert!(!page.contains("action=\"/kitchen/generate\""), "{page}");
     let Answer {
         status, body: page, ..
     } = cook.get(&router, GENERATE).await;
@@ -4098,7 +4106,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
         page.contains("<title>Generate my list — imkitchen</title>"),
         "{page}"
     );
-    assert!(page.contains("action=\"/list/generate\""), "{page}");
+    assert!(page.contains("action=\"/kitchen/generate\""), "{page}");
     // As many meals, for as many, as the settings say until another number
     // is typed; an empty list has nothing to be replaced.
     assert!(tag(&page, "name=\"meals\"").contains("value=\"7\""));
@@ -4123,7 +4131,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(page.contains("data-pick=\"nothing\""), "{page}");
     assert!(link(&page, NEW_RECIPE).is_some(), "{page}");
     // The list is the screen being read on the pages under it.
-    let screen = link(&page, LIST).unwrap();
+    let screen = link(&page, KITCHEN).unwrap();
     assert!(screen.contains("aria-current=\"page\""), "{screen}");
 
     // Three recipes, two of them composed into a dish.
@@ -4155,7 +4163,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/list?done=generated"),
+        (StatusCode::SEE_OTHER, "/kitchen?done=generated"),
         "{}",
         answer.body
     );
@@ -4192,7 +4200,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     // Picked by hand: the dishes and the recipes to pick among, for as
     // many as the settings say until another number is typed.
     let page = cook.get(&router, ADD_MEAL).await.body;
-    assert!(page.contains("action=\"/list/add\""), "{page}");
+    assert!(page.contains("action=\"/kitchen/add\""), "{page}");
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
     assert!(page.contains(&format!("data-dish=\"{sunday}\"")), "{page}");
     for id in [&soup, &roast, &tart] {
@@ -4222,7 +4230,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/list?done=added"),
+        (StatusCode::SEE_OTHER, "/kitchen?done=added"),
         "{}",
         answer.body
     );
@@ -4238,7 +4246,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(shown.contains("data-servings=\"2\""), "{shown}");
 
     // Replaced in its place, as a whole: by the dish, for six.
-    let replace = format!("/list/{added}/replace");
+    let replace = format!("/kitchen/{added}/replace");
     assert!(link(&page, &replace).is_some(), "{page}");
     let Answer {
         status, body: page, ..
@@ -4265,7 +4273,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     let answer = cook.post(&router, &replace, &replaced).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/list?done=replaced"),
+        (StatusCode::SEE_OTHER, "/kitchen?done=replaced"),
         "{}",
         answer.body
     );
@@ -4277,12 +4285,12 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(shown.contains("data-servings=\"6\""), "{shown}");
 
     // Taken off: the others stay, and so does what it was made from.
-    let remove = format!("/list/{added}/remove");
+    let remove = format!("/kitchen/{added}/remove");
     assert!(page.contains(&format!("action=\"{remove}\"")), "{page}");
     let answer = cook.post(&router, &remove, &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/list?done=removed"),
+        (StatusCode::SEE_OTHER, "/kitchen?done=removed"),
         "{}",
         answer.body
     );
@@ -4332,7 +4340,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     );
     let page = cook.get(&router, &answer.location).await.body;
     assert!(page.contains("data-done=\"listed\""), "{page}");
-    assert!(link(&page, LIST).is_some(), "{page}");
+    assert!(link(&page, KITCHEN).is_some(), "{page}");
     // And a dish, for as many as the settings say when nothing is typed.
     let (sunday_page, sunday_listed) = (
         format!("/dishes/{sunday}"),
@@ -4355,7 +4363,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     );
     let page = cook.get(&router, &answer.location).await.body;
     assert!(page.contains("data-done=\"listed\""), "{page}");
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     let listed = entries(&page);
     assert_eq!(listed[..2], generated[..], "{page}");
     assert_eq!(listed.len(), 4, "{page}");
@@ -4373,7 +4381,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
     for added in &listed[2..] {
         let answer = cook
-            .post(&router, &format!("/list/{added}/remove"), &[])
+            .post(&router, &format!("/kitchen/{added}/remove"), &[])
             .await;
         assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     }
@@ -4386,7 +4394,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook
-        .read_once(&router, LIST, "the recipe to leave the list", |page| {
+        .read_once(&router, KITCHEN, "the recipe to leave the list", |page| {
             page.contains("data-entries=\"1\"")
         })
         .await;
@@ -4419,14 +4427,14 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(page.contains("data-field=\"meals\""), "{page}");
     assert!(tag(&page, "name=\"meals\"").contains("value=\"0\""));
     assert!(tag(&page, "name=\"servings\"").contains("value=\"3\""));
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     assert_eq!(entries(&page).len(), 1, "{page}");
     assert!(page.contains("data-servings=\"4\""), "{page}");
     // For this once, for three: the settings stay as they were.
     let asked = [("meals", "5"), ("servings", "3")];
     let answer = cook.post(&router, GENERATE, &asked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     assert!(page.contains("data-entries=\"1\""), "{page}");
     assert!(page.contains("data-kind=\"dish\""), "{page}");
     assert!(page.contains("data-servings=\"3\""), "{page}");
@@ -4435,7 +4443,7 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     assert!(tag(&page, "name=\"servings\"").contains("value=\"4\""));
 
     // Nobody reads or fills a list without signing in.
-    for path in [LIST, GENERATE, ADD_MEAL, replace.as_str()] {
+    for path in [KITCHEN, GENERATE, ADD_MEAL, replace.as_str()] {
         let (status, location, _) = get(&router, path, "en").await;
         assert_eq!(
             (status, location.as_str()),
@@ -4465,7 +4473,7 @@ async fn a_list_is_its_owners_alone() {
     let picked = [("servings", "3"), ("recipe_id", soup.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     let mine = entries(&page);
     assert_eq!(mine.len(), 1, "{page}");
 
@@ -4476,7 +4484,7 @@ async fn a_list_is_its_owners_alone() {
         .fill(&router, &api, REGISTER, "alice@example.com", PASSWORD, 0)
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let page = alice.get(&router, LIST).await.body;
+    let page = alice.get(&router, KITCHEN).await.body;
     assert!(page.contains("data-empty"), "{page}");
     assert!(!page.contains("Soup"), "{page}");
     let page = alice.get(&router, ADD_MEAL).await.body;
@@ -4486,7 +4494,7 @@ async fn a_list_is_its_owners_alone() {
     } = alice.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
     assert!(page.contains("data-field=\"meal\""), "{page}");
-    let theirs = format!("/list/{}", mine[0]);
+    let theirs = format!("/kitchen/{}", mine[0]);
     assert_eq!(
         alice
             .get(&router, &format!("{theirs}/replace"))
@@ -4496,7 +4504,7 @@ async fn a_list_is_its_owners_alone() {
     );
     let answer = alice.post(&router, &format!("{theirs}/remove"), &[]).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     assert_eq!(entries(&page), mine, "{page}");
 
     app.stop().await;
@@ -4616,7 +4624,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let picked = [("servings", "2"), ("recipe_id", bread.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     let for_two = format!("{cooking}?servings=2");
     assert!(link(&page, &for_two).is_some(), "{page}");
     let page = cook.get(&router, &for_two).await.body;
@@ -4639,7 +4647,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let picked = [("servings", "6"), ("dish_id", breakfast.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    let page = cook.get(&router, LIST).await.body;
+    let page = cook.get(&router, KITCHEN).await.body;
     let asked = format!("/dishes/{breakfast}/cook?servings=6");
     assert!(link(&page, &asked).is_some(), "{page}");
     let Answer {
@@ -4759,7 +4767,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     );
     assert!(page.contains("data-empty"), "{page}");
     assert!(page.contains("data-items=\"0\""), "{page}");
-    assert!(link(&page, LIST).is_some(), "{page}");
+    assert!(link(&page, KITCHEN).is_some(), "{page}");
 
     // Two recipes that take flour, one of them part of a dish.
     let write = |recipe: Value| async {
@@ -4924,11 +4932,11 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     // The groceries are the list's as it stands: the dish taken off, its
     // eggs are no longer to buy, and the flour, of which the list calls
     // for less, is to buy again.
-    let listed = cook.get(&router, LIST).await.body;
+    let listed = cook.get(&router, KITCHEN).await.body;
     let meals = entries(&listed);
     assert_eq!(meals.len(), 2, "{listed}");
     let answer = cook
-        .post(&router, &format!("/list/{}/remove", meals[1]), &[])
+        .post(&router, &format!("/kitchen/{}/remove", meals[1]), &[])
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = cook.get(&router, GROCERIES).await.body;
@@ -5172,11 +5180,12 @@ async fn groceries_whose_stream_is_full_are_followed_in_the_next_one() {
     api.shutdown().await;
 }
 
-/// Where the tutorial is skipped from the home.
+/// The page of the tutorial, and where it is skipped from it.
+const TUTORIAL: &str = "/tutorial";
 const SKIP_TUTORIAL: &str = "/tutorial/skip";
 
 /// The banner of `page`: the step of the tutorial the reader is at, above
-/// the pages but the home.
+/// the pages but its own.
 fn banner(page: &str) -> Option<&str> {
     let at = page.find("data-tutorial-banner=\"")?;
     let from = page[..at].rfind("<aside")?;
@@ -5190,15 +5199,15 @@ fn banner_at(page: &str) -> Option<&str> {
     Some(&page[from..from + page[from..].find('"')?])
 }
 
-/// The step the tutorial on the home says the reader is at (`none` once
-/// every step is done), when the home shows it.
+/// The step the page of the tutorial says the reader is at (`none` once
+/// every step is done), when it shows it.
 fn tutorial_at(page: &str) -> Option<&str> {
     let marker = "data-tutorial=\"";
     let from = page.find(marker)? + marker.len();
     Some(&page[from..from + page[from..].find('"')?])
 }
 
-/// What the tutorial on the home shows of `step`.
+/// What the page of the tutorial shows of `step`.
 fn step<'a>(page: &'a str, step: &str) -> &'a str {
     let at = page
         .find(&format!("data-tutorial-step=\"{step}\""))
@@ -5207,7 +5216,7 @@ fn step<'a>(page: &'a str, step: &str) -> &'a str {
     &page[from..at + page[at..].find("</li>").unwrap()]
 }
 
-/// Whether the home shows each of `steps` done (`true`) or ahead.
+/// Whether the page of the tutorial shows each of `steps` done (`true`) or ahead.
 fn steps_done(page: &str, steps: &[&str], done: bool) -> bool {
     let marker = format!("data-completed=\"{done}\"");
     steps.iter().all(|word| step(page, word).contains(&marker))
@@ -5233,9 +5242,14 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     let token = api.root_token().await;
     let all = ["recipe", "plat", "settings", "list", "groceries"];
 
-    // Every step ahead: the home shows them all, the first where it leads
+    // Every step ahead: its page shows them all, the first where it leads
     // to, and the way to skip them.
-    let page = cook.get(&router, "/").await.body;
+    let page = cook.get(&router, TUTORIAL).await.body;
+    assert!(
+        page.contains("<title>Tutorial — imkitchen</title>"),
+        "{page}"
+    );
+    assert!(page.contains(">Tutorial</h1>"), "{page}");
     assert_eq!(tutorial_at(&page), Some("recipe"), "{page}");
     assert!(page.contains(">Get started</h2>"), "{page}");
     assert!(steps_done(&page, &all, false), "{page}");
@@ -5252,15 +5266,18 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
         page.contains(&format!("action=\"{SKIP_TUTORIAL}\"")),
         "{page}"
     );
-    // The home has the whole tutorial, and no banner: the other pages have
-    // the step the reader is at, where it is done and the way home.
+    // Its page has the whole tutorial, and no banner: the other pages have
+    // the step the reader is at, where it is done and the way to them all.
     assert_eq!(banner(&page), None, "{page}");
     let page = cook.get(&router, RECIPES).await.body;
     let at = banner(&page).unwrap();
     assert!(at.contains("data-tutorial-banner=\"recipe\""), "{at}");
     assert!(at.contains(&format!("href=\"{NEW_RECIPE}\"")), "{at}");
     assert!(at.contains(&format!("href=\"{IMPORT}\"")), "{at}");
-    assert!(at.contains("href=\"/\""), "{at}");
+    assert!(at.contains(&format!("href=\"{TUTORIAL}\"")), "{at}");
+    // The kitchen, where who signs in lands, is one of them.
+    let page = cook.get(&router, KITCHEN).await.body;
+    assert_eq!(banner_at(&page), Some("recipe"), "{page}");
 
     // A recipe written: the page the browser is sent to leads to the next
     // step, which the api noted a moment after the recipe.
@@ -5283,7 +5300,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     // later.
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     let page = elsewhere
-        .read_once(&router, "/", "the steps done", |page| {
+        .read_once(&router, TUTORIAL, "the steps done", |page| {
             tutorial_at(page) == Some("settings")
         })
         .await;
@@ -5327,7 +5344,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/list?done=generated"),
+        (StatusCode::SEE_OTHER, "/kitchen?done=generated"),
         "{}",
         answer.body
     );
@@ -5337,7 +5354,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     assert!(at.contains(&format!("href=\"{GROCERIES}\"")), "{at}");
 
     // An item of the groceries checked: the last step. No page shows a step
-    // any more, and the home says the tutorial is done, until it is
+    // any more, and its page says the tutorial is done, until it is
     // closed.
     let page = cook.get(&router, GROCERIES).await.body;
     let shown = items(&page);
@@ -5356,7 +5373,7 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     );
     let page = cook.get(&router, GROCERIES).await.body;
     assert_eq!(banner(&page), None, "{page}");
-    let page = cook.get(&router, "/").await.body;
+    let page = cook.get(&router, TUTORIAL).await.body;
     assert_eq!(tutorial_at(&page), Some("none"), "{page}");
     assert!(
         page.contains(">You went through the tutorial</h2>"),
@@ -5380,22 +5397,23 @@ async fn a_new_user_is_walked_through_the_tutorial_by_what_they_do() {
     assert_eq!(told["skipped"], json!(false), "{told}");
     elsewhere.language = "fr".to_owned();
     let page = elsewhere
-        .read_once(&router, "/", "the tutorial done", |page| {
+        .read_once(&router, TUTORIAL, "the tutorial done", |page| {
             page.contains(">Vous avez fait le tutoriel</h2>")
         })
         .await;
     assert!(page.contains("Fermer le tutoriel"), "{page}");
 
-    // Closed: the home shows it no more, and the settings start it over.
+    // Closed: the browser is sent to the kitchen, its page has nothing left
+    // to show and leads there too, and the settings start it over.
     let answer = cook.post(&router, SKIP_TUTORIAL, &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
-    let page = cook.get(&router, "/").await.body;
-    assert_eq!(tutorial_at(&page), None, "{page}");
+    let answer = cook.get(&router, TUTORIAL).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN));
     let page = cook.get(&router, SETTINGS).await.body;
     let tutorial = part(&page, "tutorial");
     assert!(tutorial.contains("data-state=\"completed\""), "{tutorial}");
@@ -5426,7 +5444,10 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     let page = cook.get(&router, SETTINGS).await.body;
     let tutorial = part(&page, "tutorial");
     assert!(tutorial.contains("data-state=\"under_way\""), "{tutorial}");
-    assert!(tutorial.contains("href=\"/\""), "{tutorial}");
+    assert!(
+        tutorial.contains(&format!("href=\"{TUTORIAL}\"")),
+        "{tutorial}"
+    );
     assert!(
         tutorial.contains("action=\"/settings/tutorial/skip\""),
         "{tutorial}"
@@ -5472,10 +5493,12 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     );
     let mut elsewhere = Browser::signed_in(&router, "en").await;
     elsewhere
-        .read_once(&router, "/", "the tutorial skipped", |page| {
+        .read_once(&router, TUTORIAL, "the tutorial skipped", |page| {
             tutorial_at(page).is_none()
         })
         .await;
+    let answer = elsewhere.get(&router, TUTORIAL).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN));
     let page = elsewhere.get(&router, RECIPES).await.body;
     assert_eq!(banner(&page), None, "{page}");
     let (_, told) = api
@@ -5494,15 +5517,15 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
     );
 
     // Started over: no step is done, the recipe written before included,
-    // and the browser is sent to the first one.
+    // and the browser is sent to its page, where the first one is.
     let answer = cook.post(&router, "/settings/tutorial/restart", &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, TUTORIAL),
         "{}",
         answer.body
     );
-    let page = cook.get(&router, "/").await.body;
+    let page = cook.get(&router, TUTORIAL).await.body;
     assert_eq!(tutorial_at(&page), Some("recipe"), "{page}");
     let all = ["recipe", "plat", "settings", "list", "groceries"];
     assert!(steps_done(&page, &all, false), "{page}");
@@ -5519,16 +5542,16 @@ async fn the_tutorial_is_skipped_and_started_over_from_the_settings() {
         "{tutorial}"
     );
 
-    // Skipped from the home: the browser is sent back to it.
+    // Skipped from its page: the browser is sent to the kitchen.
     let answer = cook.post(&router, SKIP_TUTORIAL, &[]).await;
     assert_eq!(
         answer.sent_to(),
-        (StatusCode::SEE_OTHER, "/"),
+        (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
-    let page = cook.get(&router, "/").await.body;
-    assert_eq!(tutorial_at(&page), None, "{page}");
+    let answer = cook.get(&router, TUTORIAL).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, KITCHEN));
     let page = cook.get(&router, SETTINGS).await.body;
     assert!(
         part(&page, "tutorial").contains("data-state=\"skipped\""),

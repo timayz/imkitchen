@@ -1,7 +1,8 @@
 //! What a signed-in user reads: every page of app but those of [`auth`].
-//! `/` is the home, and each screen of the application (the recipes, the
-//! dishes, the list, the groceries, the settings) is at the address of its
-//! module below.
+//! Each screen of the application (the kitchen, which holds the list, the
+//! recipes, the dishes, the groceries, the settings) is at the address of
+//! its module below. `/` is none of them: it leads to the kitchen, the
+//! screen opened most.
 //!
 //! The module adds nothing to the addresses of its pages (its name starts
 //! with `_`). What it adds is who may read them: whatever is declared here
@@ -30,14 +31,14 @@
 //! One layout serves the desktop and the phone: the navigation between the
 //! screens is a column beside the page where there is room for one, and a
 //! bar under it where there is not. While the reader goes through the
-//! tutorial, the step they are at is above every page but the home, where
-//! the whole tutorial is ([`tutorial`]).
+//! tutorial, the step they are at is above every page but the tutorial's
+//! own, where every step is ([`tutorial`]).
 //!
 //! [`auth`]: super::auth
 
 pub mod dishes;
 pub mod groceries;
-pub mod list;
+pub mod kitchen;
 pub mod recipes;
 pub mod settings;
 pub mod tutorial;
@@ -378,9 +379,9 @@ struct Screen {
 fn screens(cx: &Cx) -> Vec<Screen> {
     let reading = uri(cx).path();
     [
+        (href!(kitchen::show).resolve(cx), t!(list_title)),
         (href!(recipes::list).resolve(cx), t!(recipes_title)),
         (href!(dishes::list).resolve(cx), t!(dishes_title)),
-        (href!(list::show).resolve(cx), t!(list_title)),
         (href!(groceries::show).resolve(cx), t!(groceries_title)),
         (href!(settings::show).resolve(cx), t!(settings_title)),
     ]
@@ -403,13 +404,17 @@ fn screens(cx: &Cx) -> Vec<Screen> {
 async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let email = account(cx).email.clone();
     let screens = screens(cx);
-    let brand = href!(home).resolve(cx).to_string();
+    let brand = href!(kitchen::show).resolve(cx).to_string();
     let back = brand.clone();
-    // The home shows the whole tutorial, and so does skipping it when that
+    // Its page shows the whole tutorial, and so does skipping it when that
     // failed: the step the reader is at is above the other pages.
     let reading = uri(cx).path();
-    let skipping = href!(tutorial::skip).resolve(cx).to_string();
-    let whole_tutorial = reading == brand || reading == skipping;
+    let whole_tutorial = [
+        href!(tutorial::show).resolve(cx).to_string(),
+        href!(tutorial::skip).resolve(cx).to_string(),
+    ]
+    .iter()
+    .any(|address| reading == address);
     // A recipe being cooked is read from across the counter: nothing else
     // is on its page.
     let cooking = reading
@@ -500,7 +505,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                         <h1 class="state-title text-2xl">(t!(not_found_title))</h1>
                                         <p class="state-text">(t!(not_found_text))</p>
                                         <p class="mt-2">
-                                            <a class="btn" href=(back)>(t!(not_found_home))</a>
+                                            <a class="btn" href=(back)>(t!(back_to_kitchen))</a>
                                         </p>
                                     </div>
                                 </main>
@@ -515,55 +520,9 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     })
 }
 
-/// How many of their last recipes the home shows who reads it.
-const LATEST: i64 = 6;
-
-/// The home: what the application is, the tutorial of who reads it, until
-/// they skip it, and their last recipes.
+/// `/`: no page of its own. Who is signed in is sent to the kitchen, the
+/// screen they open most.
 #[page]
 pub async fn home(cx: &Cx) -> Result<impl View> {
-    Ok(view! { welcome(failure: None) })
-}
-
-/// The home, and what `failure` says of skipping the tutorial, when that
-/// was just refused.
-#[component]
-pub(crate) async fn welcome(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
-    // The last recipes of who reads the page: what the home opens on.
-    let latest: Vec<recipes::Card> =
-        read(crate::recipes::list_of(db(cx), &account(cx).id, None, None, LATEST).await)?
-            .into_iter()
-            .map(|recipe| recipes::Card::of(cx, recipe))
-            .collect();
-    let any = !latest.is_empty();
-
-    Ok(view! {
-        <main class="page max-w-5xl">
-            <h1 class="font-serif text-4xl font-semibold tracking-tight md:text-5xl">(t!(home_title))</h1>
-            <p class="lead mt-4 max-w-2xl">(t!(home_text))</p>
-            <div class="max-w-3xl">tutorial::steps(failure: failure)</div>
-            <section class="mt-12" aria-labelledby="home-latest">
-                <div class="flex flex-wrap items-end justify-between gap-3">
-                    <h2 id="home-latest" class="h2 text-2xl">(t!(home_latest))</h2>
-                    if any {
-                        <a class="link" href=(href!(recipes::list))>(t!(home_all_recipes))</a>
-                    }
-                </div>
-                if any {
-                    <div class="mt-4">recipes::cards(cards: latest)</div>
-                } else {
-                    <div class="state mt-4" data-empty="recipes">
-                        <h3 class="state-title">(t!(recipes_none_title))</h3>
-                        <p class="state-text">(t!(recipes_none))</p>
-                        <p class="mt-2 flex flex-wrap justify-center gap-3">
-                            <a class="btn" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
-                            <a class="btn btn-quiet" href=(href!(recipes::import::ask))>
-                                (t!(recipes_import))
-                            </a>
-                        </p>
-                    </div>
-                }
-            </section>
-        </main>
-    })
+    Err::<(), _>(see_other(href!(kitchen::show).resolve(cx)).into())
 }

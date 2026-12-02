@@ -29,7 +29,7 @@ use topcoat::{
 };
 
 use super::recipes::_form::Number;
-use super::{Failure, account, asking, failed, home, settings_of, signed_out, spoken, tutorial};
+use super::{Failure, account, asking, failed, settings_of, signed_out, spoken, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, language, t};
 use crate::settings::Settings;
@@ -208,12 +208,12 @@ async fn skip_tutorial(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// Starts the tutorial over, on every device, and sends the browser to the
-/// home, where its first step is.
+/// Starts the tutorial over, on every device, and sends the browser to its
+/// page, where its first step is.
 #[page(POST "./tutorial/restart", with(Metadata::new().title(t!(settings_meta_title))))]
 async fn restart_tutorial(cx: &Cx) -> Result<impl View> {
     let failure = match tutorial::restarted(cx).await {
-        Ok(()) => return Err(see_other(href!(home).resolve(cx)).into()),
+        Ok(()) => return Err(see_other(href!(tutorial::show).resolve(cx)).into()),
         Err(err) => Failure::of(cx, err)?,
     };
 
@@ -626,7 +626,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     (progress_said)
                     if under_way {
                         " "
-                        <a class="link" href=(href!(home))>(t!(settings_tutorial_continue))</a>
+                        <a class="link" href=(href!(tutorial::show))>(t!(settings_tutorial_continue))</a>
                     }
                 </p>
                 <div class="mt-6 grid gap-5">

@@ -29,7 +29,7 @@ import { Waiting, useRefused } from './Waiting.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
-const TABS = ['recipes', 'dishes', 'list', 'groceries', 'settings'] as const;
+const TABS = ['list', 'recipes', 'dishes', 'groceries', 'settings'] as const;
 
 export type TabKey = (typeof TABS)[number];
 
@@ -43,7 +43,7 @@ const ICONS: Record<TabKey, string> = {
 
 function initialTab(): TabKey {
   const tab = pageParams().tab as TabKey | undefined;
-  return tab && TABS.includes(tab) ? tab : 'recipes';
+  return tab && TABS.includes(tab) ? tab : TABS[0];
 }
 
 /** How long the api is left alone before it is asked again, while offline. */

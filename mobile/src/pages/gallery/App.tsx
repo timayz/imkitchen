@@ -322,9 +322,9 @@ const SECTIONS: { key: string; title: string; render: () => ReactNode }[] = [
         <OfflineBanner onRetry={noop} />
         <BottomTabs
           tabs={[
+            { key: 'list', label: 'Kitchen', icon: listIcon },
             { key: 'recipes', label: 'Recipes', icon: recipesIcon },
             { key: 'dishes', label: 'Dishes', icon: dishesIcon },
-            { key: 'list', label: 'List', icon: listIcon },
             { key: 'groceries', label: 'Groceries', icon: groceriesIcon },
             { key: 'settings', label: 'Settings', icon: settingsIcon },
           ]}

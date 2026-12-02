@@ -130,10 +130,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('main, signed in', () => {
-  it('opens on the recipes', async () => {
+  it('opens on the kitchen', async () => {
     const { container } = await signedInApp();
-    expect(container.querySelector(TITLE)!.textContent).toBe('Recipes');
-    expect(container.querySelector('.tab__label--active')!.textContent).toBe('Recipes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container.querySelector('.tab__label--active')!.textContent).toBe('Kitchen');
   });
 
   it('opens on the tab the container was asked for', async () => {
@@ -145,8 +145,8 @@ describe('main, signed in', () => {
   it('moves from one tab to another', async () => {
     const { container } = await signedInApp();
     tap('tab-list');
-    expect(container.querySelector(TITLE)!.textContent).toBe('List');
-    expect(container.querySelector('.tab__label--active')!.textContent).toBe('List');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container.querySelector('.tab__label--active')!.textContent).toBe('Kitchen');
   });
 
   it('keeps a tab as it was left while another is shown, and asks the api nothing for it', async () => {
@@ -166,7 +166,7 @@ describe('main, signed in', () => {
 
     fetchMock.mockClear();
     tap('tab-list');
-    expect(container.querySelector(TITLE)!.textContent).toBe('List');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
     // The same one, where it was: nothing was read again to show it.
     expect(find('list-scroll')).toBe(list);
     expect(find('list-generate-card')).not.toBeNull();
@@ -213,7 +213,7 @@ describe('main, signed in', () => {
   it('speaks French on a French device', async () => {
     lynx.__globalProps = { language: 'fr-FR' };
     const { container } = await signedInApp();
-    expect(container.querySelector(TITLE)!.textContent).toBe('Recettes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine');
   });
 
   it('is dark when the system is', async () => {
@@ -273,7 +273,7 @@ describe('main, signed in', () => {
     tap('offline-retry');
     await waitFor(() => expect(urls()).toContain('http://api.test/v1/groceries/items/salt/check'));
     await waitFor(() => expect(local.get('groceries.waiting')).toBe('{}'));
-    expect(container().querySelector(TITLE)!.textContent).toBe('Recipes');
+    expect(container().querySelector(TITLE)!.textContent).toBe('Kitchen');
   });
 
   it('shows the step of the tutorial the user is at above every tab, and leads to where it is done', async () => {
@@ -321,9 +321,10 @@ describe('main, signed in', () => {
   it('is read in the language the user chose, whatever the device speaks', async () => {
     api('fr');
     const { container } = await signedInApp();
-    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Recettes'));
+    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine'));
     expect(urls().sort()).toEqual([
       'http://api.test/v1/account',
+      'http://api.test/v1/list',
       'http://api.test/v1/settings',
       'http://api.test/v1/tutorial',
     ]);
@@ -339,7 +340,7 @@ describe('main, signed in', () => {
     );
     const { container } = render(<App />);
     await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
-    expect(container.querySelector(TITLE)!.textContent).toBe('Recettes');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine');
   });
 
   it('goes back to the language of the device once the user chose none', async () => {
@@ -348,7 +349,7 @@ describe('main, signed in', () => {
       JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
     );
     const { container } = render(<App />);
-    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Recipes'));
+    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen'));
     expect(JSON.parse(store.get('session')!).language).toBeUndefined();
   });
 

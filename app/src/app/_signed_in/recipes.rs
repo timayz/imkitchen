@@ -32,7 +32,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::list::{EntryBody, LISTED, Planned, listed, onto, planned};
+use super::kitchen::{EntryBody, LISTED, Planned, listed, onto, planned};
 use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
 use crate::recipes::{Ingredient, Instruction, Recipe, RecipeRow};

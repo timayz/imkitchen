@@ -43,15 +43,10 @@ auth_failed = This is not possible right now. Try again in a moment.
 
 command_failed = This is not possible right now. Try again in a moment.
 
-## The home
-
-home_title = Your kitchen
-home_text = Your recipes, the dishes you compose with them, your list for the week and its groceries.
-home_latest = Your latest recipes
-home_all_recipes = All the recipes
-
 ## The tutorial
 
+tutorial_meta_title = Tutorial — imkitchen
+tutorial_heading = Tutorial
 tutorial_title = Get started
 tutorial_text = Five steps through imkitchen, done with your own recipes, in any order. Leave whenever you like: imkitchen remembers where you are, on every device.
 tutorial_done_title = You went through the tutorial
@@ -190,8 +185,8 @@ dish_others_more = Only the most recent are shown here: search to find another.
 dish_no_recipe_yet = You have no recipe yet, and a dish is composed of your recipes.
 dish_save = Save the dish
 
-list_meta_title = List — imkitchen
-list_title = List
+list_meta_title = Kitchen — imkitchen
+list_title = Kitchen
 list_generate = Generate my list
 list_generate_hint = Generating draws your meals at random from your dishes, as your settings say.
 list_generate_meta_title = Generate my list — imkitchen
@@ -322,7 +317,7 @@ cook_choose = Which recipe do you cook?
 
 not_found_title = This page does not exist
 not_found_text = The address may have changed, or never was one.
-not_found_home = Back to the home
+back_to_kitchen = Back to the kitchen
 
 ## Without network
 

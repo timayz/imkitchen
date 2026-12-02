@@ -1,7 +1,7 @@
 export const en = {
   'tabs.recipes': 'Recipes',
   'tabs.dishes': 'Dishes',
-  'tabs.list': 'List',
+  'tabs.list': 'Kitchen',
   'tabs.groceries': 'Groceries',
   'tabs.settings': 'Settings',
 

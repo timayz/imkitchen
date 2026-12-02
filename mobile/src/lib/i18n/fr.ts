@@ -3,7 +3,7 @@ import type { MessageKey } from './en.js';
 export const fr: Record<MessageKey, string> = {
   'tabs.recipes': 'Recettes',
   'tabs.dishes': 'Plats',
-  'tabs.list': 'Liste',
+  'tabs.list': 'Cuisine',
   'tabs.groceries': 'Courses',
   'tabs.settings': 'Réglages',
 
