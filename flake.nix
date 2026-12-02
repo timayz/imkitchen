@@ -84,7 +84,9 @@
             '')
             mkcert
             sqlite
-            (rust-bin.stable.latest.default.override {
+            # Pinned with rust-toolchain.toml and the builder images: turso's
+            # full-text index does not build on 1.100 (#914).
+            (rust-bin.stable."1.99.0".default.override {
               extensions = [ "rust-src" "rust-analyzer" ];
             })
 

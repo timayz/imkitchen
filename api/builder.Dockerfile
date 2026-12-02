@@ -5,7 +5,7 @@
 # dependencies move. Built from the root of the repository:
 #
 #   docker build -f api/builder.Dockerfile -t timayz/imkitchen:api-builder .
-FROM rust:1.100-alpine
+FROM rust:1.99-alpine
 
 # build-base, cmake and perl build the C the crypto and WebP crates carry;
 # clang-libs is what the store's bindings generator looks for.

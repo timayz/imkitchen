@@ -1,0 +1,6 @@
+# The toolchain of CI, which reads this file; the nix shell (flake.nix) and
+# the builder images (*/builder.Dockerfile) name the same one. Held at 1.99:
+# turso's full-text index does not build on 1.100 (#914).
+[toolchain]
+channel = "1.99.0"
+components = ["rustfmt", "clippy"]
