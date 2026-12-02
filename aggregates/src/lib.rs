@@ -13,6 +13,7 @@ pub mod contact;
 pub mod groceries;
 pub mod identity;
 pub mod image;
+pub mod ingredients;
 pub mod list;
 pub mod plat;
 pub mod recipe;

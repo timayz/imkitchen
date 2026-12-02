@@ -14,7 +14,6 @@
 use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
-use imkitchen_aggregates::groceries::items::id_of;
 use imkitchen_aggregates::recipe::{
     Created, Deleted, Edited, ImageRemoved, ImageSet, Ingredient, Instruction, Recipe,
 };
@@ -277,20 +276,18 @@ impl<E: Executor> Snapshot<E> for Listed {
                 note: one.note.to_owned(),
             })
             .collect();
-        let item_ids: Vec<String> = self.ingredients.iter().map(id_of).collect();
         db.execute(
             "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
                 servings, search, created_at, updated_at, image, image_id, ingredients,
-                item_ids, cursor, aggregate_version, step_image_ids)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                ?17)
+                cursor, aggregate_version, step_image_ids)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
              ON CONFLICT (id) DO UPDATE SET
                 title = excluded.title, description = excluded.description,
                 prep_minutes = excluded.prep_minutes, cook_minutes = excluded.cook_minutes,
                 servings = excluded.servings, search = excluded.search,
                 updated_at = excluded.updated_at, image = excluded.image,
                 image_id = excluded.image_id, ingredients = excluded.ingredients,
-                item_ids = excluded.item_ids, cursor = excluded.cursor,
+                cursor = excluded.cursor,
                 aggregate_version = excluded.aggregate_version,
                 step_image_ids = excluded.step_image_ids",
             // More values than a tuple of parameters takes.
@@ -308,7 +305,6 @@ impl<E: Executor> Snapshot<E> for Listed {
                 image.map_or(Value::Null, Value::from),
                 self.image_id.as_deref().map_or(Value::Null, Value::from),
                 Value::from(Json(&taken).to_text()?),
-                Value::from(item_ids.join(" ")),
                 Value::from(self.cursor.as_str()),
                 Value::from(i64::from(self.aggregate_version)),
                 Value::from(self.step_image_ids.join(" ")),
@@ -422,7 +418,7 @@ pub async fn recipes_in(db: &Db, owner_id: &str, ids: &[String]) -> anyhow::Resu
 struct TakenRow {
     id: String,
     servings: i64,
-    ingredients: Option<Json<Vec<Taken>>>,
+    ingredients: Json<Vec<Taken>>,
 }
 
 /// What a recipe takes, and how many people that feeds.
@@ -433,34 +429,19 @@ pub struct TakenBy {
 }
 
 /// What those of the recipes `ids` that are `owner_id`'s take, in no
-/// order: those that have a row. With `item_id`, the ingredients are read
-/// of the recipes that take the item alone: the others are answered as
-/// taking nothing.
-pub async fn taken_in(
-    db: &Db,
-    owner_id: &str,
-    ids: &[String],
-    item_id: Option<&str>,
-) -> anyhow::Result<Vec<TakenBy>> {
+/// order: those that have a row.
+pub async fn taken_in(db: &Db, owner_id: &str, ids: &[String]) -> anyhow::Result<Vec<TakenBy>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
     let owner = ids.len() + 1;
-    let item = ids.len() + 2;
     let found = placeholders(ids.len());
     let mut params: Vec<&str> = ids.iter().map(String::as_str).collect();
     params.push(owner_id);
-    let taken = match item_id {
-        Some(item_id) => {
-            params.push(item_id);
-            format!("CASE WHEN instr(item_ids, ?{item}) > 0 THEN ingredients END")
-        }
-        None => "ingredients".to_owned(),
-    };
     let rows: Vec<TakenRow> = db
         .fetch_all(
             &format!(
-                "SELECT id, servings, {taken} AS ingredients
+                "SELECT id, servings, ingredients
                  FROM recipes WHERE id IN ({found}) AND owner_id = ?{owner}"
             ),
             params_from_iter(params),
@@ -470,7 +451,7 @@ pub async fn taken_in(
         .into_iter()
         .map(|row| TakenBy {
             id: row.id,
-            ingredients: row.ingredients.map(ingredients).unwrap_or_default(),
+            ingredients: ingredients(row.ingredients),
             servings: row.servings as u32,
         })
         .collect())

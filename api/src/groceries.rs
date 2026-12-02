@@ -141,20 +141,20 @@ struct ChecksBody {
 /// The item `id` of the groceries of `owner_id`, as the list now calls for
 /// it.
 ///
-/// It costs the same whatever the list holds: the list is read as this
-/// node holds it, and of its meals the ingredients of the recipes that
-/// take the item, in one read of the node's tables. A round of the cluster
-/// for each recipe would be much to pay at every tap: what is said of an
-/// item is said of the amount it is read at, and is nothing once the list
-/// calls for another, so an item read a moment late decides nothing. One
-/// the node does not know is worked out from the streams, through the
-/// cluster, before it is refused.
+/// The list is read as this node holds it, and what its meals take in
+/// one read of the node's tables: which recipes take the item depends on
+/// the names said to be the same, so the whole groceries are worked out.
+/// A round of the cluster for each recipe would be much to pay at every
+/// tap: what is said of an item is said of the amount it is read at, and
+/// is nothing once the list calls for another, so an item read a moment
+/// late decides nothing. One the node does not know is worked out from
+/// the streams, through the cluster, before it is refused.
 async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::Item> {
-    let held = items::of(&state.reads(), Some(&state.db), owner_id, Some(id)).await?;
+    let held = items::of(&state.reads(), Some(&state.db), owner_id).await?;
     if let Some(item) = held.into_iter().find(|item| item.id == id) {
         return Ok(item);
     }
-    let items = items::of(&state.executor, None, owner_id, Some(id)).await?;
+    let items = items::of(&state.executor, None, owner_id).await?;
     items
         .into_iter()
         .find(|item| item.id == id)
@@ -170,7 +170,8 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 /// scaled to the people it is cooked for, by name. The same thing is one
 /// item, of the sum, however its recipes spell it ("Tomates", "tomate")
 /// and across the units of one kind ("500 g" and "0.5 kg"), in the unit
-/// the sum reads best in. It is named as most of them spell it. Empty for
+/// the sum reads best in. So are the names an administrator said are the
+/// same thing ("courgette", "zucchini"). It is named as most of them spell it. Empty for
 /// an empty list.
 ///
 /// Each item says the aisle the user put it in (`aisle_id`), and `aisles`
@@ -186,7 +187,7 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult<Json<Groceries>> {
     let owner_id = &session.user.id;
     let reads = state.reads();
-    let items = items::of(&reads, Some(&state.db), owner_id, None).await?;
+    let items = items::of(&reads, Some(&state.db), owner_id).await?;
     let said = model::load(&reads, owner_id).await?;
     let sorted = aisles::model::load(&reads, owner_id).await?;
     let items = items
@@ -278,9 +279,9 @@ async fn check_all(
     let owner_id = &session.user.id;
     // The whole groceries once, whatever the number of items: as this
     // node holds them, and through the cluster when it does not know one.
-    let mut items = items::of(&state.reads(), Some(&state.db), owner_id, None).await?;
+    let mut items = items::of(&state.reads(), Some(&state.db), owner_id).await?;
     if !known(&items, &form.items) {
-        items = items::of(&state.executor, None, owner_id, None).await?;
+        items = items::of(&state.executor, None, owner_id).await?;
     }
     let mut said: Vec<(items::Item, bool)> = Vec::new();
     for one in &form.items {

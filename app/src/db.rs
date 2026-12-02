@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-app", &APPLIED);
 
 /// Each migration of app, in the order they are applied.
-const APPLIED: [Migration<'static>; 11] = [
+const APPLIED: [Migration<'static>; 12] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, and nothing of what it
@@ -277,6 +277,20 @@ const APPLIED: [Migration<'static>; 11] = [
                 name TEXT NOT NULL,
                 revoked_at_ms INTEGER,
                 revoked_except TEXT,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );",
+    ),
+    Migration::up(
+        "0012_ingredient_names",
+        // The names of ingredients an administrator said are the same
+        // thing, which the groceries of every user merge by: one row,
+        // under the id of their one stream, each name with the one it is
+        // the same as (`same` as JSON). The snapshot of a projection, like
+        // the others.
+        "CREATE TABLE ingredient_names (
+                id TEXT NOT NULL PRIMARY KEY,
+                same TEXT NOT NULL,
                 cursor TEXT NOT NULL,
                 aggregate_version INTEGER NOT NULL
             );",

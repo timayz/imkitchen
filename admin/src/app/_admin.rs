@@ -1,6 +1,7 @@
 //! What an administrator reads: every page of admin but the one that signs
-//! in. `/` is the dashboard; the users, the recipes, their imports, their
-//! pictures and the messages written to imkitchen each have a module below.
+//! in. `/` is the dashboard; the users, the recipes, the names of their
+//! ingredients, their imports, their pictures and the messages written to
+//! imkitchen each have a module below.
 //!
 //! Every page is read from the store of admin, which its subscriptions
 //! fill from the api's events. What an administrator does from a page is
@@ -18,6 +19,7 @@
 
 pub mod images;
 pub mod imports;
+pub mod ingredients;
 pub mod messages;
 pub mod recipes;
 pub mod users;
@@ -417,6 +419,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         (href!(dashboard).resolve(cx), "Dashboard"),
         (href!(users::list).resolve(cx), "Users"),
         (href!(recipes::list).resolve(cx), "Recipes"),
+        (href!(ingredients::list).resolve(cx), "Ingredients"),
         (href!(imports::list).resolve(cx), "Imports"),
         (href!(images::list).resolve(cx), "Pictures"),
         (href!(messages::list).resolve(cx), "Messages"),

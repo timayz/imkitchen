@@ -2136,3 +2136,188 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     admin.stop().await;
     api.shutdown().await;
 }
+
+/// The names `page` lists, as they are compared, in the order it lists
+/// them.
+fn ingredients(page: &str) -> Vec<String> {
+    let marker = "data-ingredient=\"";
+    page.match_indices(marker)
+        .map(|(at, _)| {
+            let from = at + marker.len();
+            page[from..from + page[from..].find('"').unwrap()].to_owned()
+        })
+        .collect()
+}
+
+/// What `page` shows of the name `key`.
+fn ingredient<'a>(page: &'a str, key: &str) -> &'a str {
+    let at = page
+        .find(&format!("data-ingredient=\"{key}\""))
+        .unwrap_or_else(|| panic!("no name {key} in {page}"));
+    &page[at..at + page[at..].find("</tr>").unwrap()]
+}
+
+#[tokio::test]
+async fn an_administrator_says_which_ingredients_are_the_same() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let alice = api.register("alice@example.com").await;
+    let mut recipes = Vec::new();
+    for (title, ingredient) in [
+        ("Salad", "Tomates bien mûres"),
+        ("Sauce", "tomate"),
+        ("Soup", "Tomates"),
+        ("Ratatouille", "courgette"),
+        ("Loaf", "zucchini"),
+    ] {
+        recipes.push(api.write_recipe(&alice, title, ingredient).await);
+    }
+    let mut admin = Admin::start(api.addr, &dir.path().join("admin.db")).await;
+    admin.api = api.serve_http().await;
+    let router = admin.router();
+    let has = |page: &str, what: &str| assert!(page.contains(what), "{what}: {page}");
+    let lacks = |page: &str, what: &str| assert!(!page.contains(what), "{what}: {page}");
+    eventually("admin to follow what the recipes take", || async {
+        let named = imkitchen_admin::ingredients::named(&admin.db).await.ok()?;
+        let flour = named.iter().find(|named| named.key == "flour")?;
+        (flour.recipes == 5).then_some(())
+    })
+    .await;
+    let same = || async {
+        imkitchen_api::ingredients::same(&api.executor)
+            .await
+            .unwrap()
+    };
+
+    // Nobody reads the names nor says anything of them without signing in.
+    let (status, _) = get(&router, "/ingredients").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let picked = [("name", "tomate bien mure"), ("name", "tomate")];
+    for command in ["same", "apart", "seen"] {
+        let path = format!("/ingredients/{command}");
+        let answer = Browser::default().post(&router, &path, &picked).await;
+        assert_eq!(answer.status, StatusCode::SEE_OTHER);
+        assert_eq!(answer.location, "/sign-in");
+    }
+    assert!(same().await.is_empty());
+
+    let mut root = Browser::default();
+    let credentials = [("email", ROOT_EMAIL), ("password", ROOT_PASSWORD)];
+    let answer = root.post(&router, "/sign-in", &credentials).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // Every name the recipes take, whatever its case and its plural, the
+    // most taken first, as most recipes spell it: names and counts, no
+    // user and no recipe.
+    let page = root.get(&router, "/ingredients").await.body;
+    has(&page, "href=\"/ingredients\"");
+    assert_eq!(
+        ingredients(&page),
+        [
+            "flour",
+            "tomate",
+            "courgette",
+            "tomate bien mure",
+            "zucchini"
+        ]
+    );
+    has(ingredient(&page, "flour"), "data-recipes=\"5\"");
+    let row = ingredient(&page, "tomate");
+    has(row, "data-recipes=\"2\"");
+    has(row, "data-looked-at=\"false\"");
+    has(ingredient(&page, "tomate bien mure"), "Tomates bien mûres");
+    for hidden in recipes.iter().map(String::as_str).chain([
+        alice.as_str(),
+        "alice@example.com",
+        "Salad",
+        "Ratatouille",
+    ]) {
+        lacks(&page, hidden);
+    }
+    has(&page, "data-total=\"5\"");
+
+    // Two names picked are the same thing as the most taken of them, for
+    // everybody: the api holds it, and the page says it at once.
+    let stood = [("q", ""), ("page", "1")];
+    let fields = [&picked[..], &stood[..]].concat();
+    let answer = root.post(&router, "/ingredients/same", &fields).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, "/ingredients?page=1&done=same");
+    assert_eq!(same().await.head("tomate bien mure"), "tomate");
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"same\"");
+    let row = ingredient(&page, "tomate bien mure");
+    has(row, "data-same-as=\"tomate\"");
+    has(row, "Same as tomate");
+    has(row, "data-apart=\"tomate bien mure\"");
+    let row = ingredient(&page, "tomate");
+    has(row, "Also tomate bien mure");
+    lacks(row, "data-apart");
+    // Those nobody looked at come first.
+    assert_eq!(
+        ingredients(&page),
+        [
+            "flour",
+            "courgette",
+            "zucchini",
+            "tomate",
+            "tomate bien mure"
+        ]
+    );
+
+    // The one chosen is the one the others are the same as, whatever is
+    // taken most; a name looked at leaves the new ones.
+    let fields = [
+        ("name", "courgette"),
+        ("name", "zucchini"),
+        ("same_as", "zucchini"),
+    ];
+    let answer = root.post(&router, "/ingredients/same", &fields).await;
+    assert_eq!(answer.location, "/ingredients?done=same");
+    assert_eq!(same().await.head("courgette"), "zucchini");
+    let answer = root
+        .post(&router, "/ingredients/seen", &[("name", "flour")])
+        .await;
+    assert_eq!(answer.location, "/ingredients?done=seen");
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"seen\"");
+    has(ingredient(&page, "flour"), "data-looked-at=\"true\"");
+    lacks(&page, "data-new");
+    assert_eq!(ingredients(&page)[0], "flour");
+
+    // Searched, whatever the accents.
+    let page = root.get(&router, "/ingredients?q=m%C3%BBre").await.body;
+    assert_eq!(ingredients(&page), ["tomate bien mure"]);
+    has(&page, "data-total=\"1\"");
+
+    // admin follows what was said into its own row, for when the api's
+    // events are away.
+    eventually("admin to follow what was said of the names", || async {
+        let said = imkitchen_admin::ingredients::row(&admin.db).await.ok()?;
+        (said.same.head("courgette") == "zucchini" && said.seen.contains("flour")).then_some(())
+    })
+    .await;
+
+    // Taken out of its group, a name is itself again.
+    let fields = [("name", "tomate bien mure"), ("q", "tomate"), ("page", "1")];
+    let answer = root.post(&router, "/ingredients/apart", &fields).await;
+    assert_eq!(answer.location, "/ingredients?q=tomate&page=1&done=apart");
+    assert_eq!(same().await.head("tomate bien mure"), "tomate bien mure");
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"apart\"");
+    lacks(&page, "data-same-as");
+    lacks(&page, "data-group");
+
+    // One name alone is the same as nothing: nothing is said.
+    let answer = root
+        .post(&router, "/ingredients/same", &[("name", "flour")])
+        .await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    has(&answer.body, "data-not-done");
+    let answer = root.post(&router, "/ingredients/seen", &[]).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(same().await.iter().count(), 1);
+
+    admin.stop().await;
+    api.shutdown().await;
+}

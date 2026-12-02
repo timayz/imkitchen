@@ -11,7 +11,8 @@ use crate::events::Executor;
 /// its first event once it does. Keep the handles and hand them to
 /// [`shutdown`].
 pub async fn start(executor: &Executor, db: &Db) -> Result<Vec<Subscription>> {
-    // The recipes and the pictures: each row the snapshot of a projection.
+    // The recipes, the pictures and the names of ingredients: each row
+    // the snapshot of a projection.
     let mut subscriptions = vec![
         crate::recipes::subscription(db.clone())
             .supervised()
@@ -23,6 +24,11 @@ pub async fn start(executor: &Executor, db: &Db) -> Result<Vec<Subscription>> {
             .start(executor)
             .await
             .context("cannot start the images subscription")?,
+        crate::ingredients::subscription(db.clone())
+            .supervised()
+            .start(executor)
+            .await
+            .context("cannot start the ingredient names subscription")?,
     ];
     // The users, whose rows several streams make, and the imports and the
     // messages, a row for each event.

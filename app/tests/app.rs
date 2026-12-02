@@ -5758,6 +5758,77 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     api.shutdown().await;
 }
 
+#[tokio::test]
+async fn ingredients_said_to_be_the_same_are_one_item_as_they_are_to_the_api() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let call = |method: reqwest::Method, path: &'static str, body: Value| {
+        let (api, token) = (&api, &token);
+        async move {
+            let (status, body) = api.call(method, path, Some(token), body).await;
+            assert!(status == 200 || status == 201 || status == 204, "{body}");
+            body
+        }
+    };
+    let told = || async {
+        let body = call(reqwest::Method::GET, "/v1/groceries", json!({})).await;
+        let ids = body["items"].as_array().unwrap().iter();
+        ids.map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    for (title, name) in [("Salad", "Tomates bien mûres"), ("Sauce", "tomate")] {
+        let recipe = json!({
+            "title": title,
+            "servings": 2,
+            "ingredients": [{ "name": name, "quantity": 1 }],
+        });
+        let written = call(reqwest::Method::POST, "/v1/recipes", recipe).await;
+        let id = written["id"].as_str().unwrap().to_owned();
+        app.drain().await;
+        let picked = [("servings", "2"), ("recipe_id", id.as_str())];
+        let answer = cook.post(&router, ADD_MEAL, &picked).await;
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    }
+    app.drain().await;
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(page.contains("data-items=\"2\""), "{page}");
+    assert_eq!(items(&page), told().await, "{page}");
+
+    // Said the same by an administrator: one item, the api's own, named
+    // as the recipes of its user spell it. Read at once from the streams,
+    // then from the rows once app followed what was said.
+    let same = json!({ "names": ["tomates bien mûres"], "same_as": "tomate" });
+    call(reqwest::Method::PUT, "/v1/admin/ingredients/same", same).await;
+    for _ in 0..2 {
+        let page = cook.get(&router, GROCERIES).await.body;
+        assert!(page.contains("data-items=\"1\""), "{page}");
+        let shown = items(&page);
+        assert_eq!(shown, told().await, "{page}");
+        let row = item(&page, &shown[0]);
+        assert!(row.contains("Tomates bien mûres"), "{row}");
+        assert!(row.contains("data-amount=\"2\""), "{row}");
+        app.drain().await;
+        cook.forgets(CHANGED);
+    }
+
+    // Taken back: two items again.
+    let apart = json!({ "name": "tomates bien mûres" });
+    call(reqwest::Method::PUT, "/v1/admin/ingredients/apart", apart).await;
+    app.drain().await;
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(page.contains("data-items=\"2\""), "{page}");
+    assert_eq!(items(&page), told().await, "{page}");
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
 const AISLES: &str = "/groceries/aisles";
 
 /// The aisles `page` shows, each as its id and what it shows of it, in the
