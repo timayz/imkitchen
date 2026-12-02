@@ -86,6 +86,12 @@ struct Item {
     adjusted_quantity: Option<f64>,
     /// In the basket.
     checked: bool,
+    /// What the item goes by where it is sorted: the same for the same
+    /// thing whatever it is counted in and however it is spelled. Placing
+    /// an item places every item that goes by the same. Compared, not
+    /// shown.
+    #[schema(example = "flour")]
+    placed_as: String,
     /// The aisle the user put it in, one of `aisles`. Left out for an item
     /// in no aisle.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -162,8 +168,10 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 ///
 /// What their list takes, as it stands: the ingredients of every meal,
 /// scaled to the people it is cooked for, by name. The same thing is one
-/// item, of the sum, across the units of one kind ("500 g" and "0.5 kg"),
-/// in the unit the sum reads best in. Empty for an empty list.
+/// item, of the sum, however its recipes spell it ("Tomates", "tomate")
+/// and across the units of one kind ("500 g" and "0.5 kg"), in the unit
+/// the sum reads best in. It is named as most of them spell it. Empty for
+/// an empty list.
 ///
 /// Each item says the aisle the user put it in (`aisle_id`), and `aisles`
 /// gives them in the order the user walks their store: the items of one,
@@ -191,7 +199,8 @@ async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult
                 adjusted_quantity: mark.quantity.map(|quantity| reading.read(quantity)),
                 unit: reading.unit,
                 checked: mark.checked,
-                aisle_id: sorted.aisle_of(&item.placed_as()).map(str::to_owned),
+                aisle_id: sorted.aisle_of(&item.key).map(str::to_owned),
+                placed_as: item.placed_as(),
                 id: item.id,
                 name: item.name,
             }

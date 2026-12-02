@@ -235,10 +235,10 @@ pub struct Grocery {
     /// The same for the same thing in the same kind of unit, whatever the
     /// list holds: what the api knows the item by.
     pub id: String,
-    /// As the first recipe that takes it spells it.
+    /// As most of the recipes that take it spell it.
     pub name: String,
     /// What it goes by where its user sorts it ([`crate::aisles`]): the
-    /// same whatever it is counted in.
+    /// same whatever it is counted in and however it is spelled.
     pub placed_as: String,
     /// The unit the amounts are read in: the one what the list calls for
     /// reads best in ("kg" from 1000 g up), as the api answers it.

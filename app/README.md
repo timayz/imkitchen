@@ -412,8 +412,9 @@ release.
 ## Groceries
 
 `/groceries` is what the list takes, to be read in the shop: the ingredients
-of every meal, for as many as it is cooked for, the same thing in the same
-unit added up, by name. Nothing of it is kept: it is worked out at every
+of every meal, for as many as it is cooked for, the same thing added up
+whatever the case, the accents and the plural of its name and across the
+units of one kind, by name. Nothing of it is kept: it is worked out at every
 read from the list, the dishes and the recipes as app knows them
 (`src/groceries.rs`), the way the api works its own out
 (`imkitchen_aggregates::groceries::items`, which both call). So the

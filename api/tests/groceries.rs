@@ -45,12 +45,14 @@ async fn items(api: &Api, token: &str) -> Vec<Value> {
 }
 
 /// The groceries of the user `token` signs in, without the ids of the
-/// items.
+/// items nor what they are sorted as.
 async fn shown(api: &Api, token: &str) -> Vec<Value> {
     let mut items = items(api, token).await;
     for item in &mut items {
         let id = item.as_object_mut().unwrap().remove("id").unwrap();
         assert_eq!(id.as_str().unwrap().len(), 32, "{id}");
+        let placed_as = item.as_object_mut().unwrap().remove("placed_as").unwrap();
+        assert!(placed_as.is_string(), "{placed_as}");
     }
     items
 }
@@ -454,6 +456,74 @@ async fn the_same_thing_adds_up_across_units_and_reads_in_the_best_one() {
         json!({ "name": "Flour", "unit": "g", "quantity": 500.0, "checked": false })
     );
     assert_eq!(item_id(&api, &token, "Flour", Some("g")).await, flour);
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let salad = json!([
+        { "name": "Tomates", "quantity": 4 },
+        { "name": "Échalote", "quantity": 1 },
+        { "name": "couscous", "quantity": 200, "unit": "g" },
+    ]);
+    let sauce = json!([
+        { "name": "tomate", "quantity": 2 },
+        { "name": "echalote", "quantity": 2 },
+        { "name": "tomates", "quantity": 1, "unit": "kg" },
+    ]);
+    let soup = json!([{ "name": "TOMATE", "quantity": 3 }, { "name": "tomate" }]);
+    let salad = recipe(&api, &token, "Salad", 4, salad).await;
+    for (title, ingredients) in [("Sauce", sauce), ("Soup", soup)] {
+        let id = recipe(&api, &token, title, 4, ingredients).await;
+        pick(&api, &token, json!({ "recipe_id": id, "servings": 4 })).await;
+    }
+    pick(&api, &token, json!({ "recipe_id": salad, "servings": 2 })).await;
+
+    // Named as the recipes spell it: as most of them do, the first met
+    // when as many spell it another way, never as it is compared.
+    let merged = [
+        json!({ "name": "couscous", "unit": "g", "quantity": 100.0, "checked": false }),
+        json!({ "name": "echalote", "quantity": 2.5, "checked": false }),
+        json!({ "name": "tomate", "quantity": 7.0, "checked": false }),
+        json!({ "name": "tomates", "unit": "kg", "quantity": 1.0, "checked": false }),
+    ];
+    assert_eq!(
+        shown(&api, &token).await,
+        merged,
+        "one item of the sum, and another for another kind of unit"
+    );
+    let sorted: Vec<Value> = items(&api, &token).await;
+    let sorted: Vec<&str> = sorted
+        .iter()
+        .map(|item| item["placed_as"].as_str().unwrap())
+        .collect();
+    assert_eq!(sorted, ["couscou", "echalote", "tomate", "tomate"]);
+
+    // What is said of the item is said of what all its recipes take,
+    // however each spells it: read from the streams, then from the rows
+    // of the recipes that take it.
+    let tomato = item_id(&api, &token, "tomate", None).await;
+    check(&api, &token, &tomato).await;
+    let db = &api.state.db;
+    eventually("the recipes to have their rows", || async {
+        let rows: i64 = db
+            .fetch_scalar("SELECT count(*) FROM recipes", ())
+            .await
+            .ok()?;
+        (rows == 3).then_some(())
+    })
+    .await;
+    adjust(&api, &token, &tomato, 8.0).await;
+    let said = json!({
+        "name": "tomate",
+        "quantity": 7.0,
+        "adjusted_quantity": 8.0,
+        "checked": true,
+    });
+    assert_eq!(shown(&api, &token).await[2], said);
 
     api.shutdown().await;
 }

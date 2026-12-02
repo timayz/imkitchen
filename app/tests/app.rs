@@ -5479,7 +5479,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
         "title": "Pancakes",
         "servings": 2,
         "ingredients": [
-            { "name": "Flour", "quantity": 100, "unit": "G" },
+            { "name": "Flours", "quantity": 100, "unit": "G" },
             { "name": "eggs", "quantity": 2 },
         ],
     }))
@@ -5498,7 +5498,8 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     .await;
 
     // The bread for eight and the dish for three: the same thing in the
-    // same unit is one item, of the sum, and the items come by name.
+    // same unit is one item, of the sum, whatever its case and its plural,
+    // and the items come by name.
     let picked = [("servings", "8"), ("recipe_id", bread.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
@@ -5526,6 +5527,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     assert!(row.contains("eggs"), "{row}");
     assert!(row.contains("data-amount=\"3\""), "{row}");
     let row = item(&page, flour);
+    assert!(row.contains("flour") && !row.contains("Flours"), "{row}");
     assert!(row.contains("data-amount=\"650 g\""), "{row}");
     assert!(row.contains("data-checked=\"false\""), "{row}");
     assert!(row.contains("aria-checked=\"false\""), "{row}");

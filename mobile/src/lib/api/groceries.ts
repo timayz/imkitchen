@@ -3,8 +3,9 @@ import { command, create, read } from './client.js';
 /**
  * The groceries of the user (`/v1/groceries/*`): what their list takes, as
  * it stands. The api works them out at every read: the ingredients of every
- * meal, for as many as it is cooked for, the same ones added up across the
- * units of one kind (`500 g` and `0.5 kg`), by name.
+ * meal, for as many as it is cooked for, the same ones added up however
+ * they are spelled (`Tomates`, `tomate`) and across the units of one kind
+ * (`500 g` and `0.5 kg`), by name.
  *
  * What the user says of an item is kept by the api, and so is the same on
  * every device: that it is in the basket. It is said of the item as the list
@@ -38,6 +39,11 @@ export interface Item {
   adjusted_quantity?: number;
   /** In the basket. */
   checked: boolean;
+  /**
+   * What it goes by where it is sorted: the same for the same thing however
+   * it is spelled and whatever it is counted in. Compared, never shown.
+   */
+  placed_as?: string;
   /** The aisle the user put it in, one of `aisles`; left out for none. */
   aisle_id?: string;
 }
