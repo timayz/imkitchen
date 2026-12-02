@@ -1,6 +1,8 @@
-//! `/recipes`: the recipes of who reads the page, searched by title or by
-//! ingredient, and `/recipes/{recipe_id}`: one of them, all it says, and
-//! the buttons that put it on the list and that delete it. A recipe is
+//! The recipes of who reads the page, listed and searched by title or by
+//! ingredient on the screen of the dishes ([`listing`]; `/recipes` leads
+//! there), and `/recipes/{recipe_id}`: one of them, all it says, the
+//! dishes it is part of, and the buttons that put it on the list, that
+//! make a dish of it and that delete it. A recipe is
 //! written at `/recipes/new`
 //! ([`new`]), imported from a page of the web at `/recipes/import`
 //! ([`import`]), rewritten at `/recipes/{recipe_id}/edit` ([`_form`]) and
@@ -237,8 +239,35 @@ pub(crate) async fn cards(cx: &Cx, cards: Vec<Card>) -> Result<impl View> {
     })
 }
 
-#[page(with(Metadata::new().title(t!(recipes_meta_title))))]
+/// Where every recipe is listed: the screen of the dishes, showing the
+/// recipes ([`dishes::list`]).
+pub(crate) fn all(cx: &Cx) -> String {
+    href!(dishes::list)
+        .query([("show", dishes::RECIPES)])
+        .resolve(cx)
+        .to_string()
+}
+
+/// `/recipes`, where the recipes had a screen of their own: the browser is
+/// sent to where they are listed now, searched the same.
+#[page]
 pub async fn list(cx: &Cx) -> Result<impl View> {
+    let q = query_params::<Query>(cx)
+        .ok()
+        .and_then(|query| query.q.as_deref())
+        .unwrap_or_default();
+    let then = href!(dishes::list)
+        .query([("show", dishes::RECIPES)])
+        .query([("q", q)])
+        .resolve(cx);
+    Err::<(), _>(see_other(then).into())
+}
+
+/// Every recipe of who reads the page, a page at a time, searched by title
+/// or by ingredient: what the screen of the dishes shows when it is asked
+/// for the recipes, under its own heading.
+#[component]
+pub(crate) async fn listing(cx: &Cx) -> Result<impl View> {
     let query = query_params::<Query>(cx).ok();
     let q = query
         .and_then(|query| query.q.as_deref())
@@ -256,8 +285,10 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     recipes.retain(|recipe| Some(recipe.id.as_str()) != gone);
     let more = recipes.len() > PAGE;
     recipes.truncate(PAGE);
+    let all = all(cx);
+    let shown = || href!(dishes::list).query([("show", dishes::RECIPES)]);
     let next = recipes.last().filter(|_| more).map(|last| {
-        href!(list)
+        shown()
             .query([("q", q.unwrap_or_default())])
             .query([("after", last.cursor().param())])
             .resolve(cx)
@@ -273,68 +304,56 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let searched = q.unwrap_or_default().to_owned();
 
     Ok(view! {
-        <main class="page max-w-5xl">
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class="h1">(t!(recipes_title))</h1>
-                <p class="flex gap-3">
-                    <a class="btn btn-quiet" href=(href!(import::ask)) data-action="import">
-                        (t!(recipes_import))
-                    </a>
-                    <a class="btn" href=(href!(new::blank)) data-action="new">
-                        (t!(recipes_new))
-                    </a>
+        if deleted {
+            <p
+                class="notice notice-done mt-6"
+                role="status"
+                data-done=(DELETED)
+            >
+                (t!(recipe_deleted))
+            </p>
+        }
+        // Nothing to search in a kitchen that holds no recipe yet.
+        if !(none && whole) {
+            <form class="mt-6 flex gap-3" method="get" action=(href!(dishes::list)) role="search">
+                <input type="hidden" name="show" value=(dishes::RECIPES)>
+                <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
+                <input
+                    id="recipes-q"
+                    class="input"
+                    type="search"
+                    name="q"
+                    value=(searched.as_str())
+                    placeholder=(t!(recipes_search_label))
+                >
+                <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
+            </form>
+        }
+        if none && whole {
+            <div class="state mt-8" data-empty="">
+                <h2 class="state-title">(t!(recipes_none_title))</h2>
+                <p class="state-text">(t!(recipes_none))</p>
+                <p class="mt-2 flex flex-wrap justify-center gap-3">
+                    <a class="btn" href=(href!(new::blank))>(t!(recipes_new))</a>
+                    <a class="btn btn-quiet" href=(href!(import::ask))>(t!(recipes_import))</a>
                 </p>
             </div>
-            if deleted {
-                <p
-                    class="notice notice-done mt-6"
-                    role="status"
-                    data-done=(DELETED)
-                >
-                    (t!(recipe_deleted))
+        } else if none {
+            <div class="state mt-8" data-empty="">
+                <h2 class="state-title">(t!(recipes_none_found))</h2>
+                <p class="state-text">(t!(recipes_none_found_text, q: searched.as_str()))</p>
+                <p class="mt-2">
+                    <a class="btn btn-quiet" href=(all)>(t!(recipes_all))</a>
                 </p>
-            }
-            // Nothing to search in a kitchen that holds no recipe yet.
-            if !(none && whole) {
-                <form class="mt-6 flex gap-3" method="get" action=(href!(list)) role="search">
-                    <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
-                    <input
-                        id="recipes-q"
-                        class="input"
-                        type="search"
-                        name="q"
-                        value=(searched.as_str())
-                        placeholder=(t!(recipes_search_label))
-                    >
-                    <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
-                </form>
-            }
-            if none && whole {
-                <div class="state mt-8" data-empty="">
-                    <h2 class="state-title">(t!(recipes_none_title))</h2>
-                    <p class="state-text">(t!(recipes_none))</p>
-                    <p class="mt-2 flex flex-wrap justify-center gap-3">
-                        <a class="btn" href=(href!(new::blank))>(t!(recipes_new))</a>
-                        <a class="btn btn-quiet" href=(href!(import::ask))>(t!(recipes_import))</a>
-                    </p>
-                </div>
-            } else if none {
-                <div class="state mt-8" data-empty="">
-                    <h2 class="state-title">(t!(recipes_none_found))</h2>
-                    <p class="state-text">(t!(recipes_none_found_text, q: searched.as_str()))</p>
-                    <p class="mt-2">
-                        <a class="btn btn-quiet" href=(href!(list))>(t!(recipes_all))</a>
-                    </p>
-                </div>
-            } else {
-                <div class="mt-8">cards(cards: shown)</div>
-            }
-            if let Some(next) = next {
-                <p class="mt-8 text-center">
-                    <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(recipes_more))</a>
-                </p>
-            }
-        </main>
+            </div>
+        } else {
+            <div class="mt-8">cards(cards: shown)</div>
+        }
+        if let Some(next) = next {
+            <p class="mt-8 text-center">
+                <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(recipes_more))</a>
+            </p>
+        }
     })
 }
 
@@ -365,6 +384,15 @@ struct Added {
     dish_id: String,
 }
 
+/// What the button that makes a dish of the recipe posts.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Made {
+    /// Where it was tapped, when not on the page of the recipe: the screen
+    /// of the dishes ([`dishes::LISTED`]), which the browser goes back to.
+    from: String,
+}
+
 /// Where the browser is sent once the recipe `id` is part of the dish
 /// `dish`: back to the recipe, which says so.
 fn in_dish(cx: &Cx, id: &str, dish: &str) -> String {
@@ -376,9 +404,10 @@ fn in_dish(cx: &Cx, id: &str, dish: &str) -> String {
 }
 
 /// Makes a dish of the recipe: one it is alone in, named after it. The
-/// browser is sent back to the recipe, which names the dish.
+/// browser is sent back to where the button was, the recipe or the screen
+/// of the dishes, which names the dish.
 #[page(POST "./{recipe_id}/dish", with(Metadata::new().title(t!(recipes_meta_title))))]
-async fn make_dish(cx: &Cx) -> Result<impl View> {
+pub(crate) async fn make_dish(cx: &Cx, Form(made): Form<Made>) -> Result<impl View> {
     let id = recipe_id(cx);
     let Some(recipe) = own(cx, id).await? else {
         return Err(not_found().into());
@@ -395,7 +424,11 @@ async fn make_dish(cx: &Cx) -> Result<impl View> {
         Ok(composed) => {
             // The second step of the tutorial.
             tutorial::noted(cx, Step::Plat).await;
-            return Err(see_other(in_dish(cx, id, &composed.id)).into());
+            let then = match made.from == dishes::LISTED {
+                true => dishes::made(cx, id, &composed.id),
+                false => in_dish(cx, id, &composed.id),
+            };
+            return Err(see_other(then).into());
         }
         Err(err) => Failure::of(cx, err)?,
     };
@@ -535,7 +568,7 @@ async fn page_of(
     Ok(view! {
         <main class="mx-auto w-full max-w-5xl px-4 pb-12 md:px-8 md:pt-8" data-recipe=(recipe.id)>
             <p class="py-4 text-sm md:pt-0">
-                <a class="link" href=(href!(list))>(t!(recipes_title))</a>
+                <a class="link" href=(all(cx))>(t!(recipes_all))</a>
             </p>
             if on_list {
                 <div class="mb-4">listed()</div>
@@ -779,7 +812,8 @@ async fn delete(cx: &Cx) -> Result<impl View> {
         .await;
     let failure = match deleted {
         Ok(()) => {
-            let then = href!(list)
+            let then = href!(dishes::list)
+                .query([("show", dishes::RECIPES)])
                 .query([("done", DELETED)])
                 .query([("gone", id)])
                 .resolve(cx);

@@ -15,7 +15,7 @@ vi.mock('sparkling-storage', () => ({
     answer({ code: 1 });
   },
 }));
-// The recipes tab is tested on its own (Recipes.test.tsx): here it lists none.
+// The recipes are tested on their own (Recipes.test.tsx): here they list none.
 vi.mock('./Recipes.js', () => ({
   Recipes: ({ above }: { above?: unknown }) => above ?? null,
 }));
@@ -110,7 +110,7 @@ function asked(call: number): { url: string; body: unknown } {
 async function signedInApp() {
   store.set('session', JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice }));
   const rendered = render(<App />);
-  await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+  await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
   return rendered;
 }
 
@@ -203,7 +203,7 @@ describe('main, signed in', () => {
     await waitFor(() => expect(find('tutorial')).not.toBeNull());
     fetchMock.mockClear();
     tap('tab-dishes');
-    tap('tab-recipes');
+    tap('tab-settings');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(urls().filter((url) => url.endsWith('/v1/tutorial'))).toEqual([]);
     tutorial.steps.forEach((step) => (step.completed = step.step === 'recipe'));
@@ -249,7 +249,7 @@ describe('main, signed in', () => {
     fetchMock.mockResolvedValue(answer(499));
     await signedInApp();
     await waitFor(() => expect(find('offline')).not.toBeNull());
-    expect(find('tab-recipes')).not.toBeNull();
+    expect(find('tab-dishes')).not.toBeNull();
 
     fetchMock.mockResolvedValue(answer(200, me));
     tap('offline-retry');
@@ -339,7 +339,7 @@ describe('main, signed in', () => {
       JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
     );
     const { container } = render(<App />);
-    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
     expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine');
   });
 
@@ -378,8 +378,8 @@ describe('main, signed in', () => {
     type('auth-password', 'correct horse');
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
-    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
-    await waitFor(() => expect(find('tab-recipes')!.textContent).toBe('Recettes'));
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
+    await waitFor(() => expect(find('tab-dishes')!.textContent).toBe('Plats'));
   });
 
   it('says what waits for the connection, and sends it once the api answers again', async () => {
@@ -428,7 +428,7 @@ describe('main, signed out', () => {
   it('shows the sign-in form and no tab', async () => {
     await signedOutApp();
     expect(find('auth-title')!.textContent).toBe('Sign in');
-    expect(find('tab-recipes')).toBeNull();
+    expect(find('tab-dishes')).toBeNull();
     expect(find('auth-code')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -450,7 +450,7 @@ describe('main, signed out', () => {
     type('auth-code', '123456');
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
-    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
     expect(asked(1).body).toEqual({
       email: 'alice@example.com',
       password: 'correct horse',
@@ -594,7 +594,7 @@ describe('main, signed out', () => {
     type('auth-code', '123456');
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
-    await waitFor(() => expect(find('tab-recipes')).not.toBeNull());
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
     expect(asked(1).body).toEqual({
       email: 'alice@example.com',
       password: 'a new password',

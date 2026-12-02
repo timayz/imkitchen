@@ -1,4 +1,7 @@
-//! `/dishes`: the dishes of who reads the page, searched by name, and
+//! `/dishes`: the dishes of who reads the page, searched by name, with the
+//! recipes that are in none of them, each a tap from being one; or, asked
+//! for them (`show=recipes`), every recipe ([`recipes::listing`]): the one
+//! screen of both, since a recipe is there to make a dish. And
 //! `/dishes/{dish_id}`: one of them, the recipes it is made of in the order
 //! they are served, and the buttons that put it on the list and that delete
 //! it. A dish is composed at
@@ -31,7 +34,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::kitchen::{EntryBody, LISTED, Planned, listed, onto, planned};
+use super::kitchen::{self, EntryBody, Planned, listed, onto, planned};
 use super::recipes::{self, recipe_id};
 use super::{Failure, account, asking, failed, fresh, read};
 use crate::app::{api, db, events, language, t};
@@ -45,6 +48,18 @@ const PAGE: usize = 24;
 
 /// What the address of the list says of a dish that was just deleted.
 const DELETED: &str = "deleted";
+
+/// What the address of the list says to show every recipe instead of the
+/// dishes.
+pub(crate) const RECIPES: &str = "recipes";
+
+/// What the address of the list says of a recipe a dish was just made of,
+/// and what the button that does it says of where it is.
+pub(crate) const LISTED: &str = "dishes";
+
+/// How many of the recipes that are in no dish the list shows: the others
+/// are among all the recipes.
+const APART: usize = 12;
 
 #[query_params]
 struct Cooked {
@@ -62,6 +77,23 @@ struct Query {
     /// The dish that was just deleted, which the table may hold a moment
     /// longer: the list leaves it out.
     gone: Option<String>,
+    /// [`RECIPES`] for every recipe instead of the dishes.
+    show: Option<String>,
+    /// The recipe a dish was just made of, which the tables may still say
+    /// is in none, and that dish, which they may not hold yet.
+    made: Option<String>,
+    dish: Option<String>,
+}
+
+/// Where the browser is sent once the dish `dish` was made of the recipe
+/// `recipe` from the list: back to it, which says so.
+pub(crate) fn made(cx: &Cx, recipe: &str, dish: &str) -> String {
+    href!(list)
+        .query([("done", LISTED)])
+        .query([("made", recipe)])
+        .query([("dish", dish)])
+        .resolve(cx)
+        .to_string()
 }
 
 /// What the api answers a dish composed with (a plat): the id it is under.
@@ -102,9 +134,72 @@ struct Card {
     titles: String,
 }
 
+/// A recipe that is in no dish, as the list shows it.
+struct Apart {
+    id: String,
+    address: String,
+    title: String,
+    picture: Option<String>,
+    /// Where the button that makes a dish of it posts.
+    make: String,
+}
+
 #[page(with(Metadata::new().title(t!(dishes_meta_title))))]
 pub async fn list(cx: &Cx) -> Result<impl View> {
     let query = query_params::<Query>(cx).ok();
+    let all_recipes = query.and_then(|query| query.show.as_deref()) == Some(RECIPES);
+    let current = |current: bool| match current {
+        true => ("tab tab-current", Some("page")),
+        false => ("tab", None),
+    };
+    let (dishes_tab, dishes_current) = current(!all_recipes);
+    let (recipes_tab, recipes_current) = current(all_recipes);
+
+    Ok(view! {
+        <main class="page max-w-5xl">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <h1 class="h1">(t!(dishes_title))</h1>
+                // Everything that is added, in one place.
+                <p class="flex flex-wrap gap-3">
+                    <a class="btn btn-quiet" href=(href!(recipes::import::ask)) data-action="import">
+                        (t!(recipes_import))
+                    </a>
+                    <a class="btn btn-quiet" href=(href!(recipes::new::blank)) data-action="new-recipe">
+                        (t!(recipes_new))
+                    </a>
+                    <a class="btn" href=(href!(new::blank)) data-action="new">
+                        (t!(dishes_new))
+                    </a>
+                </p>
+            </div>
+            <nav class="mt-6 flex gap-2" aria-label=(t!(dishes_show))>
+                <a class=(dishes_tab) href=(href!(list)) aria-current=(dishes_current) data-show="dishes">
+                    (t!(dishes_title))
+                </a>
+                <a
+                    class=(recipes_tab)
+                    href=(recipes::all(cx))
+                    aria-current=(recipes_current)
+                    data-show=(RECIPES)
+                >
+                    (t!(recipes_all))
+                </a>
+            </nav>
+            if all_recipes {
+                recipes::listing()
+            } else {
+                composed()
+            }
+        </main>
+    })
+}
+
+/// The dishes of who reads the page, a page at a time, searched by name,
+/// and under the first page of them the recipes that are in none.
+#[component]
+async fn composed(cx: &Cx) -> Result<impl View> {
+    let query = query_params::<Query>(cx).ok();
+    let owner_id = account(cx).id.as_str();
     let q = query
         .and_then(|query| query.q.as_deref())
         .map(str::trim)
@@ -112,12 +207,12 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let after = query
         .and_then(|query| query.after.as_deref())
         .and_then(Cursor::parse);
-    let deleted = query.is_some_and(|query| query.done.as_deref() == Some(DELETED));
+    let done = query.and_then(|query| query.done.as_deref());
+    let deleted = done == Some(DELETED);
     let gone = query.and_then(|query| query.gone.as_deref());
     // One more than shown: whether there is a page beyond.
-    let mut dishes = read(
-        crate::dishes::list_of(db(cx), &account(cx).id, q, after.as_ref(), PAGE as i64 + 1).await,
-    )?;
+    let mut dishes =
+        read(crate::dishes::list_of(db(cx), owner_id, q, after.as_ref(), PAGE as i64 + 1).await)?;
     dishes.retain(|dish| Some(dish.id.as_str()) != gone);
     let more = dishes.len() > PAGE;
     dishes.truncate(PAGE);
@@ -128,6 +223,70 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             .resolve(cx)
             .to_string()
     });
+    // The first page of everything: the list as it opens.
+    let first = after.is_none();
+    let whole = q.is_none() && first;
+
+    // The dish that was just made of a recipe, as the command left it: the
+    // table may not hold it yet. It is the most recent.
+    let just = match query.and_then(|query| query.dish.as_deref()) {
+        Some(dish) if done == Some(LISTED) => own(cx, dish).await?,
+        _ => None,
+    };
+    let just_made = just.as_ref().map(|dish| {
+        (
+            href!(show, dish_id: dish.id.as_str())
+                .resolve(cx)
+                .to_string(),
+            dish.name.clone(),
+        )
+    });
+    if let Some(just) = &just
+        && whole
+        && !dishes.iter().any(|dish| dish.id == just.id)
+    {
+        dishes.insert(0, just.clone());
+    }
+
+    // The recipes no dish is made of, on the first page: a user has a few
+    // dozen dishes, all of theirs are looked at.
+    let mut apart = Vec::new();
+    let mut more_apart = false;
+    if first {
+        let mut held: Vec<String> = read(crate::dishes::all_of(db(cx), owner_id).await)?
+            .into_iter()
+            .filter(|dish| Some(dish.id.as_str()) != gone)
+            .flat_map(|dish| dish.recipe_ids.0)
+            .collect();
+        held.extend(
+            just.iter()
+                .flat_map(|dish| dish.recipe_ids.0.iter().cloned()),
+        );
+        held.extend(query.and_then(|query| query.made.clone()));
+        held.sort_unstable();
+        held.dedup();
+        apart = read(crate::recipes::apart_of(db(cx), owner_id, q, &held, APART as i64 + 1).await)?;
+        more_apart = apart.len() > APART;
+        apart.truncate(APART);
+    }
+    let apart: Vec<Apart> = apart
+        .into_iter()
+        .map(|recipe| Apart {
+            address: href!(recipes::show, recipe_id: recipe.id.as_str())
+                .resolve(cx)
+                .to_string(),
+            make: href!(recipes::make_dish, recipe_id: recipe.id.as_str())
+                .resolve(cx)
+                .to_string(),
+            picture: recipe
+                .file_id
+                .as_deref()
+                .map(|file_id| api(cx).picture(file_id, Rendition::Listing)),
+            id: recipe.id,
+            title: recipe.title,
+        })
+        .collect();
+
     // The recipes of the whole page at once.
     let mut recipe_ids: Vec<String> = dishes
         .iter()
@@ -164,29 +323,38 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             }
         })
         .collect();
-    // The first page of everything: the list as it opens.
-    let whole = q.is_none() && after.is_none();
     let searched = q.unwrap_or_default().to_owned();
+    let (no_dish, any_apart) = (cards.is_empty(), !apart.is_empty());
+    // Nothing at all: a dish is made of recipes, and there is none.
+    let nothing = whole && no_dish && !any_apart;
 
     Ok(view! {
-        <main class="page max-w-5xl">
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class="h1">(t!(dishes_title))</h1>
-                <p class="flex gap-3 text-sm">
-                    <a class="btn" href=(href!(new::blank)) data-action="new">
-                        (t!(dishes_new))
-                    </a>
+        if deleted {
+            <p
+                class="notice notice-done mt-6"
+                role="status"
+                data-done=(DELETED)
+            >
+                (t!(dish_deleted))
+            </p>
+        }
+        if let Some((address, name)) = just_made {
+            <p class="notice notice-done mt-6" role="status" data-done=(LISTED)>
+                (t!(dishes_made, name: name.as_str()))
+                " "
+                <a class="link" href=(address)>(t!(recipe_dish_see))</a>
+            </p>
+        }
+        if nothing {
+            <div class="state mt-8" data-empty="">
+                <h2 class="state-title">(t!(recipes_none_title))</h2>
+                <p class="state-text">(t!(dishes_nothing))</p>
+                <p class="mt-2 flex flex-wrap justify-center gap-3">
+                    <a class="btn" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
+                    <a class="btn btn-quiet" href=(href!(recipes::import::ask))>(t!(recipes_import))</a>
                 </p>
             </div>
-            if deleted {
-                <p
-                    class="notice notice-done mt-6"
-                    role="status"
-                    data-done=(DELETED)
-                >
-                    (t!(dish_deleted))
-                </p>
-            }
+        } else {
             <form class="mt-6 flex gap-3" method="get" action=(href!(list)) role="search">
                 <label class="sr-only" for="dishes-q">(t!(dishes_search_label))</label>
                 <input
@@ -199,55 +367,93 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 >
                 <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
             </form>
-            if cards.is_empty() {
+            if no_dish {
                 <p class="empty mt-8" data-empty="">
-                    if whole {
-                        (t!(dishes_none))
-                    } else {
+                    if !whole {
                         (t!(dishes_none_found))
+                    } else {
+                        (t!(dishes_none))
                     }
                 </p>
             }
-            <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                for card in cards {
-                    <li data-dish=(card.id)>
-                        <a
-                            class="block h-full overflow-hidden card hover:border-ink"
-                            href=(card.address)
-                        >
-                            if let Some(picture) = card.picture {
-                                <img
-                                    class="aspect-4/3 w-full object-cover"
-                                    src=(picture)
-                                    alt=""
-                                    loading="lazy"
-                                >
-                            } else {
-                                <div class="aspect-4/3 w-full bg-sunken" aria-hidden="true"></div>
-                            }
-                            <div class="p-4">
-                                // A name someone typed: it may be one long
-                                // word.
-                                <h2 class="font-serif text-lg font-semibold wrap-break-word">(card.name)</h2>
-                                <p class="small mt-1" data-recipes=(card.count)>
-                                    (t!(dish_recipes_count, count: card.count))
+        }
+        <ul class="mt-8 grid gap-4 empty:hidden sm:grid-cols-2 lg:grid-cols-3">
+            for card in cards {
+                <li data-dish=(card.id)>
+                    <a
+                        class="block h-full overflow-hidden card hover:border-ink"
+                        href=(card.address)
+                    >
+                        if let Some(picture) = card.picture {
+                            <img
+                                class="aspect-4/3 w-full object-cover"
+                                src=(picture)
+                                alt=""
+                                loading="lazy"
+                            >
+                        } else {
+                            <div class="aspect-4/3 w-full bg-sunken" aria-hidden="true"></div>
+                        }
+                        <div class="p-4">
+                            // A name someone typed: it may be one long
+                            // word.
+                            <h2 class="font-serif text-lg font-semibold wrap-break-word">(card.name)</h2>
+                            <p class="small mt-1" data-recipes=(card.count)>
+                                (t!(dish_recipes_count, count: card.count))
+                            </p>
+                            if card.count > 0 {
+                                <p class="small mt-1 line-clamp-2">
+                                    (card.titles)
                                 </p>
-                                if card.count > 0 {
-                                    <p class="small mt-1 line-clamp-2">
-                                        (card.titles)
-                                    </p>
-                                }
-                            </div>
-                        </a>
-                    </li>
-                }
-            </ul>
-            if let Some(next) = next {
-                <p class="mt-8 text-center">
-                    <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(dishes_more))</a>
-                </p>
+                            }
+                        </div>
+                    </a>
+                </li>
             }
-        </main>
+        </ul>
+        if let Some(next) = next {
+            <p class="mt-8 text-center">
+                <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(dishes_more))</a>
+            </p>
+        }
+        // A generated list draws from the dishes: the recipes that are in
+        // none are told apart, each a tap from being one.
+        if any_apart {
+            <section class="mt-12" aria-labelledby="dishes-apart" data-apart=(apart.len())>
+                <h2 id="dishes-apart" class="h2">(t!(dishes_apart_title))</h2>
+                <p class="small mt-1 max-w-2xl">(t!(dishes_apart_text))</p>
+                <ul class="mt-4 grid gap-3 sm:grid-cols-2">
+                    for recipe in apart {
+                        <li class="card flex items-center gap-3 overflow-hidden pr-3" data-apart-recipe=(recipe.id)>
+                            <a class="flex min-w-0 flex-1 items-center gap-3" href=(recipe.address)>
+                                if let Some(picture) = recipe.picture {
+                                    <img
+                                        class="size-16 shrink-0 object-cover"
+                                        src=(picture)
+                                        alt=""
+                                        loading="lazy"
+                                    >
+                                } else {
+                                    <div class="size-16 shrink-0 bg-sunken" aria-hidden="true"></div>
+                                }
+                                <span class="min-w-0 py-2 font-semibold wrap-break-word">(recipe.title)</span>
+                            </a>
+                            <form method="post" action=(recipe.make) data-action="dish">
+                                <input type="hidden" name="from" value=(LISTED)>
+                                <button class="btn btn-quiet btn-sm" type="submit">
+                                    (t!(recipe_make_dish))
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+                if more_apart {
+                    <p class="mt-4">
+                        <a class="link" href=(recipes::all(cx)) data-more="apart">(t!(dishes_apart_more))</a>
+                    </p>
+                }
+            </section>
+        }
     })
 }
 
@@ -279,7 +485,7 @@ async fn put_on_list(cx: &Cx, Form(typed): Form<Planned>) -> Result<impl View> {
         servings: recipes::_form::Number::whole(&typed.servings),
     };
     let back = href!(show, dish_id: id)
-        .query([("done", LISTED)])
+        .query([("done", kitchen::LISTED)])
         .resolve(cx)
         .to_string();
     let failure = planned(cx, &body, &back).await?;
@@ -295,7 +501,8 @@ async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View
     // Just put on the list: what a form that was just refused says replaces
     // it.
     let on_list = again.is_none()
-        && query_params::<Query>(cx).is_ok_and(|query| query.done.as_deref() == Some(LISTED));
+        && query_params::<Query>(cx)
+            .is_ok_and(|query| query.done.as_deref() == Some(kitchen::LISTED));
     let Some(dish) = own(cx, id).await? else {
         return Err(not_found().into());
     };

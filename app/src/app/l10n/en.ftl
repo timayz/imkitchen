@@ -162,6 +162,12 @@ dishes_new = New dish
 dishes_search_label = Name of a dish
 dishes_none = You have no dish yet. Compose your first one from your recipes.
 dishes_none_found = No dish is found.
+dishes_show = What is shown
+dishes_nothing = A dish is made of your recipes, and a list is drawn from your dishes. Write your first recipe, or import it from a site you like.
+dishes_made = { $name } is a dish now.
+dishes_apart_title = Not in a dish yet
+dishes_apart_text = A generated list draws from your dishes: these recipes will not come up until they are part of one.
+dishes_apart_more = There are more: see all the recipes
 dishes_more = More dishes
 
 dish_recipes = Recipes

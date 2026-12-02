@@ -293,6 +293,17 @@ pub async fn noted<E: evento::Executor>(
     read_model::noted(executor, db, id).await
 }
 
+/// The recipes the plats of `owner_id` are made of, each once, as this
+/// node's list knows the plats.
+pub async fn held_by(db: &Db, owner_id: &str) -> anyhow::Result<Vec<String>> {
+    let plats = read_model::composed_by(db, owner_id).await?;
+    let held: HashSet<String> = plats
+        .into_iter()
+        .flat_map(|plat| plat.recipe_ids.0)
+        .collect();
+    Ok(held.into_iter().collect())
+}
+
 /// A plat as a recipe it is made of names it.
 #[derive(Serialize, ToSchema)]
 pub struct PlatName {

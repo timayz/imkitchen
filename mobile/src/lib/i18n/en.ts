@@ -88,6 +88,14 @@ export const en = {
   'dishes.search': 'Name of a dish',
   'dishes.empty': 'You have no dish yet. Compose your first one from your recipes.',
   'dishes.none_found': 'No dish is found.',
+  'library.add': 'Add',
+  'library.show.dishes': 'Dishes',
+  'library.show.recipes': 'All recipes',
+  'dishes.apart.title': 'Not in a dish yet',
+  'dishes.apart.text':
+    'A generated list draws from your dishes: these recipes will not come up until they are part of one.',
+  'dishes.apart.more': '%{count} more',
+  'dishes.apart.all': 'See all the recipes',
   'dishes.more': 'More dishes',
 
   'dish.recipes_count': '%{count} recipes',

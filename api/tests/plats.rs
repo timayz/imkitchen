@@ -768,3 +768,52 @@ async fn a_plat_made_of_as_many_recipes_as_it_may_be_takes_no_more() {
         )
     );
 }
+
+#[tokio::test]
+async fn the_recipes_are_listed_by_whether_a_plat_is_made_of_them() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let roast = recipe(&api, &token, "Roast chicken").await;
+    let potatoes = recipe(&api, &token, "Potatoes").await;
+    recipe(&api, &token, "Gravy").await;
+    let titles = |list: &Value| -> Vec<String> {
+        let recipes = list["recipes"].as_array().unwrap();
+        let titles = recipes
+            .iter()
+            .map(|recipe| recipe["title"].as_str().unwrap().to_owned());
+        titles.collect()
+    };
+
+    // No plat yet: every recipe is in none, the most recent first.
+    let apart = list(&api, &token, "/v1/recipes?in_plat=false").await;
+    assert_eq!(titles(&apart), ["Gravy", "Potatoes", "Roast chicken"]);
+    let held = list(&api, &token, "/v1/recipes?in_plat=true").await;
+    assert_eq!(titles(&held), [""; 0]);
+
+    // Composed: a moment later, the recipes it is made of are no longer
+    // among those in no plat, searched or read a page at a time.
+    compose(&api, &token, "Sunday roast", &[&roast, &potatoes]).await;
+    eventually("the recipes of the plat to be told apart", || async {
+        let apart = list(&api, &token, "/v1/recipes?in_plat=false").await;
+        (titles(&apart) == ["Gravy"]).then_some(())
+    })
+    .await;
+    let held = list(&api, &token, "/v1/recipes?in_plat=true&limit=1").await;
+    assert_eq!(titles(&held), ["Potatoes"]);
+    let after = held["next"].as_str().unwrap();
+    let held = list(
+        &api,
+        &token,
+        &format!("/v1/recipes?in_plat=true&after={after}"),
+    )
+    .await;
+    assert_eq!(titles(&held), ["Roast chicken"]);
+    assert_eq!(held.get("next"), None);
+    let found = list(&api, &token, "/v1/recipes?in_plat=false&q=roast").await;
+    assert_eq!(titles(&found), [""; 0]);
+    let found = list(&api, &token, "/v1/recipes?in_plat=true&q=roast").await;
+    assert_eq!(titles(&found), ["Roast chicken"]);
+    // Left out, all of them.
+    let all = list(&api, &token, "/v1/recipes").await;
+    assert_eq!(titles(&all), ["Gravy", "Potatoes", "Roast chicken"]);
+}

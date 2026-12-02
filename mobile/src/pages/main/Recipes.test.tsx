@@ -147,19 +147,14 @@ describe('recipes', () => {
     expect(find('recipes-error')).toBeNull();
   });
 
-  it('opens a recipe, the form and the import on screens of their own', async () => {
+  it('opens a recipe on a screen of its own', async () => {
     fetchMock.mockResolvedValue(answer(200, { recipes: [soup] }));
     render(<Recipes />);
     await waitFor(() => expect(find('recipe-r1')).not.toBeNull());
     tap('recipe-r1');
-    tap('recipes-new');
-    tap('recipes-import');
     const schemes = open.mock.calls.map(([asked]) => asked.scheme as string);
     expect(schemes[0]).toContain('bundle=recipe.lynx.bundle');
     expect(schemes[0]).toContain('id=r1');
-    expect(schemes[1]).toContain('bundle=recipe-edit.lynx.bundle');
-    expect(schemes[1]).not.toContain('id=');
-    expect(schemes[2]).toContain('bundle=recipe-import.lynx.bundle');
   });
 
   it('reads the list again once another screen wrote a recipe, and not otherwise', async () => {

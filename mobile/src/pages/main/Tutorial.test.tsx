@@ -70,7 +70,7 @@ function reads(): number {
 }
 
 /** The tutorial above the tab `tab`, once the api said where the user is. */
-async function shown(tab: TabKey = 'recipes') {
+async function shown(tab: TabKey = 'dishes') {
   const rendered = render(<Tutorial tab={tab} onTab={onTab} />);
   await waitFor(() => expect(reads()).toBeGreaterThan(0));
   await waitFor(() => expect(find('tutorial')).not.toBeNull());
@@ -170,7 +170,7 @@ describe('tutorial', () => {
   it('is read again when the tab changes', async () => {
     const { rerender } = await shown();
     done = ['recipe'];
-    rerender(<Tutorial tab="dishes" onTab={onTab} />);
+    rerender(<Tutorial tab="groceries" onTab={onTab} />);
     await waitFor(() => expect(find('tutorial-at')!.textContent).toBe('Get started · Step 2 of 5'));
   });
 
@@ -204,14 +204,14 @@ describe('tutorial', () => {
 
   it('shows nothing once it is skipped', async () => {
     skipped = true;
-    render(<Tutorial tab="recipes" onTab={onTab} />);
+    render(<Tutorial tab="dishes" onTab={onTab} />);
     await waitFor(() => expect(reads()).toBe(1));
     expect(find('tutorial')).toBeNull();
   });
 
   it('shows nothing while the api cannot be reached', async () => {
     fetchMock.mockResolvedValue(answer(499));
-    render(<Tutorial tab="recipes" onTab={onTab} />);
+    render(<Tutorial tab="dishes" onTab={onTab} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(find('tutorial')).toBeNull();
   });
@@ -222,7 +222,7 @@ describe('tutorial', () => {
     first.unmount();
 
     fetchMock.mockResolvedValue(answer(499));
-    render(<Tutorial tab="recipes" onTab={onTab} />);
+    render(<Tutorial tab="dishes" onTab={onTab} />);
     await waitFor(() => expect(find('tutorial')).not.toBeNull());
     expect(find('tutorial-at')!.textContent).toContain('Step 2 of 5');
   });

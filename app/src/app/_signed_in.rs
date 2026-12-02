@@ -378,21 +378,30 @@ struct Screen {
 /// The screens, in the order the navigation gives them.
 fn screens(cx: &Cx) -> Vec<Screen> {
     let reading = uri(cx).path();
+    // A screen is current on the pages under it too.
+    let under = |address: &str| {
+        reading
+            .strip_prefix(address)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    // The recipes are listed on the screen of the dishes: their pages are
+    // under it.
+    let recipes = under(href!(recipes::list).resolve(cx).to_string().as_str());
     [
-        (href!(kitchen::show).resolve(cx), t!(list_title)),
-        (href!(recipes::list).resolve(cx), t!(recipes_title)),
-        (href!(dishes::list).resolve(cx), t!(dishes_title)),
-        (href!(groceries::show).resolve(cx), t!(groceries_title)),
-        (href!(settings::show).resolve(cx), t!(settings_title)),
+        (href!(kitchen::show).resolve(cx), t!(list_title), false),
+        (href!(dishes::list).resolve(cx), t!(dishes_title), recipes),
+        (
+            href!(groceries::show).resolve(cx),
+            t!(groceries_title),
+            false,
+        ),
+        (href!(settings::show).resolve(cx), t!(settings_title), false),
     ]
     .into_iter()
-    .map(|(address, name)| {
+    .map(|(address, name, also)| {
         let address = address.to_string();
         Screen {
-            // A screen is current on the pages under it too.
-            current: reading
-                .strip_prefix(address.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
+            current: also || under(address.as_str()),
             address,
             name,
         }

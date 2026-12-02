@@ -154,6 +154,7 @@ help_dishes_title = Composing a dish
 help_dishes_1 = A dish brings several of your recipes together, in the order they are served: a main course and its side, or a whole menu from the starter to the dessert.
 help_dishes_2 = A dish is planned as a whole: on your list it is one meal, and the ingredients of all its recipes go to the groceries. To cook it, choose which of its recipes you make.
 help_dishes_3 = Deleting a dish keeps its recipes. Deleting a recipe takes it out of the dishes and of the list it is part of.
+help_dishes_4 = A recipe alone can be a dish too: make it one in one tap, from its page or from the Dishes screen, where the recipes that are in no dish are listed apart. All your recipes are on that screen as well.
 
 help_list_title = Filling your list
 help_list_1 = Your list holds the meals you plan to cook. Have it generated, and imkitchen draws them from your dishes; or add each meal yourself, a dish or a recipe.

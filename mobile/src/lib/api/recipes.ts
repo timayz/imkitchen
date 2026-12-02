@@ -128,9 +128,19 @@ export function imageUrl(file: ImageFile): string {
   return `${API_BASE_URL}${file.url}`;
 }
 
-/** A page of the recipes `q` is found in, all of them without it. */
-export function listRecipes(asked: { q?: string; after?: string } = {}): Promise<RecipePage> {
-  return read<RecipePage>(['recipes'], { q: asked.q, after: asked.after });
+/**
+ * A page of the recipes `q` is found in, all of them without it. With
+ * `in_plat`, only those a dish is made of (`true`) or those that are in
+ * none (`false`), as the list of the dishes knows them: a moment behind.
+ */
+export function listRecipes(
+  asked: { q?: string; after?: string; in_plat?: boolean } = {}
+): Promise<RecipePage> {
+  return read<RecipePage>(['recipes'], {
+    q: asked.q,
+    after: asked.after,
+    in_plat: asked.in_plat === undefined ? undefined : String(asked.in_plat),
+  });
 }
 
 export function getRecipe(id: string): Promise<Recipe> {

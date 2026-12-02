@@ -1,9 +1,0 @@
-.recipes__actions {
-  display: flex;
-  flex-direction: row;
-  gap: var(--space-3);
-}
-
-.recipes__action {
-  flex: 1;
-}

@@ -579,6 +579,10 @@ struct Listing {
     /// How many recipes at most, 20 when left out.
     #[validate(range(min = 1, max = 100))]
     limit: Option<u32>,
+    /// `false` for the recipes no plat is made of alone, `true` for those
+    /// one is; all of them when left out. As the list of the plats knows
+    /// them: a moment behind.
+    in_plat: Option<bool>,
 }
 
 /// Writes a recipe of the user
@@ -697,12 +701,20 @@ async fn list(
 ) -> ApiResult<Json<RecipeList>> {
     let limit = listing.limit.unwrap_or(PAGE) as usize;
     let after = listing.after.as_deref().and_then(Cursor::parse);
+    let owner_id = &session.user.id;
+    // A user has a few dozen plats: the recipes of all of theirs are named.
+    let held = match listing.in_plat {
+        Some(_) => plats::held_by(&state.db, owner_id).await?,
+        None => Vec::new(),
+    };
+    let among = listing.in_plat.map(|in_plat| (held.as_slice(), in_plat));
     // One more than shown: whether there is a page beyond.
     let mut rows = read_model::recipes_of(
         &state.db,
-        &session.user.id,
+        owner_id,
         listing.q.as_deref(),
         after.as_ref(),
+        among,
         limit as i64 + 1,
     )
     .await?;

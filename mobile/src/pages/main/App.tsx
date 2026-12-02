@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useState } from '@lynx-js/react';
 import dishesIcon from '../../assets/icons/dishes.png';
 import groceriesIcon from '../../assets/icons/groceries.png';
 import listIcon from '../../assets/icons/list.png';
-import recipesIcon from '../../assets/icons/recipes.png';
 import settingsIcon from '../../assets/icons/settings.png';
 import { refreshSession } from '../../lib/api/auth.js';
 import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
@@ -19,22 +18,21 @@ import { OfflineBanner } from '../../ui/OfflineBanner.js';
 import { Screen } from '../../ui/Screen.js';
 import { Auth } from './Auth.js';
 import { Cooking, useCooked } from './Cooking.js';
-import { Dishes } from './Dishes.js';
 import { Groceries } from './Groceries.js';
+import { Library } from './Library.js';
 import { List } from './List.js';
-import { Recipes } from './Recipes.js';
 import { Settings } from './Settings.js';
 import { Tutorial, useTutorialWatch } from './Tutorial.js';
 import { Waiting, useRefused } from './Waiting.js';
 import './App.css';
 
 // The screens, in the order the web application's navigation gives them.
-const TABS = ['list', 'recipes', 'dishes', 'groceries', 'settings'] as const;
+// The recipes are on the one of the dishes.
+const TABS = ['list', 'dishes', 'groceries', 'settings'] as const;
 
 export type TabKey = (typeof TABS)[number];
 
 const ICONS: Record<TabKey, string> = {
-  recipes: recipesIcon,
   dishes: dishesIcon,
   list: listIcon,
   groceries: groceriesIcon,
@@ -181,10 +179,8 @@ function Shell({ session }: { session: Session }) {
   const screen = (key: TabKey) => {
     const shown = { active: key === tab, above: above(key) };
     switch (key) {
-      case 'recipes':
-        return <Recipes {...shown} />;
       case 'dishes':
-        return <Dishes {...shown} />;
+        return <Library {...shown} />;
       case 'list':
         return <List {...shown} />;
       case 'groceries':
