@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-app", &APPLIED);
 
 /// Each migration of app, in the order they are applied.
-const APPLIED: [Migration<'static>; 9] = [
+const APPLIED: [Migration<'static>; 10] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, and nothing of what it
@@ -231,6 +231,21 @@ const APPLIED: [Migration<'static>; 9] = [
         // nothing else: the settings no longer say what from. The rows
         // stay, each as far through its stream as it was.
         "ALTER TABLE settings DROP COLUMN sources;",
+    ),
+    Migration::up(
+        "0010_aisles",
+        // One row per user who made an aisle to sort their groceries
+        // into: their aisles in the order they walk them (`aisles` as
+        // JSON, each its id and its name) and the id of the aisle of what
+        // they put in one, by the name it goes by (`placed` as JSON). The
+        // snapshot of a projection, like the others.
+        "CREATE TABLE aisles (
+                owner_id TEXT NOT NULL PRIMARY KEY,
+                aisles TEXT NOT NULL,
+                placed TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                aggregate_version INTEGER NOT NULL
+            );",
     ),
 ];
 

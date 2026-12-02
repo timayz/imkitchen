@@ -5506,6 +5506,277 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     api.shutdown().await;
 }
 
+const AISLES: &str = "/groceries/aisles";
+
+/// The aisles `page` shows, each as its id and what it shows of it, in the
+/// order it shows them: the sections of the groceries, the rows of the
+/// aisles, the buttons an item is placed with.
+fn aisles(page: &str) -> Vec<(String, &str)> {
+    let marker = "data-aisle=\"";
+    let ats: Vec<usize> = page.match_indices(marker).map(|(at, _)| at).collect();
+    ats.iter()
+        .enumerate()
+        .map(|(nth, at)| {
+            let from = at + marker.len();
+            let id = page[from..from + page[from..].find('"').unwrap()].to_owned();
+            let until = ats.get(nth + 1).copied().unwrap_or(page.len());
+            (id, &page[from..until])
+        })
+        .collect()
+}
+
+/// The names of the aisles the page of the aisles shows, in their order.
+fn aisle_names(page: &str) -> Vec<String> {
+    let marker = "data-name=\"";
+    aisles(page)
+        .into_iter()
+        .map(|(_, row)| {
+            let from = row.find(marker).unwrap() + marker.len();
+            row[from..from + row[from..].find('"').unwrap()].to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_groceries_are_read_by_the_aisles_their_user_made() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let recipe = json!({
+        "title": "Bread",
+        "servings": 4,
+        "ingredients": [
+            { "name": "flour", "quantity": 250, "unit": "g" },
+            { "name": "milk", "quantity": 1, "unit": "l" },
+            { "name": "salt" },
+        ],
+    });
+    let (status, body) = api
+        .call(reqwest::Method::POST, "/v1/recipes", Some(&token), recipe)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let bread = body["id"].as_str().unwrap().to_owned();
+    app.holds(1).await;
+    let picked = [("servings", "4"), ("recipe_id", bread.as_str())];
+    let answer = cook.post(&router, ADD_MEAL, &picked).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // With no aisle at all the groceries are one list, by name, under no
+    // heading, and lead to where aisles are made.
+    let page = cook.get(&router, GROCERIES).await.body;
+    let shown = items(&page);
+    let (flour, milk, salt) = (&shown[0], &shown[1], &shown[2]);
+    assert!(item(&page, flour).contains("flour"), "{page}");
+    let sections = aisles(&page);
+    assert_eq!(sections.len(), 1, "{page}");
+    assert_eq!(sections[0].0, "");
+    assert!(!sections[0].1.contains("<h2"), "{page}");
+    assert!(!page.contains("data-action=\"place\""), "{page}");
+    assert!(link(&page, AISLES).is_some(), "{page}");
+    let page = cook.get(&router, AISLES).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.body.contains("<title>Aisles — imkitchen</title>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("data-aisles=\"0\""), "{}", page.body);
+    assert!(page.body.contains("data-empty"), "{}", page.body);
+    // An item is put in no aisle while there is none.
+    let placing = format!("/groceries/{flour}/aisle");
+    let page = cook.get(&router, &placing).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("data-empty"), "{}", page.body);
+    assert!(aisles(&page.body).is_empty(), "{}", page.body);
+
+    // Made, each after those there are.
+    for name in ["Grocery", "Dairy", " Bakery "] {
+        let answer = cook.post(&router, AISLES, &[("name", name)]).await;
+        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, AISLES), "{name}");
+    }
+    let page = cook.get(&router, AISLES).await.body;
+    assert!(page.contains("data-aisles=\"3\""), "{page}");
+    assert!(!page.contains("data-empty"), "{page}");
+    assert_eq!(aisle_names(&page), ["Grocery", "Dairy", "Bakery"]);
+    let made: Vec<String> = aisles(&page).into_iter().map(|(id, _)| id).collect();
+    let (grocery, dairy, bakery) = (&made[0], &made[1], &made[2]);
+
+    // A name the api refuses is said on the form it was typed in, which
+    // keeps it.
+    let long = "x".repeat(41);
+    let answer = cook.post(&router, AISLES, &[("name", &long)]).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let form = &answer.body[answer.body.find("data-action=\"make\"").unwrap()..];
+    assert!(form.contains("data-field=\"name\""), "{form}");
+    assert!(form.contains(&format!("value=\"{long}\"")), "{form}");
+    let renaming = format!("{AISLES}/{grocery}/rename");
+    let answer = cook.post(&router, &renaming, &[("name", &long)]).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let rows = aisles(&answer.body);
+    assert!(rows[0].1.contains("data-field=\"name\""), "{}", rows[0].1);
+    assert!(rows[0].1.contains(&format!("value=\"{long}\"")));
+    assert!(rows[0].1.contains("data-name=\"Grocery\""), "{}", rows[0].1);
+    assert!(!rows[1].1.contains("data-field=\"name\""), "{}", rows[1].1);
+
+    // Renamed, and put in the order the store is walked: one place at a
+    // time, the first no earlier and the last no later.
+    let answer = cook.post(&router, &renaming, &[("name", "Épicerie")]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, AISLES));
+    for (aisle, way) in [
+        (bakery, "up"),
+        (bakery, "up"),
+        (bakery, "up"),
+        (dairy, "down"),
+    ] {
+        let moving = format!("{AISLES}/{aisle}/{way}");
+        let answer = cook.post(&router, &moving, &[]).await;
+        assert_eq!(
+            answer.sent_to(),
+            (StatusCode::SEE_OTHER, AISLES),
+            "{moving}"
+        );
+    }
+    let page = cook.get(&router, AISLES).await.body;
+    assert_eq!(aisle_names(&page), ["Bakery", "Épicerie", "Dairy"]);
+    let rows = aisles(&page);
+    assert_eq!(count(rows[0].1, "disabled"), 1, "{}", rows[0].1);
+    assert_eq!(count(rows[1].1, "disabled"), 0, "{}", rows[1].1);
+    assert_eq!(count(rows[2].1, "disabled"), 1, "{}", rows[2].1);
+
+    // An item is put in an aisle from the groceries: each aisle is a
+    // button, and there is nothing to take it out of yet.
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(link(item(&page, flour), &placing).is_some(), "{page}");
+    let page = cook.get(&router, &placing).await.body;
+    let offered: Vec<String> = aisles(&page).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(offered, [bakery.clone(), grocery.clone(), dairy.clone()]);
+    assert!(!page.contains("aria-pressed=\"true\""), "{page}");
+    let answer = cook.post(&router, &placing, &[("aisle_id", grocery)]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, GROCERIES));
+    let milk_placing = format!("/groceries/{milk}/aisle");
+    let answer = cook
+        .post(&router, &milk_placing, &[("aisle_id", dairy)])
+        .await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, GROCERIES));
+
+    // The groceries, aisle by aisle in the order of the aisles, each under
+    // its name; the one the list takes nothing of is not shown, and what
+    // is in no aisle comes last, under its own heading.
+    let by_aisle = |page: &str| -> Vec<(String, Vec<String>)> {
+        let page = &page[..page.find("</main>").unwrap()];
+        aisles(page)
+            .into_iter()
+            .map(|(id, section)| (id, items(section)))
+            .collect()
+    };
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert_eq!(
+        by_aisle(&page),
+        [
+            (grocery.clone(), vec![flour.clone()]),
+            (dairy.clone(), vec![milk.clone()]),
+            (String::new(), vec![salt.clone()]),
+        ],
+        "{page}"
+    );
+    let sections = aisles(&page);
+    assert!(sections[0].1.contains(">Épicerie</h2>"), "{page}");
+    assert!(sections[2].1.contains(">No aisle</h2>"), "{page}");
+    assert!(page.contains("data-items=\"3\""), "{page}");
+    // An item is checked where it is, and stays there.
+    let answer = cook
+        .post(&router, &format!("/groceries/{flour}/check"), &[])
+        .await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, GROCERIES));
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(
+        item(&page, flour).contains("data-checked=\"true\""),
+        "{page}"
+    );
+    assert_eq!(by_aisle(&page)[0], (grocery.clone(), vec![flour.clone()]));
+
+    // The same from what app followed, on a page that follows no command.
+    app.drain().await;
+    let mut other = cook.clone();
+    other.forgets("changed");
+    let page = other.get(&router, GROCERIES).await.body;
+    assert_eq!(by_aisle(&page).len(), 3, "{page}");
+    assert_eq!(by_aisle(&page)[1], (dairy.clone(), vec![milk.clone()]));
+
+    // Where it is, is told on the page it is placed from, which now takes
+    // it out of any aisle too.
+    let page = cook.get(&router, &placing).await.body;
+    let offered = aisles(&page);
+    assert_eq!(offered.len(), 4, "{page}");
+    assert!(offered[1].1.contains("aria-pressed=\"true\""), "{page}");
+    assert_eq!(offered[3].0, "");
+    let answer = cook.post(&router, &placing, &[("aisle_id", "")]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, GROCERIES));
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert_eq!(
+        by_aisle(&page),
+        [
+            (dairy.clone(), vec![milk.clone()]),
+            (String::new(), vec![flour.clone(), salt.clone()]),
+        ],
+        "{page}"
+    );
+
+    // Removing an aisle removes nothing to buy: what was in it is in no
+    // aisle. Removed again, or renamed once gone, it is the aisles there
+    // are.
+    let removing = format!("{AISLES}/{dairy}/remove");
+    for _ in 0..2 {
+        let answer = cook.post(&router, &removing, &[]).await;
+        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, AISLES));
+    }
+    let gone = format!("{AISLES}/{dairy}/rename");
+    let answer = cook.post(&router, &gone, &[("name", "Milk")]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, AISLES));
+    let page = cook.get(&router, AISLES).await.body;
+    assert_eq!(aisle_names(&page), ["Bakery", "Épicerie"]);
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert_eq!(
+        by_aisle(&page),
+        [(
+            String::new(),
+            vec![flour.clone(), milk.clone(), salt.clone()]
+        )],
+        "{page}"
+    );
+    // An aisle that is no more takes nothing: the page of those there are.
+    let answer = cook.post(&router, &placing, &[("aisle_id", dairy)]).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, placing.as_str()));
+
+    // An item the list does not call for is placed nowhere.
+    let unknown = format!("/groceries/{}/aisle", "0".repeat(32));
+    let answer = cook.get(&router, &unknown).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    let answer = cook.post(&router, &unknown, &[("aisle_id", grocery)]).await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, "/groceries?done=changed")
+    );
+
+    // Nor is anything of it read or done without signing in.
+    for path in [AISLES, placing.as_str()] {
+        let (status, location, _) = get(&router, path, "en").await;
+        assert_eq!(
+            (status, location.as_str()),
+            (StatusCode::SEE_OTHER, SIGN_IN)
+        );
+        let answer = Browser::reading("en").post(&router, path, &[]).await;
+        assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, SIGN_IN), "{path}");
+    }
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
 #[tokio::test]
 async fn groceries_whose_stream_is_full_are_followed_in_the_next_one() {
     use imkitchen_aggregates::groceries::{Checked, STREAM_FULL, Unchecked};
@@ -6034,6 +6305,7 @@ async fn kept_of(app: &App, user_id: &str) -> i64 {
         ("dishes", "owner_id"),
         ("lists", "owner_id"),
         ("groceries", "owner_id"),
+        ("aisles", "owner_id"),
         ("settings", "user_id"),
         ("tutorials", "user_id"),
     ] {
@@ -6107,14 +6379,20 @@ async fn app_keeps_nothing_of_a_user_whose_account_was_deleted() {
     let check = format!("/v1/groceries/items/{flour}/check");
     let (status, body) = api.call(put.clone(), &check, Some(&token), json!({})).await;
     assert_eq!(status, 204, "{body}");
+    let aisle = json!({ "name": "Grocery" });
+    let (status, body) = api
+        .call(post.clone(), "/v1/groceries/aisles", Some(&token), aisle)
+        .await;
+    assert_eq!(status, 201, "{body}");
     let language = json!({ "language": "fr" });
     let (status, body) = api
         .call(put, "/v1/settings/language", Some(&token), language)
         .await;
     assert_eq!(status, 204, "{body}");
-    // A recipe, a dish, a list, groceries, settings and a tutorial.
+    // A recipe, a dish, a list, groceries, aisles, settings and a
+    // tutorial.
     app.settles("app to follow all of it", || async {
-        (kept_of(&app, &user_id).await == 6).then_some(())
+        (kept_of(&app, &user_id).await == 7).then_some(())
     })
     .await;
 

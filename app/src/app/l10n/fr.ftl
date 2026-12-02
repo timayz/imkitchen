@@ -258,6 +258,32 @@ groceries_in_basket = dans le panier
 groceries_all_in = Tout est dans le panier.
 groceries_called_for = La liste en demande { $amount }
 groceries_changed = Votre liste a changé : voici ses courses telles qu’elles sont maintenant.
+groceries_sort = Trier par rayon
+groceries_aisles = Mes rayons
+groceries_no_aisle = Sans rayon
+groceries_place = Mettre { $name } dans un rayon
+
+place_meta_title = Rayon d’un article — imkitchen
+place_title = Où se trouve { $name } ?
+place_text = Mettez-le dans un rayon une fois : il y est sur chaque liste qui en demande.
+place_no_aisle = Sans rayon
+
+aisles_meta_title = Rayons — imkitchen
+aisles_title = Mes rayons
+aisles_text = Les rayons de votre magasin, dans l’ordre où vous le parcourez. Vos courses se lisent rayon par rayon.
+aisles_none_title = Pas encore de rayon
+aisles_none = Créez les rayons de votre magasin, puis mettez chaque article de vos courses dans le sien.
+aisles_name = Nom
+aisles_rename = Renommer
+aisles_up = Placer { $name } plus tôt
+aisles_down = Placer { $name } plus tard
+aisles_remove = Supprimer
+aisles_remove_warning = Le rayon disparaît. Ce qui s’y trouvait est sans rayon, et reste à acheter.
+aisles_remove_confirm = Supprimer le rayon
+aisles_new = Nouveau rayon
+aisles_make = Ajouter le rayon
+aisles_full = Vous avez autant de rayons que possible. Supprimez-en un pour en ajouter un autre.
+aisles_back = Retour aux courses
 
 settings_meta_title = Réglages — imkitchen
 settings_title = Réglages

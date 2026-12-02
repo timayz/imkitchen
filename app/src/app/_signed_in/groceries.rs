@@ -18,6 +18,16 @@
 //!
 //! An item checked or unchecked is the last step of the tutorial
 //! ([`tutorial`]).
+//!
+//! Who made aisles of their own ([`aisles`]) reads the groceries aisle by
+//! aisle, in the order they walk their store: everything to take in one,
+//! then the next, and last what is in no aisle, so that a new ingredient
+//! is seen and can be sorted ([`_place`]). An aisle the list takes nothing
+//! of is not shown. Inside an aisle the items come by name, checked or
+//! not. With no aisle at all, the groceries are one list, by name.
+
+pub mod _place;
+pub mod aisles;
 
 use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
@@ -31,6 +41,7 @@ use topcoat::{
 };
 
 use super::{Failure, account, asking, failed, fresh, kitchen, tutorial};
+use crate::aisles::Aisles;
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::groceries::Grocery;
@@ -41,6 +52,10 @@ pub const SCRIPT: Asset = asset!("./groceries.js");
 /// What the api refuses a command on an item its list no longer calls for
 /// with.
 const ITEM_NOT_FOUND: &str = "grocery_item_not_found";
+
+/// What the api refuses a command on an aisle its user does not have with:
+/// one removed on another device.
+const AISLE_NOT_FOUND: &str = "aisle_not_found";
 
 /// What the address of the groceries says of what just happened: the list
 /// changed since the page was read.
@@ -73,6 +88,18 @@ pub(crate) async fn standing(cx: &Cx) -> Result<Vec<Grocery>> {
         cx,
         crate::groceries::of(events(cx), db, owner_id),
         crate::groceries::row_of(db, owner_id),
+    )
+    .await
+}
+
+/// The aisles of who reads the page, as the commands they handed the api
+/// left them.
+pub(crate) async fn sorted(cx: &Cx) -> Result<Aisles> {
+    let (db, owner_id) = (db(cx), account(cx).id.as_str());
+    fresh(
+        cx,
+        crate::aisles::of(events(cx), db, owner_id),
+        crate::aisles::row_of(db, owner_id),
     )
     .await
 }
@@ -199,6 +226,19 @@ struct Row {
     /// Where it is checked, and where it is unchecked.
     check: String,
     uncheck: String,
+    /// Where it is put in an aisle, for who has any.
+    place: Option<String>,
+    /// What says so, to who does not see the page.
+    place_label: String,
+}
+
+/// The items of one aisle, or those in none.
+struct Group {
+    /// The id of the aisle, empty for no aisle.
+    id: String,
+    /// What the items are under: nothing for who has no aisle.
+    name: Option<String>,
+    rows: Vec<Row>,
 }
 
 /// The groceries, and what `failure` says of the command that was just
@@ -206,15 +246,46 @@ struct Row {
 #[component]
 async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
     let groceries = standing(cx).await?;
-    let rows: Vec<Row> = groceries
-        .into_iter()
-        .map(|grocery| {
+    let sorted = sorted(cx).await?;
+    let has_aisles = !sorted.aisles.is_empty();
+    let no_aisle = t!(groceries_no_aisle).resolve(cx).to_string();
+    // Aisle by aisle, in the order of the aisles, and last what is in none:
+    // the items keep their order inside each, by name.
+    let mut groups: Vec<Group> = sorted
+        .aisles
+        .iter()
+        .map(|aisle| Group {
+            id: aisle.id.clone(),
+            name: Some(aisle.name.clone()),
+            rows: Vec::new(),
+        })
+        .collect();
+    groups.push(Group {
+        id: String::new(),
+        name: has_aisles.then_some(no_aisle),
+        rows: Vec::new(),
+    });
+    let unsorted = groups.len() - 1;
+    for grocery in groceries {
+        let at = sorted
+            .aisle_of(&grocery.placed_as)
+            .and_then(|id| sorted.aisles.iter().position(|aisle| aisle.id == id))
+            .unwrap_or(unsorted);
+        let row = {
             let unit = grocery.unit.as_deref();
             let needed = grocery.quantity.map(|quantity| amount(quantity, unit));
             let bought = grocery
                 .adjusted_quantity
                 .map(|quantity| amount(quantity, unit));
             Row {
+                place: has_aisles.then(|| {
+                    href!(_place::ask, item_id: grocery.id.as_str())
+                        .resolve(cx)
+                        .to_string()
+                }),
+                place_label: t!(groceries_place, name: grocery.name.as_str())
+                    .resolve(cx)
+                    .to_string(),
                 check: href!(check, item_id: grocery.id.as_str())
                     .resolve(cx)
                     .to_string(),
@@ -227,10 +298,17 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                 amount: bought.or(needed),
                 checked: grocery.checked,
             }
-        })
-        .collect();
-    let total = rows.len();
-    let checked = rows.iter().filter(|row| row.checked).count();
+        };
+        groups[at].rows.push(row);
+    }
+    // An aisle the list takes nothing of is not shown.
+    groups.retain(|group| !group.rows.is_empty());
+    let total: usize = groups.iter().map(|group| group.rows.len()).sum();
+    let checked = groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .filter(|row| row.checked)
+        .count();
     let changed_at = changed(cx);
     let changed = failure.is_none()
         && query_params::<Query>(cx)
@@ -242,6 +320,15 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
         <main class="page" data-groceries="" data-changed-at=(changed_at)>
             <h1 class="h1">(t!(groceries_title))</h1>
             <p class="small mt-3">(t!(groceries_text))</p>
+            <p class="mt-3">
+                <a class="link text-sm" href=(href!(aisles::show)) data-action="aisles">
+                    if has_aisles {
+                        (t!(groceries_aisles))
+                    } else {
+                        (t!(groceries_sort))
+                    }
+                </a>
+            </p>
             if changed {
                 <p
                     class="notice notice-warning mt-6"
@@ -298,13 +385,21 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     ></progress>
                 </div>
             }
-            <ul
-                class="card mt-4 divide-y divide-line overflow-hidden empty:hidden"
-                data-items=(total)
-            >
-                for row in rows {
-                    <li data-item=(row.id) data-checked=(row.checked.to_string())>
+            <div data-items=(total)>
+            for group in groups {
+            <section class="mt-4" data-aisle=(group.id.as_str())>
+            if let Some(name) = group.name {
+                <h2 class="eyebrow mt-6">(name)</h2>
+            }
+            <ul class="card mt-2 divide-y divide-line overflow-hidden">
+                for row in group.rows {
+                    <li
+                        class="flex items-stretch"
+                        data-item=(row.id)
+                        data-checked=(row.checked.to_string())
+                    >
                         <form
+                            class="min-w-0 flex-1"
                             method="post"
                             action=(if row.checked { row.uncheck.as_str() } else { row.check.as_str() })
                             // The script says both to the first: put there, or
@@ -347,9 +442,22 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                 </span>
                             </button>
                         </form>
+                        if let Some(place) = row.place {
+                            <a
+                                class="flex w-12 shrink-0 items-center justify-center border-l border-line text-lg text-ink-muted hover:bg-sunken"
+                                href=(place)
+                                aria-label=(row.place_label)
+                                data-action="place"
+                            >
+                                <span aria-hidden="true">"⋯"</span>
+                            </a>
+                        }
                     </li>
                 }
             </ul>
+            </section>
+            }
+            </div>
         </main>
         <script src=(SCRIPT) defer=""></script>
     })

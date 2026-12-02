@@ -258,6 +258,32 @@ groceries_in_basket = in the basket
 groceries_all_in = Everything is in the basket.
 groceries_called_for = The list calls for { $amount }
 groceries_changed = Your list changed: here are its groceries as they now stand.
+groceries_sort = Sort by aisle
+groceries_aisles = My aisles
+groceries_no_aisle = No aisle
+groceries_place = Put { $name } in an aisle
+
+place_meta_title = Aisle of an item — imkitchen
+place_title = Where is { $name }?
+place_text = Put it in an aisle once: it is there on every list that calls for it.
+place_no_aisle = No aisle
+
+aisles_meta_title = Aisles — imkitchen
+aisles_title = My aisles
+aisles_text = The aisles of your store, in the order you walk it. Your groceries are read aisle by aisle.
+aisles_none_title = No aisle yet
+aisles_none = Make the aisles of your store, then put each item of your groceries in its own.
+aisles_name = Name
+aisles_rename = Rename
+aisles_up = Move { $name } earlier
+aisles_down = Move { $name } later
+aisles_remove = Remove
+aisles_remove_warning = The aisle is gone. What was in it is in no aisle, and still to buy.
+aisles_remove_confirm = Remove the aisle
+aisles_new = New aisle
+aisles_make = Add the aisle
+aisles_full = You have as many aisles as you can have. Remove one to add another.
+aisles_back = Back to the groceries
 
 settings_meta_title = Settings — imkitchen
 settings_title = Settings

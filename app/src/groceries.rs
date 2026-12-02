@@ -237,6 +237,9 @@ pub struct Grocery {
     pub id: String,
     /// As the first recipe that takes it spells it.
     pub name: String,
+    /// What it goes by where its user sorts it ([`crate::aisles`]): the
+    /// same whatever it is counted in.
+    pub placed_as: String,
     /// The unit the amounts are read in: the one what the list calls for
     /// reads best in ("kg" from 1000 g up), as the api answers it.
     pub unit: Option<String>,
@@ -328,6 +331,7 @@ async fn worked_out(
                 adjusted_quantity: mark.and_then(|mark| mark.quantity).map(read),
                 checked: mark.is_some_and(|mark| mark.checked),
                 quantity: item.quantity.map(read),
+                placed_as: item.placed_as(),
                 id: item.id,
                 name: item.name,
                 unit: reading.unit.clone(),
