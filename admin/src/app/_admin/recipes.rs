@@ -102,12 +102,14 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// An ingredient as a recipe writes it: "200 g flour", "2 eggs", "salt".
+/// An ingredient as a recipe writes it: "200 g flour", "2 eggs", "salt",
+/// and what it says of it after: "1 onion (finely chopped)".
 fn line(ingredient: &Ingredient) -> String {
     [
         ingredient.quantity.map(|quantity| quantity.to_string()),
         ingredient.unit.clone(),
         Some(ingredient.name.clone()),
+        ingredient.note.as_ref().map(|note| format!("({note})")),
     ]
     .into_iter()
     .flatten()

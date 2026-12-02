@@ -434,6 +434,7 @@ impl Api {
                     name: "flour".to_owned(),
                     quantity: Some(250.0),
                     unit: Some("g".to_owned()),
+                    note: None,
                 }],
                 instructions: vec![Instruction {
                     text: "Mix everything.".to_owned(),
@@ -2698,7 +2699,7 @@ fn page_of_toast() -> String {
 
 /// What the form posts of crêpes: a row left blank among the ingredients,
 /// and one after the steps.
-const CREPES: [(&str, &str); 23] = [
+const CREPES: [(&str, &str); 24] = [
     ("title", "Crêpes"),
     ("description", "Thin ones."),
     ("prep_minutes", "10"),
@@ -2707,6 +2708,7 @@ const CREPES: [(&str, &str); 23] = [
     ("ingredient_quantity", "250"),
     ("ingredient_unit", "g"),
     ("ingredient_name", "flour"),
+    ("ingredient_note", "sifted"),
     ("ingredient_quantity", "0,5"),
     ("ingredient_unit", "l"),
     ("ingredient_name", "milk"),
@@ -2957,6 +2959,12 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     assert!(page.contains("data-ingredient=\"250 g flour\""), "{page}");
     assert!(page.contains("data-ingredient=\"0.5 l milk\""), "{page}");
     assert!(page.contains("data-ingredient=\"salt\""), "{page}");
+    // What is said of an ingredient beside its name, under it: of the
+    // flour alone.
+    assert_eq!(count(&page, "data-note=\"\">sifted<"), 1, "{page}");
+    assert_eq!(count(&page, "data-note"), 1, "{page}");
+    let edit = cook.get(&router, &format!("{at}/edit")).await.body;
+    assert!(edit.contains("value=\"sifted\""), "{edit}");
     assert!(page.contains("data-instructions=\"2\""), "{page}");
     assert!(page.contains("Let it rest."), "{page}");
     assert!(page.contains("data-timer=\"30\""), "{page}");

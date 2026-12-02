@@ -55,6 +55,10 @@ pub struct Ingredient {
     /// What `quantity` counts ("g", "tbsp"); `None` for the thing itself
     /// ("2 eggs").
     pub unit: Option<String>,
+    /// How it is prepared or what is said of it beside its name ("coupées
+    /// en dés", "haché"): shown next to it on its recipe, and left out of
+    /// what the groceries merge by. `None` when nothing is.
+    pub note: Option<String>,
 }
 
 /// One step of a recipe. Persisted in events: its fields are frozen as the

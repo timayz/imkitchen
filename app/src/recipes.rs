@@ -36,6 +36,10 @@ pub struct Ingredient {
     pub quantity: Option<f64>,
     #[serde(default)]
     pub unit: Option<String>,
+    /// What is said of it beside its name ("finely chopped"), shown next
+    /// to it.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 fn ingredients(ingredients: &[recipe::Ingredient]) -> Vec<Ingredient> {
@@ -45,6 +49,7 @@ fn ingredients(ingredients: &[recipe::Ingredient]) -> Vec<Ingredient> {
             name: one.name.clone(),
             quantity: one.quantity,
             unit: one.unit.clone(),
+            note: one.note.clone(),
         })
         .collect()
 }

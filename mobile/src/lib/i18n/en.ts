@@ -51,10 +51,11 @@ export const en = {
   'recipe.prep_minutes': 'Prep. (min)',
   'recipe.cook_minutes': 'Cooking (min)',
   'recipe.ingredients.hint':
-    'One ingredient per row: how much of it, in what unit, and what it is. A row left blank is left out.',
+    'One ingredient per row: how much of it, in what unit, what it is and, if you like, how it is prepared. A row left blank is left out.',
   'recipe.ingredient.quantity': 'Qty',
   'recipe.ingredient.unit': 'Unit',
   'recipe.ingredient.name': 'Ingredient',
+  'recipe.ingredient.note': 'Note (chopped, diced…)',
   'recipe.ingredient.add': 'Add an ingredient',
   'recipe.instructions.hint':
     'One step per row, in the order they are made, each with the minutes to wait once it is done when there is something to wait for.',

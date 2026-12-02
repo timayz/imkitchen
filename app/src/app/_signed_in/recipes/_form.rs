@@ -73,11 +73,12 @@ struct TypedIngredient {
     quantity: String,
     unit: String,
     name: String,
+    note: String,
 }
 
 impl TypedIngredient {
     fn is_blank(&self) -> bool {
-        [&self.quantity, &self.unit, &self.name]
+        [&self.quantity, &self.unit, &self.name, &self.note]
             .iter()
             .all(|text| text.trim().is_empty())
     }
@@ -168,6 +169,7 @@ struct IngredientBody<'a> {
     name: &'a str,
     quantity: Option<Number<'a>>,
     unit: &'a str,
+    note: &'a str,
 }
 
 #[derive(Serialize)]
@@ -220,6 +222,7 @@ impl Typed {
                     quantity: typed(one.quantity.map(|quantity| quantity.to_string())),
                     unit: one.unit.clone().unwrap_or_default(),
                     name: one.name.clone(),
+                    note: one.note.clone().unwrap_or_default(),
                 })
                 .collect(),
             instructions: recipe
@@ -284,6 +287,11 @@ impl Typed {
                         row.name = text;
                     }
                 }
+                "ingredient_note" => {
+                    if let Some(row) = typed.ingredients.last_mut() {
+                        row.note = text;
+                    }
+                }
                 "instruction_text" => typed.instructions.push(TypedStep {
                     text,
                     ..TypedStep::default()
@@ -324,6 +332,7 @@ impl Typed {
                     name: &row.name,
                     quantity: Number::real(&row.quantity),
                     unit: &row.unit,
+                    note: &row.note,
                 })
                 .collect(),
             instructions: self
@@ -737,7 +746,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                     <ol class="mt-4 grid gap-2" data-rows="ingredients">
                         for (at, row) in ingredients.into_iter().enumerate() {
                             <li>
-                                <div class="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] gap-2">
+                                <div class="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] gap-2 sm:grid-cols-[4.5rem_4.5rem_minmax(0,1fr)_minmax(0,1fr)]">
                                     <input
                                         class="input"
                                         type="text"
@@ -762,6 +771,15 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                         value=(row.typed.name)
                                         placeholder=(t!(recipe_ingredient_name))
                                         aria-label=(t!(recipe_ingredient_name))
+                                    >
+                                    <input
+                                        class="input col-span-3 sm:col-span-1"
+                                        type="text"
+                                        name="ingredient_note"
+                                        value=(row.typed.note)
+                                        maxlength="200"
+                                        placeholder=(t!(recipe_ingredient_note))
+                                        aria-label=(t!(recipe_ingredient_note))
                                     >
                                 </div>
                                 for message in row.refused {

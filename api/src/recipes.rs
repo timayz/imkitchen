@@ -331,6 +331,17 @@ struct Ingredient {
     #[validate(length(max = 32))]
     #[schema(example = "g")]
     unit: Option<String>,
+    /// What is said of it beside its name: how it is prepared ("finely
+    /// chopped"), what it may be replaced by. Shown next to it, and no part
+    /// of what the groceries know it by. Left out when nothing is.
+    #[serde(
+        default,
+        deserialize_with = "trimmed_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[validate(length(max = 200))]
+    #[schema(example = "sifted")]
+    note: Option<String>,
 }
 
 /// One step of a recipe.
@@ -422,6 +433,7 @@ impl From<RecipeBody> for Content {
                     name: one.name,
                     quantity: one.quantity,
                     unit: one.unit,
+                    note: one.note,
                 })
                 .collect(),
             instructions: body
@@ -515,6 +527,7 @@ impl From<RecipeState> for Recipe {
                     name: one.name,
                     quantity: one.quantity,
                     unit: one.unit,
+                    note: one.note,
                 })
                 .collect(),
             instructions: content

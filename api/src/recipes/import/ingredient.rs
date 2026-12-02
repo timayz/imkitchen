@@ -1,14 +1,22 @@
 //! Reads an ingredient as a page writes it, in one line ("150 g de
-//! farine"), into how much, of what unit, of what.
+//! farine, tamisée"), into how much, of what unit, of what, and what the
+//! page says of it beside its name.
 //!
 //! Only what is read for sure is taken apart: a line that starts with a
 //! number, followed or not by a known unit. Anything else stays
 //! whole as the name, which is what the owner sees and may rewrite.
+//!
+//! The name is what the ingredient is, for the groceries to merge it with
+//! the same thing of another recipe: the article it starts with leaves it
+//! ("des œufs frais" is "œufs frais"), and so does how it is prepared,
+//! which is kept as its note ("ail (haché)" is "ail", noted "haché").
+//! Nobody is there to shorten it: an imported recipe is saved at once.
 
-use imkitchen_aggregates::recipe::{Ingredient, units};
+use imkitchen_aggregates::recipe::{Ingredient, units, uses};
 
 /// The bounds a recipe holds an ingredient to (`recipes::Ingredient`).
 const NAME_MAX: usize = 200;
+const NOTE_MAX: usize = 200;
 const QUANTITY_MIN: f64 = 0.001;
 const QUANTITY_MAX: f64 = 1_000_000.0;
 
@@ -16,16 +24,53 @@ const QUANTITY_MAX: f64 = 1_000_000.0;
 /// flour".
 const LINKS: &[&str] = &["de ", "d'", "d’", "of "];
 
+/// The articles a name starts with and is the same without, in French and
+/// in English, the longest first: "un peu de sel" is "sel".
+const ARTICLES: &[&str] = &[
+    "un peu de ",
+    "un peu d'",
+    "un peu d’",
+    "a little ",
+    "quelques ",
+    "a few ",
+    "de la ",
+    "de l'",
+    "de l’",
+    "some ",
+    "des ",
+    "les ",
+    "the ",
+    "une ",
+    "du ",
+    "le ",
+    "la ",
+    "un ",
+    "an ",
+    "l'",
+    "l’",
+    "a ",
+];
+
 /// The ingredient `line` writes, a text without blanks around it.
 pub fn parse(line: &str) -> Ingredient {
-    taken_apart(line).unwrap_or_else(|| Ingredient {
-        name: clip(line, NAME_MAX),
-        quantity: None,
-        unit: None,
-    })
+    let (quantity, unit, name) = match taken_apart(line) {
+        Some((quantity, unit, name)) => (Some(quantity), unit, name),
+        None => (None, None, line),
+    };
+    // A line that gives an amount names one thing, and what follows its
+    // comma is said of it. One that gives none may name several ("sel,
+    // poivre"): it is not cut there.
+    let (name, note) = named(name, quantity.is_some()).unwrap_or((name.to_owned(), None));
+    Ingredient {
+        name: clip(&name, NAME_MAX),
+        quantity,
+        unit: unit.map(str::to_owned),
+        note: note.map(|note| clip(&note, NOTE_MAX)),
+    }
 }
 
-fn taken_apart(line: &str) -> Option<Ingredient> {
+/// How much `line` says, of what unit when it gives one, and what of.
+fn taken_apart(line: &str) -> Option<(f64, Option<&str>, &str)> {
     let (quantity, rest) = quantity(line)?;
     if !(QUANTITY_MIN..=QUANTITY_MAX).contains(&quantity) {
         return None;
@@ -49,11 +94,69 @@ fn taken_apart(line: &str) -> Option<Ingredient> {
     if name.is_empty() {
         return None;
     }
-    Some(Ingredient {
-        name: clip(name, NAME_MAX),
-        quantity: Some(quantity),
-        unit: unit.map(str::to_owned),
-    })
+    Some((quantity, unit, name))
+}
+
+/// What `text` names, and what it says of it beside: what it writes in
+/// parentheses and, for one thing (`one`), after its first comma leave the
+/// name for the note; the article it starts with leaves it for good.
+///
+/// `None` when nothing is cut for sure: when nothing is there to cut, when
+/// a parenthesis is not closed, when what follows the comma gives an
+/// amount of its own ("200 g de farine, 100 g de sucre"), or when the name
+/// left would be empty or would have no word that names something ("de
+/// la", "(gros)").
+fn named(text: &str, one: bool) -> Option<(String, Option<String>)> {
+    let (outside, mut notes) = parentheses(text)?;
+    let mut name = outside.as_str();
+    if one && let Some((before, after)) = name.split_once(',') {
+        let after = after.trim();
+        if after.starts_with(|c: char| c.is_ascii_digit()) || fraction(after).is_some() {
+            return None;
+        }
+        name = before;
+        if !after.is_empty() {
+            notes.push(after.to_owned());
+        }
+    }
+    let name = name.trim();
+    let name = ARTICLES
+        .iter()
+        .find_map(|article| strip_prefix_ignore_case(name, article))
+        .unwrap_or(name)
+        .trim_start();
+    // The blanks a parenthesis left behind it.
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name == text || uses::naming(&name).is_empty() {
+        return None;
+    }
+    let note = Some(notes.join(", ")).filter(|note| !note.is_empty());
+    Some((name, note))
+}
+
+/// `text` without what it writes in parentheses, and what it writes there,
+/// in its order. `None` when one is opened inside another or is not
+/// closed, or closed without being opened.
+fn parentheses(text: &str) -> Option<(String, Vec<String>)> {
+    let (mut outside, mut inside) = (String::new(), Vec::new());
+    let mut opened: Option<String> = None;
+    for c in text.chars() {
+        match (c, &mut opened) {
+            ('(', None) => opened = Some(String::new()),
+            (')', Some(written)) => {
+                let written = written.trim();
+                if !written.is_empty() {
+                    inside.push(written.to_owned());
+                }
+                opened = None;
+                outside.push(' ');
+            }
+            ('(', Some(_)) | (')', None) => return None,
+            (c, Some(written)) => written.push(c),
+            (c, None) => outside.push(c),
+        }
+    }
+    opened.is_none().then_some((outside, inside))
 }
 
 /// The number `text` starts with and what follows it: "2", "1,5", "1/2",
@@ -181,6 +284,73 @@ mod tests {
     }
 
     #[test]
+    fn a_name_loses_its_article_and_how_it_is_prepared() {
+        for (line, quantity, name, note) in [
+            (
+                "2 tomates bien mûres, coupées en dés",
+                Some(2.0),
+                "tomates bien mûres",
+                Some("coupées en dés"),
+            ),
+            ("des œufs frais", None, "œufs frais", None),
+            ("ail (haché)", None, "ail", Some("haché")),
+            ("Les tomates", None, "tomates", None),
+            ("de la farine", None, "farine", None),
+            ("un peu de sel", None, "sel", None),
+            ("l'huile d'olive", None, "huile d'olive", None),
+            ("some fresh basil", None, "fresh basil", None),
+            ("A pinch of salt", None, "pinch of salt", None),
+            (
+                "3 œufs (gros), battus",
+                Some(3.0),
+                "œufs",
+                Some("gros, battus"),
+            ),
+            (
+                "200 g de beurre (demi-sel) fondu",
+                Some(200.0),
+                "beurre fondu",
+                Some("demi-sel"),
+            ),
+            (
+                "1 onion, finely chopped",
+                Some(1.0),
+                "onion",
+                Some("finely chopped"),
+            ),
+            ("2 carottes,", Some(2.0), "carottes", None),
+            // Not for sure: left whole.
+            ("sel, poivre", None, "sel, poivre", None),
+            ("Salt, to taste", None, "Salt, to taste", None),
+            (
+                "200 g de farine, 100 g de sucre",
+                Some(200.0),
+                "farine, 100 g de sucre",
+                None,
+            ),
+            (
+                "1 oignon (ou 2 échalotes",
+                Some(1.0),
+                "oignon (ou 2 échalotes",
+                None,
+            ),
+            ("de la", None, "de la", None),
+            ("2 (gros)", Some(2.0), "(gros)", None),
+            ("a", None, "a", None),
+            ("ananas", None, "ananas", None),
+            ("lait", None, "lait", None),
+        ] {
+            let ingredient = parse(line);
+            let read = (
+                ingredient.quantity,
+                ingredient.name.as_str(),
+                ingredient.note.as_deref(),
+            );
+            assert_eq!(read, (quantity, name, note), "{line}");
+        }
+    }
+
+    #[test]
     fn a_line_is_taken_apart_when_it_reads_for_sure() {
         for (line, quantity, unit, name) in [
             ("150 g de farine", Some(150.0), Some("g"), "farine"),
@@ -244,5 +414,8 @@ mod tests {
         let ingredient = parse(&format!("2 kg de {long}"));
         assert_eq!(ingredient.quantity, Some(2.0));
         assert_eq!(ingredient.name.chars().count(), NAME_MAX);
+        let ingredient = parse(&format!("2 oeufs ({long})"));
+        assert_eq!(ingredient.name, "oeufs");
+        assert_eq!(ingredient.note.unwrap().chars().count(), NOTE_MAX);
     }
 }

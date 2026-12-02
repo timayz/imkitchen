@@ -336,6 +336,7 @@ mod tests {
             name: name.to_owned(),
             quantity,
             unit: unit.map(str::to_owned),
+            note: None,
         }
     }
 

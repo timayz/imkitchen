@@ -237,7 +237,12 @@ export function App() {
                       {ingredients.map((ingredient, index) => (
                         <view key={index} className="cook__ingredient">
                           <text className="cook__amount">{ingredientAmount(ingredient)}</text>
-                          <text className="cook__name">{ingredient.name}</text>
+                          <view className="cook__named">
+                            <text className="cook__name">{ingredient.name}</text>
+                            {ingredient.note !== undefined && (
+                              <text className="muted">{ingredient.note}</text>
+                            )}
+                          </view>
                         </view>
                       ))}
                     </view>

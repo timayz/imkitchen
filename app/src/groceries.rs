@@ -299,6 +299,7 @@ async fn items(db: &Db, owner_id: &str, entries: &[Entry]) -> anyhow::Result<Vec
                     name: ingredient.name.clone(),
                     quantity: ingredient.quantity,
                     unit: ingredient.unit.clone(),
+                    note: None,
                 },
                 factor,
             }));

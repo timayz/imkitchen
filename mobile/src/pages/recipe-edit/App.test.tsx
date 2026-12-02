@@ -83,6 +83,7 @@ describe('recipe form, a new recipe', () => {
     type('edit-ingredient-0-name', 'flour');
     tap('edit-ingredient-add');
     type('edit-ingredient-1-name', 'eggs');
+    type('edit-ingredient-1-note', 'beaten');
     tap('edit-ingredient-add');
     type('edit-step-0-text', 'Mix.');
     tap('edit-step-add');
@@ -107,8 +108,8 @@ describe('recipe form, a new recipe', () => {
       description: '',
       // The row left blank is left out.
       ingredients: [
-        { name: 'flour', quantity: 250, unit: 'g' },
-        { name: 'eggs', unit: '' },
+        { name: 'flour', quantity: 250, unit: 'g', note: '' },
+        { name: 'eggs', unit: '', note: 'beaten' },
       ],
       instructions: [{ text: 'Mix.' }, { text: 'Rest.', timer_minutes: 30 }],
       prep_minutes: 10,
@@ -326,7 +327,7 @@ describe('recipe form, a recipe rewritten', () => {
     expect(sent[1]!.body).toEqual({
       title: 'Hot soup',
       description: 'Warm.',
-      ingredients: [{ name: 'water', quantity: 1.5, unit: 'l' }],
+      ingredients: [{ name: 'water', quantity: 1.5, unit: 'l', note: '' }],
       instructions: [{ text: 'Boil.', timer_minutes: 10 }],
       prep_minutes: 5,
       servings: 2,
@@ -387,7 +388,7 @@ describe('recipe form, a recipe rewritten', () => {
     tap('edit-save');
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect((asked(fetchMock)[1]!.body as { ingredients: unknown }).ingredients).toEqual([
-      { name: 'pepper', unit: '' },
+      { name: 'pepper', unit: '', note: '' },
     ]);
   });
 
