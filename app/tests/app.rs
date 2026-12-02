@@ -31,6 +31,7 @@ use imkitchen_app::config::ApiConfig;
 use imkitchen_app::db::{self, Db};
 use imkitchen_app::events::Events;
 use imkitchen_app::session::{CHANGED, MARKER, Sessions};
+use imkitchen_app::sessions::Known;
 use imkitchen_app::{app, assets, config, dishes, subscriptions};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -2299,9 +2300,14 @@ async fn nobody_is_let_through_while_the_api_is_away() {
     app.api = api.serve_http().await;
     let mut root = Browser::signed_in(&app.router(), "fr").await;
 
-    // Nothing answers where app asks who reads it.
+    // The session just signed in: app has not followed it, and reads whose
+    // it is from the api's events.
     app.api = NOWHERE.to_owned();
     let router = app.router();
+    assert_eq!(root.get(&router, KITCHEN).await.status, StatusCode::OK);
+
+    // Nothing answers there either: who reads is not known.
+    api.stop_listening().await;
     let answer = root.get(&router, KITCHEN).await;
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(!answer.body.contains("data-empty"), "{}", answer.body);
@@ -2383,9 +2389,10 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     // Reading does not make the moment last.
     assert!(page.set_cookie(CHANGED).is_none(), "{:?}", page.set_cookies);
 
-    // The session ended elsewhere. Past that moment, who reads is not
-    // asked of the api again for a while: the pages are read on.
+    // The session ended elsewhere. Past that moment, who reads is read
+    // from the rows, which do not hold its end yet: the pages are read on.
     cook.forgets(CHANGED);
+    let mut reading = cook.clone();
     let (status, body) = api
         .call(
             reqwest::Method::POST,
@@ -2403,6 +2410,51 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     let answer = cook.post(&router, GENERATE, &[]).await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
     assert!(cook.cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    // Once app followed the end of the session, it reads nothing more.
+    let page = reading.get(&router, &format!("/recipes/{soup}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    app.drain().await;
+    let answer = reading.get(&router, &format!("/recipes/{soup}")).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
+    assert!(reading.cookies.is_empty(), "{:?}", answer.set_cookies);
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn who_reads_app_is_kept_under_a_hash_of_their_token() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let token = api.root_token().await;
+    app.drain().await;
+
+    let id = imkitchen_app::sessions::id_of(&token);
+    let now = timada_core::unix_now();
+    let known = imkitchen_app::sessions::row_of(&app.db, &id, now)
+        .await
+        .unwrap();
+    let Known::Reads(reader) = known else {
+        panic!("{known:?}");
+    };
+    assert_eq!(reader.user.email, ROOT_EMAIL);
+    // The token is nowhere in what app keeps of the session.
+    let id_kept: String = app
+        .db
+        .fetch_scalar("SELECT id FROM sessions", ())
+        .await
+        .unwrap();
+    assert_eq!(id_kept, id);
+    assert!(!id.contains(&token));
+
+    // Another token is nobody's.
+    let known = imkitchen_app::sessions::row_of(&app.db, "another", now)
+        .await
+        .unwrap();
+    assert_eq!(known, Known::Unknown);
 
     app.stop().await;
     api.shutdown().await;
@@ -2446,12 +2498,14 @@ async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
             "{path}"
         );
     }
-    // The devices of the account are the api's alone: the settings are
-    // shown without them.
+    // The settings show the devices of the account, which app follows
+    // like the rest.
     let page = cook.get(&router, SETTINGS).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("data-part=\"list\""), "{}", page.body);
-    assert!(devices(&page.body).is_empty(), "{}", page.body);
+    let shown = devices(&page.body);
+    assert_eq!(shown.len(), 1, "{}", page.body);
+    assert!(shown[0].2, "{}", page.body);
 
     // What they do is not done, and the page says so.
     let answer = cook.post(&router, GENERATE, &[]).await;
@@ -2462,6 +2516,17 @@ async fn a_signed_in_user_reads_on_while_the_api_is_stopped() {
         answer.body
     );
     assert!(cook.keeps("session") && cook.keeps(MARKER));
+
+    // app restarted, the api still away: who reads is in its store, and
+    // so are their recipes.
+    app.stop().await;
+    let app = App::open(api.addr, &dir.path().join("app.db"), APP_TOKEN).await;
+    let router = app.router();
+    let page = cook.get(&router, &crepes).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Crêpes"), "{}", page.body);
+    let page = cook.get(&router, SETTINGS).await;
+    assert_eq!(devices(&page.body).len(), 1, "{}", page.body);
 
     app.stop().await;
     api.shutdown().await;
@@ -4382,8 +4447,9 @@ async fn a_user_signs_a_device_out_and_deletes_their_account() {
         .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
 
-    // Her devices, the one she reads on first: it is not one to sign out
-    // from the list.
+    // Her devices, as app followed them, the one she reads on first: it
+    // is not one to sign out from the list.
+    app.drain().await;
     let page = alice.get(&router, SETTINGS).await.body;
     let shown = devices(&page);
     assert_eq!(shown.len(), 2, "{page}");
@@ -4412,7 +4478,8 @@ async fn a_user_signs_a_device_out_and_deletes_their_account() {
     assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
     assert_eq!(other.get(&router, SETTINGS).await.status, StatusCode::OK);
 
-    // Signed out: gone from the list, and out at its next page.
+    // Signed out: gone from the list at once, and out at its next page
+    // once app followed it.
     let answer = alice
         .post(&router, "/settings/sessions/end", &[("id", &elsewhere)])
         .await;
@@ -4430,6 +4497,8 @@ async fn a_user_signs_a_device_out_and_deletes_their_account() {
         !part(&page, "account").contains("Sign out everywhere else"),
         "{page}"
     );
+    assert_eq!(other.get(&router, SETTINGS).await.status, StatusCode::OK);
+    app.drain().await;
     let answer = other.get(&router, SETTINGS).await;
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, "/"));
     assert!(!other.keeps(MARKER));
@@ -6308,6 +6377,8 @@ async fn kept_of(app: &App, user_id: &str) -> i64 {
         ("aisles", "owner_id"),
         ("settings", "user_id"),
         ("tutorials", "user_id"),
+        ("sessions", "user_id"),
+        ("users", "id"),
     ] {
         let rows: i64 = app
             .db
@@ -6389,10 +6460,10 @@ async fn app_keeps_nothing_of_a_user_whose_account_was_deleted() {
         .call(put, "/v1/settings/language", Some(&token), language)
         .await;
     assert_eq!(status, 204, "{body}");
-    // A recipe, a dish, a list, groceries, aisles, settings and a
-    // tutorial.
+    // A recipe, a dish, a list, groceries, aisles, settings, a tutorial,
+    // the session that wrote them and who it signs in.
     app.settles("app to follow all of it", || async {
-        (kept_of(&app, &user_id).await == 7).then_some(())
+        (kept_of(&app, &user_id).await == 9).then_some(())
     })
     .await;
 

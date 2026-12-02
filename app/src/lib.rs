@@ -8,8 +8,8 @@
 //! It owns no account either, and writes nothing itself: who reads it, the
 //! api says, and what they do is a command of the api's, sent over HTTP
 //! ([`api`]). What a browser keeps of its session is two cookies
-//! ([`session`]), and what the api says of one is remembered a moment
-//! ([`accounts`]).
+//! ([`session`]); whose it is, app reads from the sessions it follows like
+//! the rest ([`sessions`]).
 //!
 //! It shares its address with www: the gateway in front of imkitchen sends
 //! the main domain to app when the browser keeps the marker of a session,
@@ -17,7 +17,6 @@
 //! prefixes the gateway routes to it either way: `/auth`, the pages of a
 //! visitor, and `/_app`, what is not a page ([`assets`], the health).
 
-pub mod accounts;
 pub mod aisles;
 pub mod api;
 pub mod app;
@@ -30,6 +29,7 @@ pub mod groceries;
 pub mod list;
 pub mod recipes;
 pub mod session;
+pub mod sessions;
 pub mod settings;
 pub mod subscriptions;
 pub mod tutorial;

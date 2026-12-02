@@ -21,6 +21,8 @@ imkitchen-aggregates.workspace = true
 # The fonts of the design, served as assets of app.
 imkitchen-design = { workspace = true, features = ["web"] }
 timada-core.workspace = true
+# The id of a session, from its token.
+sha2.workspace = true
 tokio-rustls.workspace = true
 # The client of the api, for who signs in and what they do.
 reqwest = { workspace = true, features = ["json"] }

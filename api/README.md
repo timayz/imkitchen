@@ -489,6 +489,8 @@ subscription.supervised().start(&executor).await?;
 - A sidecar reads the aggregates the `imkitchen-aggregates` crate lists for
   it (`Sidecar::reads`), which is also where their event types are. Anything
   else is refused.
+- An event is read as its sidecar is told it (`Sidecar::told`): app reads
+  the users, for who reads it, without the hashes of their passwords.
 - Nothing is written this way: an event, a cursor or a snapshot. Commands go
   through the HTTP endpoints.
 - A sidecar that was away, or whose api was, goes on from its own cursor

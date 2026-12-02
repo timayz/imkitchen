@@ -14,8 +14,8 @@
 //! follow a command are the ones that cannot wait: there, one dish, recipe
 //! or list of who reads the page is loaded from its row and the events
 //! written after it, so the page a command sends the browser to shows what
-//! it did. The api is asked who reads the pages, which is remembered a
-//! moment, and handed what they do.
+//! it did. Who reads the pages is read from the store too, from the
+//! sessions app follows; the api is handed what they do.
 //!
 //! A page is read in the language the browser prefers among those app
 //! speaks: its address is the same in each. The sentences are in
@@ -40,11 +40,11 @@ use topcoat::{
     view::{View, view},
 };
 
-use crate::accounts::Accounts;
 use crate::api::Api;
 use crate::db::Db;
 use crate::events::{Events, Executor};
 use crate::session::{Secure, Sessions};
+use crate::sessions::InUse;
 
 topcoat::l10n::fluent::messages!(pub(crate) "{mod}/l10n/{locale}.ftl");
 
@@ -59,16 +59,16 @@ const DEFAULT_LOCALE: Locale = locale!("en");
 pub struct Www(pub BaseUrl);
 
 /// The pages of app, read from `db`, saying how app stands with the api
-/// through `events`, asking `api` who reads them, keeping the sessions as
-/// `sessions` says and linking to the public pages at `www`. Give the
-/// result its assets, then build it.
+/// through `events`, handing `api` what their readers do, keeping the
+/// sessions as `sessions` says and linking to the public pages at `www`.
+/// Give the result its assets, then build it.
 pub fn router(db: Db, events: Events, api: Api, sessions: Sessions, www: Www) -> RouterBuilder {
     module_router!()
         .layer(CookieLayer::new())
         .with(db)
         .with(events)
         .with(api)
-        .with(Accounts::default())
+        .with(InUse::default())
         .with(www)
         .with(sessions.key)
         .with(Secure(sessions.secure))
@@ -86,7 +86,7 @@ pub(crate) fn events(cx: &Cx) -> &Executor {
     context::<Events>(cx).executor()
 }
 
-/// The api, for who reads the pages and what they do.
+/// The api, for what the readers of the pages do.
 pub(crate) fn api(cx: &Cx) -> &Api {
     context(cx)
 }

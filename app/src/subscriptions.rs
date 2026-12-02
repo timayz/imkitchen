@@ -47,6 +47,16 @@ pub async fn start(executor: &Executor, db: &Db) -> Result<Vec<Subscription>> {
             .start(executor)
             .await
             .context("cannot start the tutorial subscription")?,
+        crate::sessions::subscription(db.clone())
+            .supervised()
+            .start(executor)
+            .await
+            .context("cannot start the sessions subscription")?,
+        crate::sessions::users_subscription(db.clone())
+            .supervised()
+            .start(executor)
+            .await
+            .context("cannot start the users subscription")?,
     ])
 }
 
@@ -97,6 +107,18 @@ pub async fn run_once(executor: &Executor, db: &Db) -> Result<()> {
                 .run_once(executor)
                 .await
                 .context("cannot run the tutorial subscription")
+        },
+        async {
+            crate::sessions::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the sessions subscription")
+        },
+        async {
+            crate::sessions::users_subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the users subscription")
         },
     )?;
     Ok(())
