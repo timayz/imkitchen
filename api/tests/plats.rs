@@ -651,3 +651,120 @@ async fn a_plat_composed_on_a_node_is_read_on_the_others() {
     }
     cluster.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_recipe_is_added_to_a_plat_and_says_the_plats_it_is_part_of() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let (other, _) = register(&api, &outbox, "bob@example.com").await;
+    let roast = recipe(&api, &token, "Roast chicken").await;
+    let potatoes = recipe(&api, &token, "Potatoes").await;
+    let theirs = recipe(&api, &other, "Their soup").await;
+    let recipe_path = format!("/v1/recipes/{}", id(&potatoes));
+
+    // A recipe no plat is made of says so.
+    let (status, read) = api.get(&recipe_path, Some(&token)).await;
+    assert_eq!((status, &read["plats"]), (StatusCode::OK, &json!([])));
+
+    let plat = compose(&api, &token, "Sunday roast", &[&roast]).await;
+    let path = format!("/v1/plats/{plat}");
+    let recipes = format!("{path}/recipes");
+    let adding = |recipe: &Value| json!({ "recipe_id": id(recipe) });
+
+    let (status, body) = api.post(&recipes, Some(&token), adding(&potatoes)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (_, read) = api.get(&path, Some(&token)).await;
+    assert_eq!(
+        named(&read),
+        (
+            "Sunday roast".to_owned(),
+            vec!["Roast chicken".to_owned(), "Potatoes".to_owned()]
+        ),
+        "served last, the name as it was"
+    );
+
+    // Again: answered the same, and nothing is written.
+    let updated_at = read["updated_at"].clone();
+    let (status, _) = api.post(&recipes, Some(&token), adding(&potatoes)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, again) = api.get(&path, Some(&token)).await;
+    assert_eq!(named(&again).1, ["Roast chicken", "Potatoes"]);
+    assert_eq!(again["updated_at"], updated_at);
+
+    // The recipe names the plats it is part of, a moment later, the oldest
+    // first.
+    let alone = compose(&api, &token, "Potatoes", &[&potatoes]).await;
+    let expected = json!([
+        { "id": plat, "name": "Sunday roast" },
+        { "id": alone, "name": "Potatoes" },
+    ]);
+    eventually("the recipe to name its plats", || async {
+        let (_, read) = api.get(&recipe_path, Some(&token)).await;
+        (read["plats"] == expected).then_some(())
+    })
+    .await;
+
+    // Someone else's recipe is no recipe, and so is one that does not
+    // exist.
+    let not_found = invalid(json!([{
+        "field": "recipe_id",
+        "code": "recipe_not_found",
+        "message": "This is not one of your recipes.",
+    }]));
+    for unknown in [adding(&theirs), json!({ "recipe_id": "nothing" })] {
+        let (status, body) = api.post(&recipes, Some(&token), unknown).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::UNPROCESSABLE_ENTITY, not_found.clone())
+        );
+    }
+    // Someone else's plat is no plat, whatever the recipe.
+    let (status, body) = api.post(&recipes, Some(&other), adding(&theirs)).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::NOT_FOUND, refusal("plat_not_found"))
+    );
+    let (_, read) = api.get(&path, Some(&token)).await;
+    assert_eq!(named(&read).1, ["Roast chicken", "Potatoes"]);
+}
+
+#[tokio::test]
+async fn a_plat_made_of_as_many_recipes_as_it_may_be_takes_no_more() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let mut held = Vec::new();
+    for nth in 0..20 {
+        let body = json!({ "title": format!("Recipe {nth}"), "servings": 2 });
+        let (status, body) = api.post("/v1/recipes", Some(&token), body).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        held.push(body);
+    }
+    let (_, more) = api
+        .post(
+            "/v1/recipes",
+            Some(&token),
+            json!({ "title": "One more", "servings": 2 }),
+        )
+        .await;
+    let plat = compose(&api, &token, "Feast", &held.iter().collect::<Vec<_>>()).await;
+
+    let (status, body) = api
+        .post(
+            &format!("/v1/plats/{plat}/recipes"),
+            Some(&token),
+            json!({ "recipe_id": id(&more) }),
+        )
+        .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            invalid(json!([{
+                "field": "recipe_id",
+                "code": "too_many",
+                "message": "There must be at most 20 of these.",
+                "params": { "max": 20 },
+            }]))
+        )
+    );
+}

@@ -207,6 +207,65 @@ pub async fn edit<E: Executor>(
     .await
 }
 
+/// Adds the recipe `recipe_id` of `owner_id` to their plat `id`, served
+/// last; one the plat is already made of writes nothing. Refused the way
+/// composing is when it is not a recipe of theirs, and with `too_many`
+/// when the plat is made of as many as it may be.
+pub async fn add_recipe<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+    recipe_id: &str,
+) -> ApiResult<()> {
+    let refused = |code: &'static str, params| {
+        ApiError::Invalid(vec![FieldError {
+            field: "recipe_id".into(),
+            code: code.into(),
+            params,
+        }])
+    };
+    // Before the recipe is looked at: someone else's plat says nothing of
+    // it.
+    let mut loaded = Some(load_own(executor, owner_id, id).await?);
+    let recipe = match recipe_id.len() <= MAX_ID {
+        true => recipes::own(executor, owner_id, recipe_id).await?,
+        false => None,
+    };
+    if recipe.is_none() {
+        return Err(refused(RECIPE_NOT_FOUND, BTreeMap::new()));
+    }
+    for _ in 0..WRITE_ATTEMPTS {
+        let plat = match loaded.take() {
+            Some(plat) => plat,
+            None => load_own(executor, owner_id, id).await?,
+        };
+        let Composition { name, recipe_ids } = &plat.composition;
+        if recipe_ids.iter().any(|held| held == recipe_id) {
+            return Ok(());
+        }
+        if recipe_ids.len() as u64 >= MAX_RECIPES {
+            let max = BTreeMap::from([("max".to_owned(), MAX_RECIPES.into())]);
+            return Err(refused("too_many", max));
+        }
+        let mut recipe_ids = recipe_ids.clone();
+        recipe_ids.push(recipe_id.to_owned());
+        let mut write = plat.write()?;
+        write.event(&Edited {
+            name: name.clone(),
+            recipe_ids,
+        });
+        match write.commit(executor).await {
+            Ok(_) => return Ok(()),
+            Err(WriteError::InvalidOriginalVersion) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Err(ApiError::refused(
+        StatusCode::SERVICE_UNAVAILABLE,
+        timada_core::WRITE_NOT_TAKEN,
+    ))
+}
+
 /// Deletes the plat `id` of `owner_id` for good.
 pub async fn delete<E: Executor>(executor: &E, owner_id: &str, id: &str) -> ApiResult<()> {
     write(executor, owner_id, id, None, |_, write| {

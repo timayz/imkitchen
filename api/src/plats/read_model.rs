@@ -300,6 +300,24 @@ pub async fn composed_by(db: &Db, owner_id: &str) -> anyhow::Result<Vec<Composed
     .await
 }
 
+/// A plat as what it is part of names it.
+#[derive(FromRow)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+    pub recipe_ids: Json<Vec<String>>,
+}
+
+/// Every plat of `owner_id` the table knows, the oldest first, each with
+/// its name.
+pub async fn named_by(db: &Db, owner_id: &str) -> anyhow::Result<Vec<Named>> {
+    db.fetch_all(
+        "SELECT id, name, recipe_ids FROM plats WHERE owner_id = ?1 ORDER BY created_at, id",
+        (owner_id,),
+    )
+    .await
+}
+
 /// One row of `plats`: what a list shows of a plat, but for its recipes,
 /// which it names.
 #[derive(Debug, Clone, FromRow, PartialEq)]

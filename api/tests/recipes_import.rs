@@ -95,8 +95,11 @@ async fn the_marmiton_pancakes_are_imported_as_a_complete_recipe() {
 
     // A recipe of the user like one they wrote: read, listed, rewritten.
     let path = format!("/v1/recipes/{id}");
+    // Reading it says the plats it is part of too: none.
+    let mut read_as = imported.clone();
+    read_as["plats"] = json!([]);
     let (status, read) = api.get(&path, Some(&token)).await;
-    assert_eq!((status, &read), (StatusCode::OK, &imported));
+    assert_eq!((status, &read), (StatusCode::OK, &read_as));
     assert_eq!(listed(&api, &token, 1).await, [id.as_str()]);
     let rewritten = json!({ "title": "Pancakes du dimanche", "servings": 4 });
     let (status, body) = api
@@ -461,7 +464,9 @@ async fn each_user_who_imports_a_page_has_a_recipe_of_their_own() {
         )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (status, read) = api.get(&format!("/v1/recipes/{his_id}"), Some(&bob)).await;
+    let (status, mut read) = api.get(&format!("/v1/recipes/{his_id}"), Some(&bob)).await;
+    assert_eq!(read["plats"].take(), json!([]));
+    read.as_object_mut().unwrap().remove("plats");
     assert_eq!((status, &read), (StatusCode::OK, &his));
 
     // The same page again is one more recipe, not the same one.

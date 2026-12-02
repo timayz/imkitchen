@@ -72,7 +72,7 @@ pub(crate) struct Composed {
 
 /// The dish `id` of who reads the page, as the commands they handed the api
 /// left it.
-async fn own(cx: &Cx, id: &str) -> Result<Option<Dish>> {
+pub(crate) async fn own(cx: &Cx, id: &str) -> Result<Option<Dish>> {
     let (db, owner_id) = (db(cx), account(cx).id.as_str());
     fresh(
         cx,

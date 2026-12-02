@@ -64,10 +64,22 @@ export interface RecipeSummary {
   updated_at: number;
 }
 
+/** A dish (a "plat" to the api) as a recipe it is made of names it. */
+export interface PlatName {
+  id: string;
+  name: string;
+}
+
 export interface Recipe extends RecipeSummary {
   ingredients: Ingredient[];
   /** The steps, in the order they are made. */
   instructions: Instruction[];
+  /**
+   * The dishes it is part of, the oldest first, a moment behind the
+   * commands. Only reading the recipe says them: what writes one leaves
+   * them out.
+   */
+  plats?: PlatName[];
 }
 
 /** What a list shows of `recipe`, and no more. */

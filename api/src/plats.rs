@@ -56,6 +56,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create, list))
         .routes(routes!(plat, edit, delete))
+        .routes(routes!(add_recipe))
 }
 
 fn no_duplicate(recipe_ids: &[String]) -> Result<(), ValidationError> {
@@ -292,6 +293,29 @@ pub async fn noted<E: evento::Executor>(
     read_model::noted(executor, db, id).await
 }
 
+/// A plat as a recipe it is made of names it.
+#[derive(Serialize, ToSchema)]
+pub struct PlatName {
+    id: String,
+    name: String,
+}
+
+/// The plats of `owner_id` that are made of the recipe `recipe_id`, the
+/// oldest first, as this node's list knows them: a plat just composed or
+/// recomposed is there a moment later.
+pub async fn holding(db: &Db, owner_id: &str, recipe_id: &str) -> anyhow::Result<Vec<PlatName>> {
+    // A user has a few dozen plats: all of theirs are looked at.
+    let plats = read_model::named_by(db, owner_id).await?;
+    Ok(plats
+        .into_iter()
+        .filter(|plat| plat.recipe_ids.0.iter().any(|id| id == recipe_id))
+        .map(|plat| PlatName {
+            id: plat.id,
+            name: plat.name,
+        })
+        .collect())
+}
+
 /// Deletes the plat `id` for good when it is one of `owner_id`, whose
 /// account was deleted. Any other writes nothing.
 pub async fn delete_owned<E: evento::Executor>(
@@ -421,6 +445,40 @@ async fn edit(
     Body(form): Body<PlatBody>,
 ) -> ApiResult<StatusCode> {
     model::edit(&state.executor, &session.user.id, &id, form.into()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A recipe to add to a plat.
+#[derive(Deserialize, Validate, ToSchema)]
+struct AddedRecipe {
+    /// A recipe of the user.
+    #[validate(length(min = 1))]
+    recipe_id: String,
+}
+
+/// Adds a recipe of the user to one of their plats
+///
+/// The recipe is served last. Adding one the plat is already made of
+/// changes nothing, and is answered the same. Refused with
+/// `validation_failed` when `recipe_id` is not a recipe of the user
+/// (`recipe_not_found`) or when the plat is made of as many recipes as it
+/// may be (`too_many`).
+#[utoipa::path(
+    post,
+    path = "/plats/{id}/recipes",
+    tag = PLATS,
+    security(("session" = [])),
+    params(("id" = String, Path, description = "The plat's id")),
+    request_body = AddedRecipe,
+    responses((status = NO_CONTENT, description = "The plat is made of the recipe"))
+)]
+async fn add_recipe(
+    State(state): State<AppState>,
+    session: Session,
+    Path(id): Path<String>,
+    Body(added): Body<AddedRecipe>,
+) -> ApiResult<StatusCode> {
+    model::add_recipe(&state.executor, &session.user.id, &id, &added.recipe_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

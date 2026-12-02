@@ -56,6 +56,14 @@ export function editPlat(id: string, body: PlatBody): Promise<void> {
   return command('PUT', ['plats', id], body);
 }
 
+/**
+ * Adds the recipe to the dish, served last. One the dish is already made of
+ * changes nothing.
+ */
+export function addRecipeToPlat(id: string, recipeId: string): Promise<void> {
+  return command('POST', ['plats', id, 'recipes'], { recipe_id: recipeId });
+}
+
 /** The recipes it was made of stay. */
 export function deletePlat(id: string): Promise<void> {
   return command('DELETE', ['plats', id]);

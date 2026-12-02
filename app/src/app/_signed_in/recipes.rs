@@ -16,8 +16,9 @@ pub mod import;
 pub mod new;
 
 use imkitchen_aggregates::recipe::uses::uses;
+use imkitchen_aggregates::tutorial::Step;
 use reqwest::Method;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use timada_core::Rendition;
 use timada_core::page::Cursor;
 use topcoat::{
@@ -32,8 +33,9 @@ use topcoat::{
     view::{View, component, view},
 };
 
+use super::dishes::{self, Composed, dish_id};
 use super::kitchen::{EntryBody, LISTED, Planned, listed, onto, planned};
-use super::{Failure, account, asking, failed, fresh, read};
+use super::{Failure, account, asking, failed, fresh, read, tutorial};
 use crate::app::{api, db, events, language, t};
 use crate::recipes::{Ingredient, Instruction, Recipe, RecipeRow};
 
@@ -45,6 +47,9 @@ const PAGE: usize = 24;
 /// What the address of the list says of a recipe that was just deleted.
 const DELETED: &str = "deleted";
 
+/// What the address of a recipe says once it was made part of a dish.
+const IN_DISH: &str = "dish";
+
 #[query_params]
 struct Query {
     q: Option<String>,
@@ -55,6 +60,9 @@ struct Query {
     /// The recipe that was just deleted, which the table may hold a moment
     /// longer: the list leaves it out.
     gone: Option<String>,
+    /// The dish the recipe was just made part of, which the table may not
+    /// say yet.
+    dish: Option<String>,
 }
 
 /// What the api answers a recipe written or imported with: the id it is
@@ -332,7 +340,119 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
 
 #[page("./{recipe_id}", with(Metadata::new().title(t!(recipes_meta_title))))]
 pub async fn show(cx: &Cx) -> Result<impl View> {
-    Ok(view! { page_of(again: None) })
+    Ok(view! { page_of(again: None, refused: None) })
+}
+
+/// What making a dish of a recipe hands the api: the body of
+/// `POST /v1/plats`.
+#[derive(Serialize)]
+struct DishBody<'a> {
+    name: &'a str,
+    recipe_ids: [&'a str; 1],
+}
+
+/// What adding a recipe to a dish hands the api: the body of
+/// `POST /v1/plats/{id}/recipes`.
+#[derive(Serialize)]
+struct AddedBody<'a> {
+    recipe_id: &'a str,
+}
+
+/// What the form that adds the recipe to a dish posts.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Added {
+    dish_id: String,
+}
+
+/// Where the browser is sent once the recipe `id` is part of the dish
+/// `dish`: back to the recipe, which says so.
+fn in_dish(cx: &Cx, id: &str, dish: &str) -> String {
+    href!(show, recipe_id: id)
+        .query([("done", IN_DISH)])
+        .query([("dish", dish)])
+        .resolve(cx)
+        .to_string()
+}
+
+/// Makes a dish of the recipe: one it is alone in, named after it. The
+/// browser is sent back to the recipe, which names the dish.
+#[page(POST "./{recipe_id}/dish", with(Metadata::new().title(t!(recipes_meta_title))))]
+async fn make_dish(cx: &Cx) -> Result<impl View> {
+    let id = recipe_id(cx);
+    let Some(recipe) = own(cx, id).await? else {
+        return Err(not_found().into());
+    };
+    let language = language(cx);
+    let body = DishBody {
+        name: &recipe.title,
+        recipe_ids: [id],
+    };
+    let composed = api(cx)
+        .create::<_, Composed>(asking(cx, &language), &["plats"], &body)
+        .await;
+    let failure = match composed {
+        Ok(composed) => {
+            // The second step of the tutorial.
+            tutorial::noted(cx, Step::Plat).await;
+            return Err(see_other(in_dish(cx, id, &composed.id)).into());
+        }
+        Err(err) => Failure::of(cx, err)?,
+    };
+
+    Ok(view! { page_of(again: None, refused: Some(failure)) })
+}
+
+/// Adds the recipe to the dish that was picked, served last, and sends the
+/// browser back to the recipe, which names the dish.
+#[page(POST "./{recipe_id}/dishes", with(Metadata::new().title(t!(recipes_meta_title))))]
+async fn add_to_dish(cx: &Cx, Form(added): Form<Added>) -> Result<impl View> {
+    let id = recipe_id(cx);
+    let language = language(cx);
+    let body = AddedBody { recipe_id: id };
+    let done = api(cx)
+        .command(
+            asking(cx, &language),
+            Method::POST,
+            &["plats", &added.dish_id, "recipes"],
+            Some(&body),
+        )
+        .await;
+    let failure = match done {
+        Ok(()) => return Err(see_other(in_dish(cx, id, &added.dish_id)).into()),
+        Err(err) => Failure::of(cx, err)?,
+    };
+
+    Ok(view! { page_of(again: None, refused: Some(failure)) })
+}
+
+/// The dishes the recipe `id` is part of, the oldest first, and those it
+/// could join, by name: each its id and its name. Read from the table, a
+/// moment behind, but for the dish it was just made part of (`just`),
+/// which is read as the command left it.
+async fn dishes_of(
+    cx: &Cx,
+    id: &str,
+    just: Option<&str>,
+) -> Result<(Vec<(String, String)>, Vec<(String, String)>)> {
+    let mut all = read(crate::dishes::all_of(db(cx), &account(cx).id).await)?;
+    if let Some(just) = just
+        && let Some(dish) = dishes::own(cx, just).await?
+    {
+        all.retain(|known| known.id != dish.id);
+        all.push(dish);
+    }
+    let (holding, mut others): (Vec<_>, Vec<_>) = all
+        .into_iter()
+        .partition(|dish| dish.recipe_ids.0.iter().any(|held| held == id));
+    others.sort_by_cached_key(|dish| dish.name.to_lowercase());
+    let named = |dishes: Vec<crate::dishes::Dish>| {
+        dishes
+            .into_iter()
+            .map(|dish| (dish.id, dish.name))
+            .collect()
+    };
+    Ok((named(holding), named(others)))
 }
 
 /// Puts the recipe on the list, for as many as were typed, and sends the
@@ -351,21 +471,47 @@ async fn put_on_list(cx: &Cx, Form(typed): Form<Planned>) -> Result<impl View> {
         .to_string();
     let failure = planned(cx, &body, &back).await?;
 
-    Ok(view! { page_of(again: Some((typed, failure))) })
+    Ok(view! { page_of(again: Some((typed, failure)), refused: None) })
 }
 
 /// The page of the recipe; `again`, what the form that puts it on the
-/// list posted when the api refused it, and why.
+/// list posted when the api refused it, and why; `refused`, why the api
+/// did not make it part of a dish.
 #[component]
-async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View> {
+async fn page_of(
+    cx: &Cx,
+    again: Option<(Planned, Failure)>,
+    refused: Option<Failure>,
+) -> Result<impl View> {
     let id = recipe_id(cx);
-    // Just put on the list: what a form that was just refused says replaces
-    // it.
-    let on_list = again.is_none()
-        && query_params::<Query>(cx).is_ok_and(|query| query.done.as_deref() == Some(LISTED));
+    let query = query_params::<Query>(cx).ok();
+    // Just done: what a form that was just refused says replaces it.
+    let done = query
+        .and_then(|query| query.done.as_deref())
+        .filter(|_| again.is_none() && refused.is_none());
+    let on_list = done == Some(LISTED);
     let Some(recipe) = own(cx, id).await? else {
         return Err(not_found().into());
     };
+    let just = query.and_then(|query| query.dish.as_deref());
+    let (holding, others) = dishes_of(cx, id, just).await?;
+    // The dish it was just made part of, when it is.
+    let joined = just
+        .filter(|_| done == Some(IN_DISH))
+        .and_then(|just| holding.iter().find(|(id, _)| id == just).cloned());
+    let dish_address = |dish: &str| href!(dishes::show, dish_id: dish).resolve(cx).to_string();
+    let joined = joined.map(|(dish, name)| (dish_address(&dish), name));
+    let holding: Vec<(String, String, String)> = holding
+        .into_iter()
+        .map(|(dish, name)| (dish_address(&dish), dish, name))
+        .collect();
+    let (in_no_dish, any_other) = (holding.is_empty(), !others.is_empty());
+    // What the api says of the recipe or of the dish that was picked.
+    let dish_refused = refused
+        .as_ref()
+        .and_then(|refused| refused.field("recipe_id"));
+    let make = href!(make_dish, recipe_id: id).resolve(cx).to_string();
+    let add = href!(add_to_dish, recipe_id: id).resolve(cx).to_string();
     let picture = recipe.file_id.as_deref().map(|file_id| {
         (
             api(cx).picture(file_id, Rendition::Page),
@@ -449,6 +595,65 @@ async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View
                 </a>
             </p>
             onto(action: href!(put_on_list, recipe_id: id).resolve(cx).to_string(), again: again)
+
+            // A generated list draws from the dishes: a recipe that is in
+            // none becomes one here, without anything to type.
+            <section class="mt-8 grid gap-3" aria-labelledby="recipe-dishes" data-dishes=(holding.len())>
+                <h2 id="recipe-dishes" class="sr-only">(t!(dishes_title))</h2>
+                if let Some((address, name)) = joined {
+                    <p class="notice notice-done" role="status" data-done=(IN_DISH)>
+                        (t!(recipe_in_dish_now, name: name.as_str()))
+                        " "
+                        <a class="link" href=(address)>(t!(recipe_dish_see))</a>
+                    </p>
+                }
+                failed(failure: refused)
+                if let Some(message) = dish_refused {
+                    <p class="field-error" data-field="recipe_id">(message)</p>
+                }
+                if in_no_dish {
+                    <p class="small max-w-2xl">(t!(recipe_no_dish))</p>
+                    <form method="post" action=(make.as_str()) data-action="dish">
+                        <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish))</button>
+                    </form>
+                } else {
+                    <p class="small">
+                        (t!(recipe_dishes))
+                        for (address, dish, name) in holding {
+                            " "
+                            <a class="link wrap-break-word" href=(address) data-dish=(dish)>(name)</a>
+                        }
+                    </p>
+                }
+                if !in_no_dish || any_other {
+                    <details class="disclosure">
+                        <summary>(t!(recipe_add_to_dish))</summary>
+                        if any_other {
+                            <form
+                                class="mt-3 flex flex-wrap items-end gap-3"
+                                method="post"
+                                action=(add)
+                                data-action="add-to-dish"
+                            >
+                                <div class="w-64 max-w-full">
+                                    <label class="label" for="recipe-dish">(t!(recipe_dish_pick))</label>
+                                    <select id="recipe-dish" class="input" name="dish_id" required="">
+                                        for (dish, name) in others {
+                                            <option value=(dish)>(name)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <button class="btn btn-quiet" type="submit">(t!(recipe_dish_add))</button>
+                            </form>
+                        }
+                        if !in_no_dish {
+                            <form class="mt-3" method="post" action=(make.as_str()) data-action="dish">
+                                <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish_new))</button>
+                            </form>
+                        }
+                    </details>
+                }
+            </section>
 
             // Read from a step away: the ingredients stay beside the steps
             // where there is room, each amount again next to the step that

@@ -25,12 +25,12 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/nav.ts` | Navigation between containers: `push`, `replace`, `back`, `pageParams` |
 | `src/lib/i18n/` | Translations (`en.ts` is the reference, `fr.ts` must have every key), `t()`; the language is the one the user chose in their settings, else the device's (below) |
 | `src/lib/theme.ts`, `src/styles/tokens.css`, `src/lib/tokens.ts` | Light and dark themes following the system, in the design tokens of imkitchen (`design/tokens.toml`, written here by `make tokens`); a screen only uses the tokens (below) |
-| `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, what a step takes, meter, loading shape, empty state, tab bar, offline banner, what puts a meal on the list) |
+| `src/styles/base.css`, `src/ui/` | What every screen is built from: the texts, cards, rows and notices, and the components (button, field, recipe and dish cards, what a step takes, meter, loading shape, empty state, tab bar, offline banner, what puts a meal on the list, what makes a recipe part of a dish) |
 | `src/lib/api/client.ts` | The api over HTTP: `read`, `command`, `create`, the refusals as the api words them (`ApiError`), an api that cannot be reached (`NetworkError`) |
 | `src/lib/api/auth.ts` | Registering, signing in and out, a forgotten password, who the session signs in, and their account: name, password, the other devices |
 | `src/lib/api/settings.ts` | The settings of the user: how their list is generated, the language they read |
 | `src/lib/api/recipes.ts` | The recipes of the user: list, read, write, rewrite, delete, import, picture |
-| `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete |
+| `src/lib/api/plats.ts` | The dishes of the user ("plats" to the api): list, read, compose, recompose, delete, add a recipe |
 | `src/lib/api/list.ts` | The list of the user, the meals they plan to cook: read, generate, add, replace, remove |
 | `src/lib/cooking.ts`, `src/lib/store.ts` | What cooking keeps on the device, in its local store (`sparkling-storage`), and never sends: the recipes the app has read (the last 30), for each recipe being cooked the step the user is on and the timers they started, and for each recipe read where the user was on its page (how far down, the step they tapped), so that it opens there again |
 | `src/lib/api/groceries.ts`, `src/lib/groceries.ts` | The groceries of the user: read, check, uncheck; kept on the device to be read without a connection, with what was checked since; a tap is one request, what was checked without a connection is sent together once the api answers again |

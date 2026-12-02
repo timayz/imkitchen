@@ -216,6 +216,16 @@ pub async fn list_of(
     .await
 }
 
+/// Every dish of `owner_id`, the oldest first: a user has a few dozen.
+pub async fn all_of(db: &Db, owner_id: &str) -> anyhow::Result<Vec<Dish>> {
+    db.fetch_all(
+        "SELECT id, name, recipe_ids, created_at
+         FROM dishes WHERE owner_id = ?1 ORDER BY created_at, id",
+        (owner_id,),
+    )
+    .await
+}
+
 /// The dish `id`, when it is one of `owner_id`'s, as its row holds it: a
 /// moment behind the commands. Someone else's is one that does not exist.
 pub async fn row_own(db: &Db, owner_id: &str, id: &str) -> anyhow::Result<Option<Dish>> {
