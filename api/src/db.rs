@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 9] = [
+const APPLIED: [Migration<'static>; 10] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -214,6 +214,19 @@ const APPLIED: [Migration<'static>; 9] = [
         // them, for an administrator to take a picture off the steps that
         // show it too. No step of the rows that were there shows one.
         "ALTER TABLE recipes ADD COLUMN step_image_ids TEXT NOT NULL DEFAULT '';",
+    ),
+    Migration::up(
+        "0010_recipes_item_names",
+        // An item of the groceries is the same thing whatever the plural
+        // and the accents of its name, and its id says the name as it is
+        // compared.
+        //
+        // `recipes.item_ids` of the rows that were there name the items by
+        // their name as it was written: the rows are forgotten and their
+        // subscription starts from the first event.
+        "DELETE FROM recipes;
+            DELETE FROM subscriber WHERE key = 'imkitchen-api/recipes';
+            DELETE FROM dead_letter WHERE subscriber = 'imkitchen-api/recipes';",
     ),
 ];
 
@@ -458,22 +471,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_store_whose_recipes_named_their_items_by_unit_follows_them_again() {
+    async fn a_store_whose_recipes_named_their_items_otherwise_follows_them_again() {
+        // The store as the api left it while an item was the same thing
+        // in the same unit, then under the same name as it was written: a
+        // row whose `item_ids` say so, and the subscriptions past the
+        // events that wrote it.
+        for applied in [7, 9] {
+            a_store_follows_its_recipes_again(applied).await;
+        }
+    }
+
+    async fn a_store_follows_its_recipes_again(applied: usize) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("imkitchen.db");
-        // The store as the api left it while an item was the same thing
-        // in the same unit: a row whose `item_ids` say so, and the
-        // subscriptions past the events that wrote it.
         let store = Turso::open_concurrent(&path).await.unwrap();
         let mut conn = store.connect().unwrap();
-        let before = Migrations::new("imkitchen-api", &APPLIED[..7]);
+        let before = Migrations::new("imkitchen-api", &APPLIED[..applied]);
         before.to_latest(&mut conn).await.unwrap();
         let db = Db::from(store);
         db.execute(
             "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
                 servings, search, created_at, updated_at, ingredients, item_ids, cursor,
                 aggregate_version)
-             VALUES ('r1', 'u1', 'Soup', '', 0, 0, 4, 'soup', 1, 1, '[]', 'by-unit', 'cursor', 1)",
+             VALUES ('r1', 'u1', 'Soup', '', 0, 0, 4, 'soup', 1, 1, '[]', 'as-before', 'cursor', 1)",
             (),
         )
         .await

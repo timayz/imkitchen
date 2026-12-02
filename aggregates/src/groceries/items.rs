@@ -1,10 +1,12 @@
 //! What there is to buy, worked out: the ingredients a list takes, each
 //! scaled to the people its meal is cooked for, the same ones merged.
 //!
-//! The same thing is one item across the units of one kind
-//! ([`crate::recipe::units`]): "500 g" and "0.5 kg" of flour are 1000 g of
-//! it, which reads as 1 kg ([`Item::reading`]). A unit nobody knows is the
-//! text it is, and adds up with itself alone.
+//! The same thing is one item however its recipes spell it
+//! ([`crate::recipe::name`]): "Tomates", "tomate" and "TOMATE" are one
+//! thing to buy, named as most of them do. It is one item across the units
+//! of one kind too ([`crate::recipe::units`]): "500 g" and "0.5 kg" of
+//! flour are 1000 g of it, which reads as 1 kg ([`Item::reading`]). A unit
+//! nobody knows is the text it is, and adds up with itself alone.
 //!
 //! The api works the groceries out from its streams and app from its read
 //! models. Both do it here, so that an item is the same one to both: what
@@ -14,7 +16,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
-use crate::recipe::{Ingredient, units};
+use crate::recipe::{Ingredient, name, units};
 
 /// The smallest amount an item is of, and what amounts are rounded to: a
 /// recipe says no less of an ingredient.
@@ -26,8 +28,11 @@ pub struct Item {
     /// What it is of and in what kind of unit, as one word: the same for
     /// the same thing whatever the list holds.
     pub id: String,
-    /// As the first recipe that takes it spells it.
+    /// As most of the recipes that take it spell it, the first of them
+    /// when as many spell it another way.
     pub name: String,
+    /// What it is merged under ([`name::key`]): compared, never shown.
+    pub key: String,
     /// What it is added up in: the unit its kind is counted in ("g" for
     /// what its recipes give in grams and in kilos), or the one the first
     /// recipe that takes it wrote, for a kind that is written as it comes
@@ -40,10 +45,10 @@ pub struct Item {
 
 impl Item {
     /// What the item goes by where its user sorts it
-    /// ([`crate::aisles`]): its name as it is compared, whatever it is
-    /// counted in.
+    /// ([`crate::aisles`]): what it is merged under, whatever it is
+    /// counted in and however its recipes spell it.
     pub fn placed_as(&self) -> String {
-        folded(&self.name)
+        self.key.clone()
     }
 
     /// How the amounts of the item are read: in the unit the one the list
@@ -99,13 +104,14 @@ pub struct Portion {
     pub factor: f64,
 }
 
-/// `text` as it is compared: "Olive  oil" is "olive oil".
-fn folded(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
+/// A unit nobody knows as it is compared: "Handful " is "handful".
+fn folded(unit: &str) -> String {
+    let words: Vec<&str> = unit.split_whitespace().collect();
     words.join(" ").to_lowercase()
 }
 
-/// The id of the item that is `name` counted in `unit`, both folded.
+/// The id of the item that is `name` counted in `unit`, both as they are
+/// compared.
 fn item_id(name: &str, unit: &str) -> String {
     let digest = Sha256::digest(format!("{name}\n{unit}").as_bytes());
     digest[..16]
@@ -115,8 +121,9 @@ fn item_id(name: &str, unit: &str) -> String {
 }
 
 /// What `ingredient` is merged under, and what its unit counts when it is
-/// a known one: its name, folded, and the unit its kind is counted in, or
-/// its own, folded, when nobody knows it; no unit for a blank one.
+/// a known one: its name as it is compared ([`name::key`]), and the unit
+/// its kind is counted in, or its own, folded, when nobody knows it; no
+/// unit for a blank one.
 fn key(ingredient: &Ingredient) -> ((String, String), Option<units::Counted>) {
     let unit = ingredient.unit.as_deref().unwrap_or_default();
     let counted = units::counted(unit);
@@ -124,7 +131,7 @@ fn key(ingredient: &Ingredient) -> ((String, String), Option<units::Counted>) {
         Some(counted) => counted.base.to_owned(),
         None => folded(unit),
     };
-    ((folded(&ingredient.name), unit), counted)
+    ((name::key(&ingredient.name), unit), counted)
 }
 
 /// The id of the item `ingredient` is part of, whatever the list holds:
@@ -146,13 +153,14 @@ pub fn same_amount(one: Option<f64>, other: Option<f64>) -> bool {
 
 /// `portions` as items, by name: those of the same thing in units of the
 /// same kind are one item, of the sum of their amounts, each brought to
-/// the unit the kind is counted in ("0.5 kg" is 500 of "g"). Names and
-/// units are the same whatever their case and their spacing; no kind is
-/// turned into another, so "200 g" and "1 cup" of flour are two items, and
-/// a unit nobody knows is the same as itself alone. A portion without an
-/// amount adds nothing to one that has some.
+/// the unit the kind is counted in ("0.5 kg" is 500 of "g"). A name is
+/// the same whatever its case, its accents and its plural, and the item is
+/// named as most of its portions spell it; no kind of unit is turned into
+/// another, so "200 g" and "1 cup" of flour are two items, and a unit
+/// nobody knows is the same as itself alone. A portion without an amount
+/// adds nothing to one that has some.
 pub fn merge(portions: Vec<Portion>) -> Vec<Item> {
-    let mut items: BTreeMap<(String, String), Item> = BTreeMap::new();
+    let mut items: BTreeMap<(String, String), Merged> = BTreeMap::new();
     for Portion { ingredient, factor } in portions {
         let (key, counted) = key(&ingredient);
         let per = counted.map_or(1.0, |counted| counted.per);
@@ -160,25 +168,53 @@ pub fn merge(portions: Vec<Portion>) -> Vec<Item> {
             Some(counted) if counted.measured => Some(counted.base.to_owned()),
             _ => ingredient.unit.filter(|unit| !unit.trim().is_empty()),
         };
-        let item = items
-            .entry(key)
-            .or_insert_with_key(|(name, unit_key)| Item {
-                id: item_id(name, unit_key),
-                name: ingredient.name,
-                unit,
-                quantity: None,
-            });
+        let Merged { item, spelled } =
+            items
+                .entry(key)
+                .or_insert_with_key(|(name, unit_key)| Merged {
+                    item: Item {
+                        id: item_id(name, unit_key),
+                        name: String::new(),
+                        key: name.clone(),
+                        unit,
+                        quantity: None,
+                    },
+                    spelled: Vec::new(),
+                });
         if let Some(quantity) = ingredient.quantity {
             item.quantity = Some(item.quantity.unwrap_or(0.0) + quantity * per * factor);
         }
-    }
-    let mut items: Vec<Item> = items.into_values().collect();
-    for item in &mut items {
-        item.quantity = item
-            .quantity
-            .map(|quantity| ((quantity / GRAIN).round() * GRAIN).max(GRAIN));
+        match spelled
+            .iter_mut()
+            .find(|(name, _)| *name == ingredient.name)
+        {
+            Some((_, portions)) => *portions += 1,
+            None => spelled.push((ingredient.name, 1)),
+        }
     }
     items
+        .into_values()
+        .map(|Merged { mut item, spelled }| {
+            // The first of those most portions spell: `max_by_key` would
+            // keep the last.
+            let most = spelled.iter().map(|(_, portions)| *portions).max();
+            let name = spelled
+                .into_iter()
+                .find(|(_, portions)| Some(*portions) == most);
+            item.name = name.map(|(name, _)| name).unwrap_or_default();
+            item.quantity = item
+                .quantity
+                .map(|quantity| ((quantity / GRAIN).round() * GRAIN).max(GRAIN));
+            item
+        })
+        .collect()
+}
+
+/// An item as its portions add up, and the ways they spell it, in the
+/// order they are met, each with how many do.
+struct Merged {
+    item: Item,
+    spelled: Vec<(String, usize)>,
 }
 
 #[cfg(test)]
@@ -231,6 +267,52 @@ mod tests {
     }
 
     #[test]
+    fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
+        let items = merge(vec![
+            portion("Tomates", Some(2.0), None, 1.0),
+            portion("tomate", Some(1.0), None, 1.0),
+            portion("TOMATE", Some(3.0), None, 0.5),
+            portion("Échalote", Some(1.0), None, 1.0),
+            portion("echalote", Some(1.0), None, 1.0),
+            portion("couscous", Some(200.0), Some("g"), 1.0),
+            portion("Pommes de terre", Some(1.0), Some("kg"), 1.0),
+            portion("pomme de terre", Some(500.0), Some("g"), 1.0),
+            portion("pomme", Some(2.0), None, 1.0),
+        ]);
+
+        assert_eq!(
+            shown(&items),
+            [
+                ("couscous", Some(200.0), Some("g")),
+                ("Échalote", Some(2.0), None),
+                ("pomme", Some(2.0), None),
+                ("Pommes de terre", Some(1500.0), Some("g")),
+                ("Tomates", Some(4.5), None),
+            ],
+            "named as its recipes spell it, never by what it is merged under"
+        );
+        assert_eq!(items[0].key, "couscou");
+        assert_eq!(items[4].placed_as(), "tomate");
+    }
+
+    #[test]
+    fn an_item_is_named_as_most_of_its_recipes_spell_it() {
+        let items = merge(vec![
+            portion("Tomates", Some(1.0), None, 1.0),
+            portion("tomate", Some(1.0), None, 1.0),
+            portion("tomate", Some(1.0), None, 1.0),
+            portion("Oignons", None, None, 1.0),
+            portion("oignon", None, None, 1.0),
+        ]);
+
+        assert_eq!(
+            shown(&items),
+            [("Oignons", None, None), ("tomate", Some(3.0), None)],
+            "the first met when as many spell it another way"
+        );
+    }
+
+    #[test]
     fn an_amount_some_recipe_gives_is_not_lost_to_one_that_gives_none() {
         let items = merge(vec![
             portion("butter", None, None, 1.0),
@@ -268,15 +350,15 @@ mod tests {
         );
         assert_eq!(other.len(), 3);
         for (name, unit, item) in [
-            (" OLIVE oil", Some("tbsp"), &one[0]),
+            (" OLIVE oils", Some("tbsp"), &one[0]),
             ("olive oil", Some("c à s"), &one[0]),
             ("olive oil", Some("cl"), &other[1]),
         ] {
             let taken = portion(name, None, unit, 1.0).ingredient;
             assert_eq!(id_of(&taken), item.id, "the id of what a recipe takes");
         }
-        // The id an item had before units were known by kind, for the unit
-        // its kind is counted in: what was said of it still is.
+        // The id says what the item is merged under, and the unit its kind
+        // is counted in.
         assert_eq!(one[0].id, item_id("olive oil", "tbsp"));
         // Sorted, it is the same thing whatever it is counted in.
         for item in &other {

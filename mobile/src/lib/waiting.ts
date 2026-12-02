@@ -37,7 +37,7 @@ export type Write =
   | { kind: 'aisle.remove'; id: string }
   /** The aisles in the order the user walks them. */
   | { kind: 'aisles.order'; ids: string[] }
-  /** An item put in an aisle, `null` for none: `name` is what it shows by. */
+  /** An item put in an aisle, `null` for none: `name` is what it is sorted as. */
   | { kind: 'item.place'; item: string; name: string; aisle: string | null };
 
 export interface Waiting {
@@ -276,11 +276,20 @@ export function overSettings(settings: Settings, waiting: Waiting[]): Settings {
 }
 
 /**
- * What an item goes by where it is sorted, as the api compares names:
- * whatever their case and their spacing.
+ * What a name goes by where it is sorted, when the api did not say: whatever
+ * its case and its spacing.
  */
 export function placedAs(name: string): string {
   return name.trim().split(/\s+/).join(' ').toLowerCase();
+}
+
+/**
+ * What `item` goes by where it is sorted: what the api says it does
+ * (`placed_as`, the same for "Tomates" and "tomate"), and its name for an
+ * item kept from before the api said so.
+ */
+export function sortedAs(item: Pick<Item, 'name' | 'placed_as'>): string {
+  return placedAs(item.placed_as ?? item.name);
 }
 
 /** The groceries: what there is to buy, and the aisles it is sorted into. */
@@ -325,7 +334,7 @@ export function overAisles(groceries: Sorted, waiting: Waiting[]): Sorted {
         if (write.aisle !== null && !aisles.some((aisle) => aisle.id === write.aisle)) return;
         const name = placedAs(write.name);
         items = items.map((item) => {
-          if (item.id !== write.item && placedAs(item.name) !== name) return item;
+          if (item.id !== write.item && sortedAs(item) !== name) return item;
           const { aisle_id: _, ...rest } = item;
           return write.aisle === null ? rest : { ...rest, aisle_id: write.aisle };
         });

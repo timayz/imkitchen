@@ -310,6 +310,28 @@ describe('what waits, said over what the api last said', () => {
     expect(removed.items).toEqual([item('f1', 'Flour'), item('f2', 'flour '), item('m', 'milk')]);
   });
 
+  it('places with an item those the api says go by the same', () => {
+    const aisles = [{ id: 'a1', name: 'Greens' }];
+    const item = (id: string, name: string, placed_as?: string) => ({
+      id,
+      name,
+      checked: false,
+      ...(placed_as ? { placed_as } : {}),
+    });
+    // "Tomates" and "tomate" in grams are sorted as one; one kept from
+    // before the api said what it goes by is sorted by its name.
+    const items = [
+      item('t1', 'Tomates', 'tomate'),
+      item('t2', 'tomate', 'tomate'),
+      item('t3', 'Tomate'),
+      item('p', 'tomato paste', 'tomato paste'),
+    ];
+    const sorted = overAisles({ items, aisles }, [
+      ...waiting({ kind: 'item.place', item: 't1', name: 'tomate', aisle: 'a1' }),
+    ]);
+    expect(sorted.items.map((one) => one.aisle_id)).toEqual(['a1', 'a1', 'a1', undefined]);
+  });
+
   it('shows the settings and the tutorial as they were set', () => {
     const set = waiting(
       { kind: 'settings.list', body: { servings: 2, meals: 'x' } },

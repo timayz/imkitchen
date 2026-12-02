@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use timada_core::db::search_key;
+use super::name::{SHORTEST, words};
 
 /// The words that say nothing of an ingredient, in the languages the
 /// recipes are written in, as [`words`] leaves them: "huile d'olive" is
@@ -66,35 +66,6 @@ const MEASURES: [&str; 40] = [
     "ju",
     "juice",
 ];
-
-/// The shortest word that names an ingredient by itself: "oil", "sel",
-/// "ail".
-const SHORTEST: usize = 3;
-
-/// `text` as the words it is compared by: without case, accents or
-/// punctuation, the plural of a word as its singular ("Pommes," is "pomme").
-fn words(text: &str) -> Vec<String> {
-    search_key(text)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(singular)
-        .collect()
-}
-
-/// A word without the mark of its plural, when it is long enough to have
-/// one: "apples" is "apple", "tomatoes" "tomato", "oeufs" "oeuf", "gateaux"
-/// "gateau". "couscous" loses a letter too, in the recipe and in the step
-/// alike.
-fn singular(word: &str) -> String {
-    let long = |stem: &str| stem.chars().count() >= SHORTEST;
-    if let Some(stem) = word.strip_suffix("oes").filter(|stem| long(stem)) {
-        return format!("{stem}o");
-    }
-    match word.strip_suffix(['s', 'x']) {
-        Some(stem) if long(stem) => stem.to_owned(),
-        _ => word.to_owned(),
-    }
-}
 
 /// The words of the name of an ingredient that say what it is.
 fn naming(name: &str) -> Vec<String> {

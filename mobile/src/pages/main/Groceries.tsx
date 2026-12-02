@@ -15,7 +15,7 @@ import {
 import { t } from '../../lib/i18n/index.js';
 import { useFront } from '../../lib/lifecycle.js';
 import { ingredientAmount } from '../../lib/recipe-text.js';
-import type { Write } from '../../lib/waiting.js';
+import { sortedAs, type Write } from '../../lib/waiting.js';
 import { say } from '../../lib/writes.js';
 import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
@@ -236,7 +236,7 @@ export function Groceries({ active = true, above }: TabProps) {
         failure={refused}
         busy={busy}
         onPlace={(aisle) =>
-          void tell({ kind: 'item.place', item: placing.id, name: placing.name, aisle }).then(
+          void tell({ kind: 'item.place', item: placing.id, name: sortedAs(placing), aisle }).then(
             (done) => {
               if (done) open('shop');
             }
