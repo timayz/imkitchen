@@ -318,6 +318,13 @@ is in the next answer.
   how much is needed has it to buy again, as the list calls for it.
 - An item the list does not call for is refused
   (`grocery_item_not_found`).
+- The names an administrator said are the same thing (`PUT
+  /v1/admin/ingredients/same`) are one item too, on every list. The item is
+  still named as the recipes of its user spell it: who writes "courgette"
+  never reads "zucchini". Its `id` and `placed_as` are those of the name
+  the others are the same as, so what was said of an item on a list in
+  progress (bought, another amount) is no longer said once its name joins a
+  group or leaves one.
 
 ### Aisles
 
@@ -439,6 +446,21 @@ nothing by itself.
   be sent again, and who asked is on the message's stream (`Resolved`,
   `Reopened`). A message that does not exist is refused
   (`contact_message_not_found`).
+- `PUT /v1/admin/ingredients/same` says names of ingredients are the same
+  thing (`{ "names": ["tomates bien mûres"], "same_as": "tomate" }`, 100
+  names at most), for everybody: on every list, the recipes that call for
+  one of them give one item. Some names are the same and no rule tells
+  ("courgette" and "zucchini"). A name is taken as it is compared, so
+  however it is spelled. The names join the group `same_as` is in, each
+  leaving the one it was in, and those that were the same as one of them
+  follow it. `PUT /v1/admin/ingredients/apart` (`{ "name": "…" }`) takes a
+  name out of its group; the others stay together. `PUT
+  /v1/admin/ingredients/seen` (`{ "names": […] }`) says names were looked
+  at, which merges nothing: admin lists them after those nobody looked at.
+  Each may be sent again, and who asked is on the stream of the names
+  (`imkitchen/IngredientNames`, one for all). No recipe is rewritten, and
+  the api answers no list of names: admin reads them from the recipes it
+  follows.
 
 ## Who asks
 

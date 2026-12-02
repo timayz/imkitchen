@@ -94,7 +94,7 @@ www's when topcoat moves its own.
 | `src/session.rs` | The cookie a browser keeps its session in. |
 | `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
-| `src/users.rs`, `recipes.rs`, `imports.rs`, `images.rs`, `messages.rs` | The read models: each its subscription and what the pages read from it. |
+| `src/users.rs`, `recipes.rs`, `ingredients.rs`, `imports.rs`, `images.rs`, `messages.rs` | The read models: each its subscription and what the pages read from it. |
 | `src/listing.rs` | How the lists are read: a page at a time, and searched. |
 | `src/subscriptions.rs` | Every subscription admin runs. |
 | `src/db.rs` | The store and the migrations of its tables. |
@@ -146,6 +146,7 @@ password and no session.
 | `/` | The key numbers: users, administrators, recipes, imports and those that failed, sources, pictures and those that are shared, the messages that are open. Nothing of who visits. |
 | `/users`, `/users/{id}` | The users, searched by address or name (`?state=active`, `suspended` or `deleted` those whose account stands so, `?role=admin` or `user` those of a role); one of them, their recipes and their sessions, whether they are suspended and by whom. |
 | `/recipes`, `/recipes/{id}` | The recipes, searched by title or ingredient; one of them with all it says, its owner, its picture and the page it was imported from. |
+| `/ingredients` | The names the recipes give what they take, as they are compared (whatever their case, their accents and their plural) and as most recipes spell them, with how many recipes take each: those nobody looked at first, then the most taken. Which are said to be the same thing. Names and counts: no user, no recipe. |
 | `/imports`, `/imports/sources` | Each try at importing a recipe (`?failed=1` those that gave none, `?host=` those of a site); the sites they are made from. |
 | `/images`, `/images/{id}` | The pictures that are used (`?shared=1` those several recipes show); one of them and the recipes that show it. |
 | `/messages`, `/messages/{id}` | What was written to imkitchen and is still open (`?status=resolved` what is resolved, `?status=all` both); one message, as it was written, whether it is resolved and by whom, and the link that answers it by mail. |
@@ -170,6 +171,9 @@ once it followed the events.
 | `/users/{id}` | Remove administrator | `/users/{id}/remove-administrator` | `PUT /v1/admin/users/{id}/role` |
 | `/users/{id}` | Delete the account | `/users/{id}/delete` | `DELETE /v1/admin/users/{id}` |
 | `/recipes/{id}` | Delete the recipe | `/recipes/{id}/delete` | `DELETE /v1/admin/recipes/{id}` |
+| `/ingredients` | Say they are the same | `/ingredients/same` | `PUT /v1/admin/ingredients/same` |
+| `/ingredients` | Take out | `/ingredients/apart` | `PUT /v1/admin/ingredients/apart` |
+| `/ingredients` | Mark as looked at | `/ingredients/seen` | `PUT /v1/admin/ingredients/seen` |
 | `/images/{id}` | Take it off the recipes | `/images/{id}/remove` | `DELETE /v1/admin/images/{id}` |
 | `/messages/{id}` | Mark resolved | `/messages/{id}/resolve` | `PUT /v1/admin/contact-messages/{id}/resolution` |
 | `/messages/{id}` | Reopen | `/messages/{id}/reopen` | `DELETE /v1/admin/contact-messages/{id}/resolution` |
@@ -189,6 +193,14 @@ once it followed the events.
   mail" is a `mailto:` link to who wrote, its subject in their language.
   admin sends nothing. Resolved, a message leaves the open ones, which are
   what `/messages` shows; it is kept, and reopened from its page.
+- Names of ingredients are picked on `/ingredients` and said to be the same
+  thing as one of them: the one chosen in the last column, or the most
+  taken of those picked. It is said for every user, and the groceries of
+  all merge them: "lait" and "lait de coco" merged by mistake are one item
+  on every list until one is taken out of the group. No recipe is
+  rewritten, and an item keeps the name its user's recipes give it. The
+  page reads what was said from its row and the events written after it,
+  so it shows what was just done without waiting.
 - A session that ended meanwhile is sent to sign in. When the api does not
   answer, the page says that it may have been done all the same.
 
@@ -206,7 +218,8 @@ refuses it anything else, and every write.
 | Read model | Tables | Follows |
 | --- | --- | --- |
 | `users` | `users`, `user_sessions`, `user_suspensions` | `timada-identity/User`, `timada-identity/Session`, `imkitchen/Suspension` |
-| `recipes` | `recipes` | `imkitchen/Recipe` |
+| `recipes` | `recipes`, `ingredient_uses` | `imkitchen/Recipe` |
+| `ingredients` | `ingredient_names` | `imkitchen/IngredientNames` |
 | `imports` | `recipe_imports` | `imkitchen/RecipeImport` |
 | `images` | `images`, `image_uses` | `imkitchen/Image` |
 | `messages` | `contact_messages` | `imkitchen/ContactMessage` |
