@@ -269,6 +269,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "DELETE /v1/plats/{id}",
             "DELETE /v1/recipes/{id}",
             "DELETE /v1/recipes/{id}/image",
+            "DELETE /v1/recipes/{id}/instructions/{index}/image",
             "GET /health",
             "GET /ready",
             "GET /v1/account",
@@ -315,6 +316,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "PUT /v1/plats/{id}",
             "PUT /v1/recipes/{id}",
             "PUT /v1/recipes/{id}/image",
+            "PUT /v1/recipes/{id}/instructions/{index}/image",
             "PUT /v1/settings/language",
             "PUT /v1/settings/list",
         ]

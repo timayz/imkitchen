@@ -6,6 +6,10 @@
 //! those under one that does ("Préparation", "Instructions"), and a page
 //! without both holds no recipe. What the guess takes for a line of the
 //! recipe may not be one; its owner rewrites it.
+//!
+//! A picture that stands before the text of a step is taken for that
+//! step's ([`steps`]): a guess from the layout too, which may give a
+//! picture to the wrong step.
 
 use scraper::{ElementRef, Html, Node, Selector};
 
@@ -53,12 +57,20 @@ const WRAPPERS: usize = 3;
 /// How many elements are tried for a time, and how long their text may be.
 const TIMES_TRIED: usize = 50;
 const TIME_MAX: usize = 40;
+/// What stands around the address of a picture in the text of the steps,
+/// where the page shows it: two characters no page writes, that are no
+/// blanks.
+const PICTURE: char = '\u{e000}';
+const PICTURE_END: char = '\u{e001}';
+/// Where a page that shows its pictures late says they are, before `src`,
+/// which then holds a placeholder.
+const PICTURE_ADDRESSES: &[&str] = &["data-src", "data-lazy-src", "data-original", "src"];
 
 /// The recipe `document` shows, when it shows its ingredients and its
 /// steps. `None` too once the budget is spent.
 pub fn recipe(document: &Html, budget: &mut Budget) -> Option<Found> {
-    let mut ingredients = section(document, INGREDIENTS, budget)?;
-    let instructions = section(document, STEPS, budget)?;
+    let mut ingredients = section(document, INGREDIENTS, false, budget)?;
+    let instructions = steps(section(document, STEPS, true, budget)?);
     if ingredients.is_empty() || instructions.is_empty() {
         return None;
     }
@@ -71,7 +83,7 @@ pub fn recipe(document: &Html, budget: &mut Budget) -> Option<Found> {
         title: title(document, budget)?,
         description: meta(document, &["description", "og:description"]).unwrap_or_default(),
         ingredients,
-        instructions: instructions.into_iter().map(Step::from).collect(),
+        instructions,
         prep_minutes: time(document, r#"[class*="prep"]"#, budget)?,
         cook_minutes: time(document, r#"[class*="cuisson"], [class*="cook"]"#, budget)?,
         total_minutes: None,
@@ -107,10 +119,69 @@ fn meta(document: &Html, names: &[&str]) -> Option<String> {
     })
 }
 
+/// The steps the lines of their section are, each with the picture the
+/// page shows before its text: on the line itself, or on those before it
+/// that say nothing else, the last of them. A picture within a text, or
+/// after the last one, is nobody's.
+fn steps(lines: Vec<String>) -> Vec<Step> {
+    let mut steps = Vec::new();
+    let mut shown = None;
+    for line in lines {
+        let (text, before) = apart(&line);
+        shown = before.or(shown);
+        if !text.is_empty() {
+            steps.push(Step {
+                image: shown.take(),
+                ..Step::from(text)
+            });
+        }
+    }
+    steps
+}
+
+/// What `line` says, without the pictures it shows, and the last picture
+/// it shows before saying anything.
+fn apart(line: &str) -> (String, Option<String>) {
+    let mut text = String::new();
+    let mut shown = None;
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once(PICTURE) {
+        text.push_str(before);
+        let (address, after) = after.split_once(PICTURE_END).unwrap_or((after, ""));
+        if text.trim().is_empty() {
+            shown = Some(address.to_owned());
+        }
+        rest = after;
+    }
+    text.push_str(rest);
+    (text.split_whitespace().collect::<Vec<_>>().join(" "), shown)
+}
+
+/// Where the picture `image` shows is, when it is one of the page's text:
+/// not what stands for a character, nor one written into the page itself.
+fn picture(image: &scraper::node::Element) -> Option<&str> {
+    if image.classes().any(|class| class.contains("emoji")) {
+        return None;
+    }
+    let address = PICTURE_ADDRESSES
+        .iter()
+        .filter_map(|name| image.attr(name))
+        .map(str::trim)
+        .find(|address| !address.is_empty() && !address.starts_with("data:"))?;
+    let plain = |c: char| !c.is_whitespace() && c != PICTURE && c != PICTURE_END;
+    Some(address).filter(|address| address.chars().all(plain))
+}
+
 /// The lines under the first heading that starts with one of `words`, or
 /// that heads an element named after one ([`named`]), and has some. None:
-/// no such heading.
-fn section(document: &Html, words: &[&str], budget: &mut Budget) -> Option<Vec<String>> {
+/// no such heading. With `pictures`, the lines hold the pictures the page
+/// shows among them ([`PICTURE`]).
+fn section(
+    document: &Html,
+    words: &[&str],
+    pictures: bool,
+    budget: &mut Budget,
+) -> Option<Vec<String>> {
     let mut tried = 0;
     for heading in document.select(&select("h1, h2, h3, h4, h5, h6")) {
         let says = html::text(heading, budget)?.trim_start().to_lowercase();
@@ -118,7 +189,7 @@ fn section(document: &Html, words: &[&str], budget: &mut Budget) -> Option<Vec<S
         if !heads || aside(heading, budget)? {
             continue;
         }
-        let lines = below(heading, budget)?;
+        let lines = below(heading, pictures, budget)?;
         tried += 1;
         if !lines.is_empty() || tried == HEADINGS_TRIED {
             return Some(lines);
@@ -159,15 +230,16 @@ fn aside(element: ElementRef, budget: &mut Budget) -> Option<bool> {
 
 /// The lines `heading` heads: what follows it where it stands or, when
 /// nothing does, what follows the elements it is wrapped in.
-fn below(heading: ElementRef, budget: &mut Budget) -> Option<Vec<String>> {
+fn below(heading: ElementRef, pictures: bool, budget: &mut Budget) -> Option<Vec<String>> {
     let level = level(heading.value().name()).unwrap_or(6);
     let mut start = *heading;
     for _ in 0..WRAPPERS {
         let Some(scope) = start.parent() else {
             break;
         };
-        let lines = split(&after(start, scope, level, budget)?);
-        if !lines.is_empty() {
+        let lines = split(&after(start, scope, level, pictures, budget)?);
+        // Pictures alone are no lines.
+        if lines.iter().any(|line| !apart(line).0.is_empty()) {
             return Some(lines);
         }
         start = scope;
@@ -185,8 +257,16 @@ fn level(name: &str) -> Option<u32> {
 
 /// The text that follows `start` within `scope`, gone to the line where the
 /// page does, up to the next heading of `level` or above. A heading below
-/// it names a part of the section, and is left out.
-fn after(start: NodeRef, scope: NodeRef, level: u32, budget: &mut Budget) -> Option<String> {
+/// it names a part of the section, and is left out. With `pictures`, each
+/// picture is written where it stands, as its address between [`PICTURE`]
+/// and [`PICTURE_END`].
+fn after(
+    start: NodeRef,
+    scope: NodeRef,
+    level: u32,
+    pictures: bool,
+    budget: &mut Budget,
+) -> Option<String> {
     let mut text = String::new();
     let mut next = following(start, false, scope);
     while let Some(node) = next {
@@ -195,10 +275,16 @@ fn after(start: NodeRef, scope: NodeRef, level: u32, budget: &mut Budget) -> Opt
         match node.value() {
             Node::Text(part) => {
                 budget.take(part.len())?;
-                text.push_str(part);
+                text.extend(part.chars().filter(|c| ![PICTURE, PICTURE_END].contains(c)));
             }
             Node::Element(element) => {
                 let name = element.name();
+                if let Some(address) = picture(element).filter(|_| pictures && name == "img") {
+                    budget.take(address.len())?;
+                    text.push(PICTURE);
+                    text.push_str(address);
+                    text.push(PICTURE_END);
+                }
                 match self::level(name) {
                     Some(other) if other <= level => break,
                     Some(_) => inside = false,
@@ -376,7 +462,52 @@ mod tests {
             found.instructions,
             [
                 Step::from("Mettez à tremper les haricots.".to_owned()),
-                Step::from("Laissez cuire 45 minutes.".to_owned()),
+                // The picture that stands before its text.
+                Step {
+                    image: Some("a.jpg".to_owned()),
+                    ..Step::from("Laissez cuire 45 minutes.".to_owned())
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_step_has_the_picture_that_stands_before_its_text() {
+        let html = r#"
+            <h1>Toast</h1>
+            <h2>Ingredients</h2>
+            <p><img src="bread.jpg"> 2 slices of bread</p>
+            <h2>Method</h2>
+            <div class="step"><img src="/img/slice-300x200.jpg"><p>Slice the bread.<br>Not too thin.</p></div>
+            <p>Butter it <img class="emoji" src="smile.svg"> well.</p>
+            <p><img src="data:image/gif;base64,R0lGOD" data-src="toast.jpg">Toast it <img src="within.jpg"> twice.</p>
+            <img src="first.jpg"><img src="second.jpg">
+            <figure><img src="figure.jpg"><figcaption>The toaster</figcaption></figure>
+            <p>Eat <b>it</b>.</p>
+            <img src="after.jpg">
+            <h2>Notes</h2>
+            <p><img src="notes.jpg">Keeps a day.</p>"#;
+        let found = recipe(html).unwrap();
+        // The pictures among the ingredients are nobody's.
+        assert_eq!(found.ingredients, ["2 slices of bread"]);
+        let step = |text: &str, image: Option<&str>| Step {
+            image: image.map(str::to_owned),
+            ..Step::from(text.to_owned())
+        };
+        assert_eq!(
+            found.instructions,
+            [
+                // The first line that follows it has it, as the page
+                // writes it.
+                step("Slice the bread.", Some("/img/slice-300x200.jpg")),
+                step("Not too thin.", None),
+                // What stands for a character is no picture.
+                step("Butter it well.", None),
+                // Where the page says the picture is once it is shown, and
+                // not the one within the text.
+                step("Toast it twice.", Some("toast.jpg")),
+                // The last one before the text, a figure left out.
+                step("Eat it.", Some("second.jpg")),
             ]
         );
     }

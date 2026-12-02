@@ -37,6 +37,7 @@ errors:
   invitation_other_address: Cette invitation est destinée à une autre adresse e-mail.
   signup_closed: Les comptes sont créés sur invitation.
   recipe_not_found: Cette recette n'existe pas.
+  instruction_not_found: Cette recette n'a pas cette étape.
   plat_not_found: Ce plat n'existe pas.
   list_entry_not_found: Ce repas n'est pas dans votre liste.
   list_full: Votre liste est pleine. Retirez un repas avant d'en ajouter un autre.

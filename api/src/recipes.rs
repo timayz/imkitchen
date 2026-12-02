@@ -13,6 +13,11 @@
 //! from. The picture is kept by `crate::images`, once however many recipes
 //! show it; the recipe names the use it makes of it.
 //!
+//! Each of its steps may show a picture too, kept the same way: uploaded
+//! for the step at a place (`PUT /v1/recipes/{id}/instructions/{index}/image`)
+//! or imported with it. A rewrite says every step again, so a step keeps
+//! its picture by naming it (`image_id`).
+//!
 //! One recipe is read from its stream, so it is as the last command left
 //! it. The list is read from a table a subscription fills from the streams
 //! ([`subscription`]), a moment behind them. What a plat, a list or the
@@ -44,8 +49,8 @@ use validator::Validate;
 
 use self::import::valid_page_url;
 pub use self::import::{NO_RECIPE_ON_PAGE, PAGE_UNREACHABLE, PageError, Pages, Web};
-pub use self::model::RECIPE_NOT_FOUND;
 use self::model::{Content, RecipeState};
+pub use self::model::{INSTRUCTION_NOT_FOUND, RECIPE_NOT_FOUND};
 use self::read_model::RecipeRow;
 pub use self::read_model::{SUBSCRIPTION, subscription};
 use crate::auth::Session;
@@ -72,6 +77,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         // A picture is read to its own bound, which says so in the words
         // of a refusal.
         .routes(routes!(set_image, remove_image).layer(DefaultBodyLimit::disable()))
+        .routes(routes!(set_step_image, remove_step_image).layer(DefaultBodyLimit::disable()))
 }
 
 /// The recipes' pictures a recipe showed and let go of, for
@@ -246,7 +252,8 @@ pub async fn remove<E: evento::Executor>(executor: &E, id: &str) -> ApiResult<()
 }
 
 /// Takes the picture `image_id` off every recipe this node's list knows to
-/// show it, whoever's they are: an administrator's to do. A recipe given
+/// show it, itself or on one of its steps, whoever's they are: an
+/// administrator's to do. A recipe given
 /// the picture a moment ago is not among them yet, and one that changed
 /// picture or was deleted meanwhile is left as it is.
 pub async fn remove_image_shown<E: evento::Executor>(
@@ -274,8 +281,8 @@ pub struct ImageFile {
     height: u32,
 }
 
-/// The picture a recipe shows, in the two sizes it is kept in: neither is
-/// larger than what was given.
+/// The picture a recipe or one of its steps shows, in the two sizes it is
+/// kept in: neither is larger than what was given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Image {
     /// For lists and cards: 400 pixels on its longest side at most.
@@ -345,6 +352,19 @@ struct Instruction {
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     #[schema(read_only, example = json!([0, 2]))]
     ingredients: Vec<usize>,
+    /// The picture shown with the step, when it has one. The api tells of
+    /// it; sent with a recipe, it is not read.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schema(read_only)]
+    image: Option<Image>,
+    /// What the recipe knows the picture of the step by. Sent back with a
+    /// step when the recipe is rewritten, the step keeps its picture,
+    /// wherever it stands among the steps by then; left out, the step has
+    /// none. One the recipe does not know is no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[validate(length(max = 64))]
+    #[schema(example = "01JDQ0B6V5K1X5C3E8W4T9Z2YH")]
+    image_id: Option<String>,
 }
 
 /// Everything a recipe says: what writing one takes, and what rewriting one
@@ -377,7 +397,20 @@ struct RecipeBody {
     servings: u32,
 }
 
+impl RecipeBody {
+    /// What the body says, and the picture each of its steps keeps.
+    fn into_content(mut self) -> (Content, Vec<Option<String>>) {
+        let kept = self
+            .instructions
+            .iter_mut()
+            .map(|step| step.image_id.take())
+            .collect();
+        (self.into(), kept)
+    }
+}
+
 impl From<RecipeBody> for Content {
+    /// What the body says, its steps without a picture.
     fn from(body: RecipeBody) -> Self {
         Self {
             title: body.title,
@@ -397,6 +430,7 @@ impl From<RecipeBody> for Content {
                 .map(|one| imkitchen_aggregates::recipe::Instruction {
                     text: one.text,
                     timer_minutes: one.timer_minutes,
+                    image: None,
                 })
                 .collect(),
             prep_minutes: body.prep_minutes,
@@ -491,6 +525,8 @@ impl From<RecipeState> for Recipe {
                     text: one.text,
                     timer_minutes: one.timer_minutes,
                     ingredients,
+                    image_id: one.image.as_ref().map(|image| image.use_id.clone()),
+                    image: one.image.as_ref().map(Image::from),
                 })
                 .collect(),
             prep_minutes: content.prep_minutes,
@@ -605,23 +641,26 @@ async fn create(
     Ok((StatusCode::CREATED, Json(recipe.into())))
 }
 
-/// Gives a use of a picture back when the recipe it was for was not
-/// written: nothing names it.
+/// Gives the uses of pictures back when the recipe they were for was not
+/// written: nothing names them.
 async fn or_give_back<T>(
     state: &AppState,
-    image: Option<&RecipeImage>,
+    images: &[RecipeImage],
     written: ApiResult<T>,
 ) -> ApiResult<T> {
     // A refusal wrote nothing; any other failure may have, and a recipe
     // must never name a use that was given back.
-    if let (Some(image), Err(ApiError::Refused(..))) = (image, &written)
-        && let Err(err) = images::release(&state.executor, &image.image_id, &image.use_id).await
-    {
-        tracing::warn!(
-            err = format!("{err:#}"),
-            image = image.image_id,
-            "a picture no recipe was given stays used"
-        );
+    if !matches!(written, Err(ApiError::Refused(..))) {
+        return written;
+    }
+    for image in images {
+        if let Err(err) = images::release(&state.executor, &image.image_id, &image.use_id).await {
+            tracing::warn!(
+                err = format!("{err:#}"),
+                image = image.image_id,
+                "a picture no recipe was given stays used"
+            );
+        }
     }
     written
 }
@@ -634,7 +673,9 @@ async fn or_give_back<T>(
 /// A step that says how long to wait ("25 min", "1 h 30") has that as its
 /// `timer_minutes`.
 /// The picture the page gives its recipe comes with it when it can be
-/// fetched; the recipe is imported without one otherwise.
+/// fetched; the recipe is imported without one otherwise. So do the
+/// pictures the page gives its steps, those of the first 20 steps that have
+/// one: a step whose picture cannot be had in time is imported without it.
 /// A site that refuses the api answers the browser of the client: the
 /// page it got is sent as `html`, and the api reads that instead of
 /// fetching. Refused with `page_unreachable` when the page cannot be read, and with
@@ -673,12 +714,26 @@ async fn import_page(
     html: Option<String>,
 ) -> ApiResult<String> {
     let page = import::page(state.pages.as_ref(), url, html).await?;
-    let image = match &page.image {
-        Some(url) => import::image(state, url).await,
-        None => None,
-    };
-    let created = model::create(&state.executor, owner_id, page.content, image.clone()).await;
-    or_give_back(state, image.as_ref(), created).await
+    let (image, step_images) = tokio::join!(
+        async {
+            match &page.image {
+                Some(url) => import::image(state, url).await,
+                None => None,
+            }
+        },
+        import::step_images(state, &page.step_images),
+    );
+    let mut content = page.content;
+    for (step, image) in content.instructions.iter_mut().zip(&step_images) {
+        step.image = image.clone();
+    }
+    let used: Vec<RecipeImage> = image
+        .iter()
+        .cloned()
+        .chain(step_images.into_iter().flatten())
+        .collect();
+    let created = model::create(&state.executor, owner_id, content, image).await;
+    or_give_back(state, &used, created).await
 }
 
 /// The recipes of the user, the most recent first
@@ -753,7 +808,9 @@ async fn recipe(
 /// Rewrites a recipe of the user
 ///
 /// The recipe is set to what the body says, as a whole: what the body
-/// leaves out is no longer in it.
+/// leaves out is no longer in it. A step keeps the picture it had by
+/// saying its `image_id` again, at whatever place it now stands; the
+/// pictures no step names are gone.
 #[utoipa::path(
     put,
     path = "/recipes/{id}",
@@ -769,7 +826,8 @@ async fn edit(
     Path(id): Path<String>,
     Body(form): Body<RecipeBody>,
 ) -> ApiResult<StatusCode> {
-    model::edit(&state.executor, &session.user.id, &id, form.into()).await?;
+    let (content, kept) = form.into_content();
+    model::edit(&state.executor, &session.user.id, &id, content, kept).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -799,6 +857,19 @@ async fn set_image(
     let owner_id = &session.user.id;
     // Before anything is read: someone else's recipe takes no picture.
     let recipe = model::load_own(&state.executor, owner_id, &id).await?;
+    let image = uploaded(&state, &headers, body).await?;
+    let set = model::set_image(&state.executor, recipe, image.clone()).await;
+    or_give_back(&state, std::slice::from_ref(&image), set).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The picture a request uploads as its body, used once more: whoever is
+/// answered it records it in a recipe or gives it back.
+async fn uploaded(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: axum::body::Body,
+) -> ApiResult<RecipeImage> {
     let too_large = || ApiError::refused(StatusCode::UNPROCESSABLE_ENTITY, IMAGE_TOO_LARGE);
     let announced = headers
         .get(CONTENT_LENGTH)
@@ -811,10 +882,87 @@ async fn set_image(
     let bytes = axum::body::to_bytes(body, MAX_IMAGE_BYTES)
         .await
         .map_err(|_| too_large())?;
-    let image = images::attach(&state.executor, &state.images, bytes).await?;
-    let set = model::set_image(&state.executor, recipe, image.clone()).await;
-    or_give_back(&state, Some(&image), set).await?;
+    images::attach(&state.executor, &state.images, bytes).await
+}
+
+/// Gives a step of a recipe of the user its picture
+///
+/// The body is the picture itself, as for the picture of the recipe, and
+/// is held to the same bounds. It takes the place of the picture the step
+/// had. The step is the one at `index` among `instructions`, from 0, as
+/// the recipe stands: it then answers the picture under `image`, and what
+/// to keep it by under `image_id`. Refused with `instruction_not_found`
+/// when the recipe has no step there, and with `unsupported_image`,
+/// `image_too_large` or `image_too_many_pixels`.
+#[utoipa::path(
+    put,
+    path = "/recipes/{id}/instructions/{index}/image",
+    tag = RECIPES,
+    security(("session" = [])),
+    params(
+        ("id" = String, Path, description = "The recipe's id"),
+        ("index" = usize, Path, description = "The place of the step among `instructions`, from 0"),
+    ),
+    request_body(content = Vec<u8>, content_type = "image/*", description = "The picture"),
+    responses((status = NO_CONTENT, description = "The step shows the picture"))
+)]
+async fn set_step_image(
+    State(state): State<AppState>,
+    session: Session,
+    Path((id, index)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: axum::body::Body,
+) -> ApiResult<StatusCode> {
+    let owner_id = &session.user.id;
+    // Before anything is read: only a step of one's own takes a picture.
+    let recipe = model::load_own(&state.executor, owner_id, &id).await?;
+    let index = place(&index).filter(|index| *index < recipe.content.instructions.len());
+    let index = index.ok_or_else(no_such_step)?;
+    let image = uploaded(&state, &headers, body).await?;
+    let set = model::set_step_image(&state.executor, recipe, index, image.clone()).await;
+    or_give_back(&state, std::slice::from_ref(&image), set).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes its picture off a step of a recipe of the user
+///
+/// Refused with `instruction_not_found` when the recipe has no step at
+/// `index`.
+#[utoipa::path(
+    delete,
+    path = "/recipes/{id}/instructions/{index}/image",
+    tag = RECIPES,
+    security(("session" = [])),
+    params(
+        ("id" = String, Path, description = "The recipe's id"),
+        ("index" = usize, Path, description = "The place of the step among `instructions`, from 0"),
+    ),
+    responses((status = NO_CONTENT, description = "The step shows no picture"))
+)]
+async fn remove_step_image(
+    State(state): State<AppState>,
+    session: Session,
+    Path((id, index)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let owner_id = &session.user.id;
+    match place(&index) {
+        Some(index) => model::remove_step_image(&state.executor, owner_id, &id, index).await?,
+        // No step is there, but only one's own recipe says so.
+        None => {
+            model::load_own(&state.executor, owner_id, &id).await?;
+            return Err(no_such_step());
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The place among the steps an address names, when it names one.
+fn place(index: &str) -> Option<usize> {
+    index.parse().ok()
+}
+
+fn no_such_step() -> ApiError {
+    ApiError::refused(StatusCode::NOT_FOUND, INSTRUCTION_NOT_FOUND)
 }
 
 /// Takes its picture off a recipe of the user

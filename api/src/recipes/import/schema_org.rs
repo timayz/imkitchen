@@ -189,7 +189,8 @@ const STEP_TIMES: &[&str] = &["timeRequired", "performTime", "duration"];
 
 /// The steps `value` holds, in their order: a text of several lines, a
 /// list of texts or of `HowToStep`, themselves in `HowToSection` or not. A
-/// `HowToStep` that says how long it takes has that to wait.
+/// `HowToStep` that says how long it takes has that to wait, and one that
+/// has a picture is shown with it.
 fn steps(value: &Value, into: &mut Vec<Step>) {
     if into.len() >= INSTRUCTIONS_MAX {
         return;
@@ -209,6 +210,7 @@ fn steps(value: &Value, into: &mut Vec<Step>) {
                             .iter()
                             .filter_map(|name| node.get(*name))
                             .find_map(minutes),
+                        image: node.get("image").and_then(image).map(str::to_owned),
                     });
                 }
             }
@@ -341,7 +343,40 @@ mod tests {
         Instruction {
             text: text.to_owned(),
             timer_minutes,
+            image: None,
         }
+    }
+
+    #[test]
+    fn a_step_has_the_picture_the_page_gives_it() {
+        let data = json!({
+            "@type": "Recipe",
+            "name": "Toast",
+            "recipeInstructions": [
+                { "@type": "HowToStep", "text": "Slice.", "image": "https://example.com/slice.jpg" },
+                { "@type": "HowToStep", "text": "Toast.",
+                  "image": [{ "@type": "ImageObject", "url": "/toast.jpg" }] },
+                { "@type": "HowToStep", "text": "Eat." },
+                "Enjoy.",
+            ],
+        });
+        let mut budget = Budget::new();
+        let document = html::parse(&page(&data), &budget).unwrap();
+        let found = super::recipe(&document, &mut budget).unwrap();
+        let images: Vec<Option<&str>> = found
+            .instructions
+            .iter()
+            .map(|step| step.image.as_deref())
+            .collect();
+        assert_eq!(
+            images,
+            [
+                Some("https://example.com/slice.jpg"),
+                Some("/toast.jpg"),
+                None,
+                None
+            ]
+        );
     }
 
     #[test]

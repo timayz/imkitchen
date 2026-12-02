@@ -164,7 +164,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     action: href!(remove, image_id: image.image_id.as_str()).resolve(cx),
                     what: "remove",
                     label: "Take it off the recipes",
-                    warning: "Every recipe that shows this picture is left without one, and its files are deleted. The recipes stay. Nothing keeps someone from giving the same picture to a recipe again.",
+                    warning: "Every recipe and every step that shows this picture is left without one, and its files are deleted. The recipes stay. Nothing keeps someone from giving the same picture to a recipe again.",
                 )
             </div>
 

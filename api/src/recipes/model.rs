@@ -7,9 +7,17 @@
 //! snapshotted: a recipe is rewritten a few dozen times at most.
 //!
 //! A recipe names the use it makes of a picture (`crate::images`), written
-//! on the picture's stream before the recipe is given it. What it let go of
-//! is kept in the state ([`RecipeState::let_go`]) for the subscription that
-//! gives those uses back.
+//! on the picture's stream before the recipe is given it, and so does each
+//! of its steps that shows one. What it let go of is kept in the state
+//! ([`RecipeState::let_go`]) for the subscription that gives those uses
+//! back.
+//!
+//! A step is known by its place among the steps, and a rewrite says them
+//! all again: the picture of a step is kept by the step that names the use
+//! it is ([`edit`]), wherever it stands by then, and let go of when none
+//! does.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::http::StatusCode;
 use evento::metadata::Event;
@@ -24,6 +32,8 @@ use crate::error::{ApiError, ApiResult};
 /// The recipe does not exist, was deleted, or is someone else's: all the
 /// same to who asks.
 pub const RECIPE_NOT_FOUND: &str = "recipe_not_found";
+/// The recipe has no step at this place.
+pub const INSTRUCTION_NOT_FOUND: &str = "instruction_not_found";
 
 /// How many times a write that lost to another on the same recipe is made
 /// again, over the recipe as the other left it.
@@ -42,6 +52,28 @@ pub struct Content {
     pub servings: u32,
 }
 
+impl Content {
+    /// The pictures its steps show.
+    fn step_images(&self) -> impl Iterator<Item = &RecipeImage> {
+        self.instructions
+            .iter()
+            .filter_map(|step| step.image.as_ref())
+    }
+
+    /// What says it all again.
+    fn edited(self) -> Edited {
+        Edited {
+            title: self.title,
+            description: self.description,
+            ingredients: self.ingredients,
+            instructions: self.instructions,
+            prep_minutes: self.prep_minutes,
+            cook_minutes: self.cook_minutes,
+            servings: self.servings,
+        }
+    }
+}
+
 /// A recipe as its stream leaves it.
 #[evento::projection(id = id, name = "imkitchen/RecipeState")]
 #[evento::snapshot(none)]
@@ -52,8 +84,8 @@ pub struct RecipeState {
     pub content: Content,
     /// The picture it shows, when it shows one.
     pub image: Option<RecipeImage>,
-    /// The pictures it showed and let go of: given another, shown without
-    /// one, or deleted.
+    /// The pictures it and its steps showed and let go of: given another,
+    /// shown without one, or deleted.
     pub let_go: Vec<RecipeImage>,
     /// Unix seconds of `Created`.
     pub created_at: u64,
@@ -94,15 +126,31 @@ async fn on_created(event: Event<Created>, recipe: &mut RecipeState) -> anyhow::
 #[evento::handler]
 async fn on_edited(event: Event<Edited>, recipe: &mut RecipeState) -> anyhow::Result<()> {
     let data = &event.data;
-    recipe.content = Content {
-        title: data.title.to_owned(),
-        description: data.description.to_owned(),
-        ingredients: data.ingredients.to_owned(),
-        instructions: data.instructions.to_owned(),
-        prep_minutes: data.prep_minutes,
-        cook_minutes: data.cook_minutes,
-        servings: data.servings,
-    };
+    let before = std::mem::replace(
+        &mut recipe.content,
+        Content {
+            title: data.title.to_owned(),
+            description: data.description.to_owned(),
+            ingredients: data.ingredients.to_owned(),
+            instructions: data.instructions.to_owned(),
+            prep_minutes: data.prep_minutes,
+            cook_minutes: data.cook_minutes,
+            servings: data.servings,
+        },
+    );
+    // The pictures no step names any more.
+    let kept: Vec<&str> = recipe
+        .content
+        .step_images()
+        .map(|image| image.use_id.as_str())
+        .collect();
+    let gone = before
+        .instructions
+        .into_iter()
+        .filter_map(|step| step.image);
+    recipe
+        .let_go
+        .extend(gone.filter(|image| !kept.contains(&image.use_id.as_str())));
     recipe.updated_at = event.timestamp;
     Ok(())
 }
@@ -111,6 +159,10 @@ async fn on_edited(event: Event<Edited>, recipe: &mut RecipeState) -> anyhow::Re
 async fn on_deleted(event: Event<Deleted>, recipe: &mut RecipeState) -> anyhow::Result<()> {
     recipe.deleted = true;
     recipe.let_go.extend(recipe.image.take());
+    let steps = recipe.content.instructions.iter_mut();
+    recipe
+        .let_go
+        .extend(steps.filter_map(|step| step.image.take()));
     recipe.updated_at = event.timestamp;
     Ok(())
 }
@@ -187,29 +239,104 @@ pub async fn create<E: Executor>(
 
 /// Rewrites the recipe `id` of `owner_id` as `content`; the same as it
 /// stands writes nothing.
+///
+/// `kept` says, step by step of `content`, the picture the step keeps: the
+/// use a step of the recipe names as it stands, wherever that step was. A
+/// use the recipe does not name, or one a step before already kept, is no
+/// picture; those no step keeps are let go of.
 pub async fn edit<E: Executor>(
     executor: &E,
     owner_id: &str,
     id: &str,
     content: Content,
+    kept: Vec<Option<String>>,
 ) -> ApiResult<()> {
     write(executor, Some(owner_id), id, |recipe, write| {
+        let mut content = content.clone();
+        let mut held: Vec<&RecipeImage> = recipe.content.step_images().collect();
+        for (step, kept) in content.instructions.iter_mut().zip(&kept) {
+            let place = held
+                .iter()
+                .position(|image| Some(&image.use_id) == kept.as_ref());
+            step.image = place.map(|place| held.swap_remove(place).clone());
+        }
         if recipe.content == content {
             return false;
         }
-        let content = content.clone();
-        write.event(&Edited {
-            title: content.title,
-            description: content.description,
-            ingredients: content.ingredients,
-            instructions: content.instructions,
-            prep_minutes: content.prep_minutes,
-            cook_minutes: content.cook_minutes,
-            servings: content.servings,
-        });
+        write.event(&content.edited());
         true
     })
     .await
+}
+
+/// Shows the step at `index` of `recipe`, as its owner's command loaded
+/// it, with `image`, in place of the picture it had. Refused
+/// (`instruction_not_found`) when the recipe has no such step.
+pub async fn set_step_image<E: Executor>(
+    executor: &E,
+    recipe: RecipeState,
+    index: usize,
+    image: RecipeImage,
+) -> ApiResult<()> {
+    let (owner_id, id) = (recipe.owner_id.clone(), recipe.id.clone());
+    // Said from within the write, which may be made over again.
+    let missing = AtomicBool::new(false);
+    write_from(
+        executor,
+        Some(&owner_id),
+        &id,
+        Some(recipe),
+        |recipe, write| {
+            let mut content = recipe.content.clone();
+            let Some(step) = content.instructions.get_mut(index) else {
+                missing.store(true, Ordering::Relaxed);
+                return false;
+            };
+            step.image = Some(image.clone());
+            write.event(&content.edited());
+            true
+        },
+    )
+    .await?;
+    step_found(missing.into_inner())
+}
+
+/// Shows the step at `index` of the recipe `id` of `owner_id` without a
+/// picture; one that has none writes nothing. Refused
+/// (`instruction_not_found`) when the recipe has no such step.
+pub async fn remove_step_image<E: Executor>(
+    executor: &E,
+    owner_id: &str,
+    id: &str,
+    index: usize,
+) -> ApiResult<()> {
+    // Said from within the write, which may be made over again.
+    let missing = AtomicBool::new(false);
+    write(executor, Some(owner_id), id, |recipe, write| {
+        let mut content = recipe.content.clone();
+        let Some(step) = content.instructions.get_mut(index) else {
+            missing.store(true, Ordering::Relaxed);
+            return false;
+        };
+        if step.image.take().is_none() {
+            return false;
+        }
+        write.event(&content.edited());
+        true
+    })
+    .await?;
+    step_found(missing.into_inner())
+}
+
+/// Refuses a command on a step the recipe did not have.
+fn step_found(missing: bool) -> ApiResult<()> {
+    match missing {
+        true => Err(ApiError::refused(
+            StatusCode::NOT_FOUND,
+            INSTRUCTION_NOT_FOUND,
+        )),
+        false => Ok(()),
+    }
 }
 
 /// Shows `recipe`, as its owner's command loaded it, with `image`, in
@@ -286,21 +413,29 @@ pub async fn delete_owned<E: Executor>(
     anyhow::bail!("the recipe {id} kept being written by others")
 }
 
-/// Shows the recipe `id` without a picture, whoever's it is, when the one
-/// it shows is `image_id`: an administrator's to do. One that shows another
-/// picture or none writes nothing.
+/// Takes the picture `image_id` off the recipe `id` and off its steps,
+/// whoever's it is: an administrator's to do. One that shows it nowhere
+/// writes nothing.
 pub async fn remove_image_shown<E: Executor>(
     executor: &E,
     id: &str,
     image_id: &str,
 ) -> ApiResult<()> {
     write(executor, None, id, |recipe, write| {
-        let shown = recipe.image.as_ref();
-        if shown.is_none_or(|image| image.image_id != image_id) {
-            return false;
+        let shows = |image: &RecipeImage| image.image_id == image_id;
+        let shown = recipe.image.as_ref().is_some_and(shows);
+        if shown {
+            write.event(&ImageRemoved);
         }
-        write.event(&ImageRemoved);
-        true
+        let on_steps = recipe.content.step_images().any(shows);
+        if on_steps {
+            let mut content = recipe.content.clone();
+            for step in &mut content.instructions {
+                step.image.take_if(|image| shows(image));
+            }
+            write.event(&content.edited());
+        }
+        shown || on_steps
     })
     .await
 }

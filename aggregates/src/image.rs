@@ -1,5 +1,6 @@
-//! The pictures of the recipes, each stored once however many recipes show
-//! it: two users who import the same recipe share its picture.
+//! The pictures of the recipes and of their steps, each stored once however
+//! many recipes show it: two users who import the same recipe share its
+//! pictures.
 //!
 //! A picture is known by what it is: its stream is under the digest of the
 //! bytes it was given as (`image_id`). The stream says which files hold it
@@ -30,14 +31,15 @@ pub enum Image {
     Released { use_id: String },
 }
 
-/// The picture a recipe shows: one use of an [`Image`]. Persisted in
-/// events: its fields are frozen as the variants are.
+/// The picture a recipe shows, or one of its steps: one use of an
+/// [`Image`]. Persisted in events: its fields are frozen as the variants
+/// are.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Encode, Decode)]
 pub struct RecipeImage {
     /// The stream of the picture.
     pub image_id: String,
-    /// The use of it that is this recipe's, to release when the recipe lets
-    /// go of it.
+    /// The use of it that is this recipe's or this step's, to release when
+    /// the recipe lets go of it.
     pub use_id: String,
     /// What its files are named after, the same for as long as the use
     /// lasts.

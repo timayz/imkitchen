@@ -49,6 +49,10 @@ pub struct Instruction {
     /// The minutes to wait once it is done, when there is something to
     /// wait for.
     pub timer_minutes: Option<u32>,
+    /// The picture shown with it, when it has one: the stream it is known
+    /// under, and what its files are named after.
+    pub image_id: Option<String>,
+    pub file_id: Option<String>,
 }
 
 fn instructions(instructions: &[recipe::Instruction]) -> Vec<Instruction> {
@@ -57,6 +61,8 @@ fn instructions(instructions: &[recipe::Instruction]) -> Vec<Instruction> {
         .map(|one| Instruction {
             text: one.text.clone(),
             timer_minutes: one.timer_minutes,
+            image_id: one.image.as_ref().map(|image| image.image_id.clone()),
+            file_id: one.image.as_ref().map(|image| image.file_id.clone()),
         })
         .collect()
 }
@@ -398,13 +404,15 @@ pub async fn list_of(db: &Db, owner_id: &str, limit: i64) -> anyhow::Result<Vec<
     .await
 }
 
-/// The recipes that show the picture `image_id`, the most recent first,
-/// `limit` at most.
+/// The recipes that show the picture `image_id`, themselves or on one of
+/// their steps, the most recent first, `limit` at most. The steps are
+/// looked through as the table keeps them, recipe by recipe.
 pub async fn showing(db: &Db, image_id: &str, limit: i64) -> anyhow::Result<Vec<RecipeRow>> {
     db.fetch_all(
         "SELECT id, owner_id, title, file_id, created_at, updated_at FROM recipes
-         WHERE image_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
-        (image_id, limit),
+         WHERE image_id = ?1 OR instr(instructions, ?2) > 0
+         ORDER BY created_at DESC, id DESC LIMIT ?3",
+        (image_id, format!(r#""image_id":"{image_id}""#), limit),
     )
     .await
 }
