@@ -3632,6 +3632,9 @@ async fn a_recipe_a_dish_lacks_is_written_or_imported_from_its_form() {
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
     app.counts(1).await;
+    // app follows nothing from here on: no table holds what is written
+    // below, and the pages that follow a command show it all the same.
+    subscriptions::shutdown(std::mem::take(&mut app.subscriptions)).await;
     let chosen = |id: &str| format!("data-chosen=\"{id}\"");
     // An address as a page writes it in a link.
     let linked = |address: &str| address.replace('&', "&amp;");
@@ -3683,8 +3686,8 @@ async fn a_recipe_a_dish_lacks_is_written_or_imported_from_its_form() {
     assert!(!page.contains("name=\"added\""), "{page}");
 
     // Asking for more rows keeps what the form is for; written, the recipe
-    // is picked in the form of the dish, last, though the table may not
-    // hold it yet.
+    // is picked in the form of the dish, last, though the table does not
+    // hold it.
     let more = [("title", "Gravy"), ("more", "1")];
     let page = cook.write(&router, &writing, &more, None).await.body;
     assert!(
@@ -3722,6 +3725,7 @@ async fn a_recipe_a_dish_lacks_is_written_or_imported_from_its_form() {
     let id = at.strip_prefix("/dishes/").expect("sent to the dish");
     let page = cook.get(&router, &at).await.body;
     assert!(page.contains("data-recipes=\"2\""), "{page}");
+    assert!(page.contains(&format!("data-recipe=\"{added}\"")), "{page}");
 
     // The same from the form that recomposes it, with an import: the dish
     // is named in the address, and what was typed since is kept.

@@ -392,18 +392,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
         let (db, owner_id) = (db(cx), account(cx).id.as_str());
         let loaded = crate::recipes::get_own(events(cx), db, owner_id, added).await;
         if let Ok(Some(recipe)) = loaded {
-            known.insert(
-                recipe.id.clone(),
-                RecipeRow {
-                    id: recipe.id,
-                    title: recipe.title,
-                    prep_minutes: recipe.prep_minutes,
-                    cook_minutes: recipe.cook_minutes,
-                    servings: recipe.servings,
-                    file_id: recipe.file_id,
-                    created_at: recipe.updated_at,
-                },
-            );
+            known.insert(recipe.id.clone(), RecipeRow::from(recipe));
         }
     }
     let mut recipes_refused: Vec<String> = refused("recipe_ids").into_iter().collect();
