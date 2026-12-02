@@ -143,6 +143,20 @@ recipe it gave or the word the import was refused with (`page_unreachable`,
 the events, to tell which sites are imported from and which the api fails
 to read. An import whose try could not be noted went as it went.
 
+An ingredient is read from the line its page writes: how much, in what
+unit, and its name. The name is what the ingredient is, for the groceries
+to merge it with the same thing of another recipe: the article it starts
+with leaves it ("des œufs frais" is "œufs frais"), and how it is prepared
+leaves it for the `note` of the ingredient, which is shown next to it and
+is no part of what the groceries know it by. That is what the line writes
+in parentheses ("ail (haché)" is "ail", noted "haché") and, for a line that
+gives an amount, after its first comma ("2 tomates bien mûres, coupées en
+dés" is 2 of "tomates bien mûres", noted "coupées en dés"). Only what is
+read for sure is cut: "sel, poivre" stays whole, and so does a name that
+would be left empty or without a word that names something. An ingredient
+a user writes is saved as written, with the `note` they give it (200
+characters at most).
+
 The pictures a page gives its steps come with them: the `image` of a
 `HowToStep` where the page describes its recipe to machines, the picture
 that stands before the text of a step where it only shows it, which is a
