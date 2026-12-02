@@ -14,7 +14,10 @@ use crate::app::t;
 
 #[page(with(Metadata::new().title(t!(dish_new_meta_title))))]
 pub async fn blank(cx: &Cx) -> Result<impl View> {
-    Ok(view! { form(again: Again::of(Typed::default()), recomposes: None) })
+    // As it was left to write or import a recipe, when it was.
+    let typed = Typed::left(cx).unwrap_or_default();
+
+    Ok(view! { form(again: Again::of(typed), recomposes: None) })
 }
 
 #[page(POST, with(Metadata::new().title(t!(dish_new_meta_title))))]

@@ -126,6 +126,8 @@ export const fr: Record<MessageKey, string> = {
   'dish.others.none': 'Aucune autre recette n’est trouvée.',
   'dish.others.more': 'Plus de recettes',
   'dish.add': 'Ajouter %{title}',
+  'dish.lacking': 'Il manque une recette ? Écrivez-la ou importez-la : elle rejoint le plat.',
+  'dish.lacking.import': 'Importer depuis une page web',
   'dish.no_recipe_yet': 'Vous n’avez pas encore de recette, et un plat se compose de vos recettes.',
   'dish.save': 'Enregistrer le plat',
   'dish.saving': 'Enregistrement…',

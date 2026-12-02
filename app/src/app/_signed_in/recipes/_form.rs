@@ -41,6 +41,7 @@ use topcoat::{
 };
 
 use super::{Written, all, own, recipe_id, show};
+use crate::app::_signed_in::dishes::_form::Left;
 use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 use crate::recipes::Recipe;
@@ -387,7 +388,13 @@ pub(crate) async fn hand(cx: &Cx, id: Option<&str>, multipart: Multipart) -> Res
     if written_anew {
         tutorial::noted(cx, Step::Recipe).await;
     }
-    Err(see_other(href!(show, recipe_id: id.as_str()).resolve(cx)).into())
+    // Written from the form of a dish that lacked it: back to that form,
+    // which picks it.
+    let then = match Left::of(cx) {
+        Some(left) => left.back(cx, Some(&id)),
+        None => href!(show, recipe_id: id.as_str()).resolve(cx).to_string(),
+    };
+    Err(see_other(then).into())
 }
 
 #[page("./{recipe_id}/edit", with(Metadata::new().title(t!(recipe_edit_meta_title))))]
@@ -468,18 +475,31 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
         .as_ref()
         .and_then(|recipe| recipe.file_id.as_deref())
         .map(|file_id| api(cx).picture(file_id, Rendition::Listing));
+    // The form of a dish it is written from, which every post carries on
+    // and giving up goes back to.
+    let left = Left::of(cx);
+    let carried = || Left::carried(left.as_ref());
     let (action, back, title): (String, String, Translation<'static>) = match rewrites.as_deref() {
         Some(id) => (
-            href!(submit, recipe_id: id).resolve(cx).to_string(),
+            href!(submit, recipe_id: id)
+                .query(carried())
+                .resolve(cx)
+                .to_string(),
             href!(show, recipe_id: id).resolve(cx).to_string(),
             t!(recipe_edit_title),
         ),
         None => (
-            href!(super::new::submit).resolve(cx).to_string(),
+            href!(super::new::submit)
+                .query(carried())
+                .resolve(cx)
+                .to_string(),
             all(cx),
             t!(recipe_new_title),
         ),
     };
+    let for_dish = left.is_some();
+    // Written already, without its picture: it is picked all the same.
+    let back = left.map_or(back, |left| left.back(cx, rewrites.as_deref()));
 
     let refused = |field: &str| failure.as_ref().and_then(|failure| failure.field(field));
     let title_refused = refused("title");
@@ -532,6 +552,9 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
     Ok(view! {
         <main class="page">
             <p class="text-sm"><a class="link" href=(back.as_str())>(t!(recipe_back))</a></p>
+            if for_dish {
+                <p class="notice mt-4" data-for="dish">(t!(recipe_for_dish))</p>
+            }
             <h1 class="h1">(title)</h1>
             <form
                 class="mt-8 grid gap-5"

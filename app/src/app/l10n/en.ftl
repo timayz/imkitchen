@@ -198,6 +198,10 @@ dish_others_hint = Tick the recipes to add: they join the dish when you save, or
 dish_others_none = No other recipe is found.
 dish_others_more = Only the most recent are shown here: search to find another.
 dish_no_recipe_yet = You have no recipe yet, and a dish is composed of your recipes.
+dish_lacking = A recipe is missing?
+dish_lacking_import = Import from a web page
+recipe_for_dish = This recipe joins the dish you are composing: you are taken back to it once it is saved.
+recipe_back_to_dish = Back to the dish
 dish_save = Save the dish
 
 list_meta_title = Kitchen — imkitchen

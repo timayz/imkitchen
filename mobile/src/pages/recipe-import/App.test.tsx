@@ -230,3 +230,19 @@ describe('recipe import', () => {
     expect(asked(fetchMock)[0]!.body).toEqual({ url: 'https://example.com/shared' });
   });
 });
+
+describe('recipe import, opened from the form of a dish', () => {
+  it('hands the recipe it imported to that form, and goes back to it', async () => {
+    lynx.__globalProps = { ...lynx.__globalProps, pageQuery: { for: 'asked-1' } };
+    render(<App />);
+    type('import-url', 'https://example.com/pancakes');
+    fetchMock.mockResolvedValue(answer(201, { id: 'r9', title: 'Pancakes', servings: 2 }));
+    tap('import-submit');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(open).not.toHaveBeenCalled();
+    const handed = JSON.parse(kept.get('dish.lacking')!);
+    expect(handed.asked).toBe('asked-1');
+    expect(handed.recipe).toMatchObject({ id: 'r9', title: 'Pancakes' });
+    expect(kept.get('changed.recipes')).toBeTruthy();
+  });
+});

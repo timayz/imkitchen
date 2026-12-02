@@ -287,3 +287,24 @@ describe('recipe form, a recipe rewritten', () => {
     await waitFor(() => expect(find('edit-save')).not.toBeNull());
   });
 });
+
+describe('recipe form, opened from the form of a dish', () => {
+  it('hands the recipe it wrote to that form, and goes back to it', async () => {
+    lynx.__globalProps = { language: 'en-US', os: 'android', pageQuery: { for: 'asked-1' } };
+    render(<App />);
+    type('edit-recipe-title', 'Gravy');
+    fetchMock.mockResolvedValueOnce(
+      answer(201, { id: 'r9', title: 'Gravy', servings: 4, ingredients: [], instructions: [] })
+    );
+    tap('edit-save');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    // The recipe does not take the place of the form: the dish is under it.
+    expect(open).not.toHaveBeenCalled();
+    const handed = JSON.parse(kept.get('dish.lacking')!);
+    expect(handed.asked).toBe('asked-1');
+    expect(handed.recipe).toMatchObject({ id: 'r9', title: 'Gravy' });
+    // What a list shows of it, and no more.
+    expect(handed.recipe.ingredients).toBeUndefined();
+    expect(kept.get('changed.recipes')).toBeTruthy();
+  });
+});

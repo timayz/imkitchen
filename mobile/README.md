@@ -41,6 +41,7 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/recipe-form.ts` | The form a recipe is written with, as it is typed, and the body the api is sent of it |
 | `src/lib/picture.ts`, `src/lib/base64.ts` | A picture chosen with the photo picker of the system, and its bytes for the upload |
 | `src/lib/changes.ts`, `src/lib/lifecycle.ts` | What a pushed screen tells the tabs it changed, and a container hearing it is back in front |
+| `src/lib/lacking.ts` | A recipe written or imported from the form of a dish that lacks it: the screen that makes it leaves it for the form, which stays under it as it was left and picks it when it is back in front |
 | `src/lib/session.ts`, `src/lib/secure-store.ts` | The session of the device, kept in the Android Keystore / iOS Keychain |
 | `src/lib/device.ts` | What the host says about the device (`lynx.__globalProps`), null-safe |
 | `src/assets/fonts/` | The fonts of the design tokens, one static file a weight (Latin subsets, SIL OFL): Fraunces SemiBold for titles, Inter Regular and SemiBold for text. A build puts them next to the bundles (`dist/fonts`), and each shell gives them to Lynx under the name of their file before a page is shown (`HostFonts`): no stylesheet declares one, no bundle holds one |

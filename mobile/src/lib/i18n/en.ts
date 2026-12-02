@@ -123,6 +123,8 @@ export const en = {
   'dish.others.none': 'No other recipe is found.',
   'dish.others.more': 'More recipes',
   'dish.add': 'Add %{title}',
+  'dish.lacking': 'A recipe is missing? Write or import it: it joins the dish.',
+  'dish.lacking.import': 'Import from a web page',
   'dish.no_recipe_yet': 'You have no recipe yet, and a dish is composed of your recipes.',
   'dish.save': 'Save the dish',
   'dish.saving': 'Saving…',

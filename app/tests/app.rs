@@ -3620,6 +3620,161 @@ async fn the_dishes_screen_tells_apart_the_recipes_that_are_in_no_dish() {
 }
 
 #[tokio::test]
+async fn a_recipe_a_dish_lacks_is_written_or_imported_from_its_form() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    api.web.put(PAGE, &page_of_toast());
+    api.web.put_image(PICTURE, &png(800, 600, [180, 140, 90]));
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let soup = recipe_of(&api, &token, "Soup").await;
+    app.counts(1).await;
+    let chosen = |id: &str| format!("data-chosen=\"{id}\"");
+    // An address as a page writes it in a link.
+    let linked = |address: &str| address.replace('&', "&amp;");
+
+    // The form offers both, whatever it holds.
+    let page = cook.get(&router, NEW_DISH).await.body;
+    assert!(page.contains("data-lacking"), "{page}");
+    assert!(page.contains("name=\"write\""), "{page}");
+    assert!(page.contains("name=\"import\""), "{page}");
+
+    // A recipe is missing: the form is left as it is, and the browser sent
+    // to where one is written, which says what it is for.
+    let left = [
+        ("name", "Sunday roast"),
+        ("recipe_ids", soup.as_str()),
+        ("write", "1"),
+    ];
+    let answer = cook.post(&router, NEW_DISH, &left).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let writing = answer.location.clone();
+    let carried = writing
+        .strip_prefix("/recipes/new?")
+        .expect("sent to the form of a recipe");
+    assert!(
+        carried.starts_with("for_dish=new&dish_name=Sunday"),
+        "{carried}"
+    );
+    assert!(
+        carried.ends_with(&format!("&dish_recipes={soup}")),
+        "{carried}"
+    );
+    let page = cook.get(&router, &writing).await.body;
+    assert!(page.contains("data-for=\"dish\""), "{page}");
+    assert!(
+        page.contains(&format!("action=\"{}\"", linked(&writing))),
+        "{page}"
+    );
+
+    // Giving up leads back to the form as it was left.
+    let back = "/dishes/new?name=Sunday+roast&recipes=";
+    let given_up = format!("{back}{soup}&add=");
+    assert!(
+        page.contains(&format!("href=\"{}\"", linked(&given_up))),
+        "{page}"
+    );
+    let page = cook.get(&router, &given_up).await.body;
+    assert!(page.contains("value=\"Sunday roast\""), "{page}");
+    assert!(page.contains(&chosen(&soup)), "{page}");
+    assert!(!page.contains("name=\"added\""), "{page}");
+
+    // Asking for more rows keeps what the form is for; written, the recipe
+    // is picked in the form of the dish, last, though the table may not
+    // hold it yet.
+    let more = [("title", "Gravy"), ("more", "1")];
+    let page = cook.write(&router, &writing, &more, None).await.body;
+    assert!(
+        page.contains(&format!("action=\"{}\"", linked(&writing))),
+        "{page}"
+    );
+    let gravy = [("title", "Gravy"), ("servings", "2")];
+    let answer = cook.write(&router, &writing, &gravy, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let added = answer
+        .location
+        .strip_prefix(&given_up)
+        .expect("sent back to the form of the dish")
+        .to_owned();
+    assert!(!added.is_empty(), "{}", answer.location);
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("value=\"Sunday roast\""), "{page}");
+    assert!(in_order(&page, &[chosen(&soup), chosen(&added)]), "{page}");
+    assert!(page.contains("Gravy"), "{page}");
+    assert!(
+        page.contains(&format!("name=\"added\" value=\"{added}\"")),
+        "{page}"
+    );
+
+    // The dish is saved with both.
+    let composed = [
+        ("name", "Sunday roast"),
+        ("recipe_ids", soup.as_str()),
+        ("recipe_ids", added.as_str()),
+        ("added", added.as_str()),
+    ];
+    let answer = cook.post(&router, NEW_DISH, &composed).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let at = answer.location.clone();
+    let id = at.strip_prefix("/dishes/").expect("sent to the dish");
+    let page = cook.get(&router, &at).await.body;
+    assert!(page.contains("data-recipes=\"2\""), "{page}");
+
+    // The same from the form that recomposes it, with an import: the dish
+    // is named in the address, and what was typed since is kept.
+    let edit = format!("{at}/edit");
+    let left = [
+        ("name", "Roast"),
+        ("recipe_ids", added.as_str()),
+        ("import", "1"),
+    ];
+    let answer = cook.post(&router, &edit, &left).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let importing = answer.location.clone();
+    let expected = format!("/recipes/import?for_dish={id}&dish_name=Roast&dish_recipes={added}");
+    assert_eq!(importing, expected);
+    let page = cook.get(&router, &importing).await.body;
+    assert!(page.contains("data-for=\"dish\""), "{page}");
+    let given_up = format!("{edit}?name=Roast&recipes={added}&add=");
+    assert!(
+        page.contains(&format!(
+            "href=\"{}\" data-back=\"dish\"",
+            linked(&given_up)
+        )),
+        "{page}"
+    );
+    let answer = cook
+        .multipart(&router, &importing, &[("url", PAGE)], None)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let toast = answer
+        .location
+        .strip_prefix(&given_up)
+        .expect("sent back to the form of the dish")
+        .to_owned();
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("value=\"Roast\""), "{page}");
+    assert!(in_order(&page, &[chosen(&added), chosen(&toast)]), "{page}");
+    // What it held and was not picked again is no longer picked.
+    assert!(!page.contains(&chosen(&soup)), "{page}");
+    assert!(page.contains("Toast"), "{page}");
+    // Nothing was written of the dish meanwhile.
+    let page = cook.get(&router, &at).await.body;
+    assert!(page.contains(">Sunday roast</h1>"), "{page}");
+
+    // Opened as it stands, the form holds the dish as it is.
+    let page = cook.get(&router, &edit).await.body;
+    assert!(page.contains("value=\"Sunday roast\""), "{page}");
+    assert!(in_order(&page, &[chosen(&soup), chosen(&added)]), "{page}");
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn what_the_api_refuses_of_a_dish_is_said_on_its_form() {
     let dir = dir();
     let mut api = Api::start(dir.path()).await;

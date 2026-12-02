@@ -12,6 +12,11 @@
 //! and those that were unticked have left it. Nothing is written until the
 //! form is saved.
 //!
+//! A recipe the dish lacks is written or imported from the form
+//! ([`Left`]): the browser goes to where that is done with what the form
+//! held in its address, and comes back to the form as it was left, the
+//! new recipe picked, last. Giving up comes back the same, without it.
+//!
 //! What was picked goes to the api as it was picked: app decides nothing of
 //! what a dish may hold. What the api refuses is said under the name, or
 //! under the recipes.
@@ -30,15 +35,16 @@ use topcoat::{
     router::{
         content::Form,
         error::{not_found, see_other},
-        href, page,
+        href, page, query_params,
     },
     view::{View, component, view},
 };
 
 use super::{Composed, dish_id, list, named, own, show};
 use crate::app::_signed_in::{Failure, account, asking, failed, read, recipes, tutorial};
-use crate::app::{api, db, language, t};
+use crate::app::{api, db, events, language, t};
 use crate::dishes::Dish;
+use crate::recipes::RecipeRow;
 
 /// How many of the recipes that are not part of the dish the form shows:
 /// the others are searched for.
@@ -53,6 +59,95 @@ enum Asked {
     Up(String),
     /// The recipe to be served after the one that follows it.
     Down(String),
+    /// A recipe the dish lacks, to be written.
+    Write,
+    /// A recipe the dish lacks, to be imported from a page of the web.
+    Import,
+}
+
+/// What the address of the form says of how it was left to write or
+/// import a recipe.
+#[query_params]
+struct LeftAs {
+    name: Option<String>,
+    /// The recipes that were picked, in their order, a comma between them.
+    recipes: Option<String>,
+    /// The recipe that was just written or imported, to pick last.
+    add: Option<String>,
+}
+
+/// What the address of a page where a recipe is written or imported says
+/// of the form of a dish it was opened from.
+#[query_params]
+struct LeftFor {
+    /// The dish that was being recomposed, or [`COMPOSED`].
+    for_dish: Option<String>,
+    dish_name: Option<String>,
+    dish_recipes: Option<String>,
+}
+
+/// What [`LeftFor`] says of a dish that is being composed, and has no id.
+const COMPOSED: &str = "new";
+
+/// What an address carries of a form that was left ([`LeftFor`]): nothing
+/// of none.
+#[derive(Default, Serialize)]
+pub(crate) struct Carried<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_dish: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dish_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dish_recipes: Option<&'a str>,
+}
+
+/// The form of a dish that was left to write or import a recipe the dish
+/// lacks: the pages where that is done carry it in their address, from one
+/// post to the next, to send the browser back to it.
+pub(crate) struct Left {
+    /// The dish that was being recomposed; `None` for one being composed.
+    dish: Option<String>,
+    name: String,
+    /// The recipes that were picked, in their order, a comma between them.
+    recipes: String,
+}
+
+impl Left {
+    /// The form the page being read was opened from, when it was from one.
+    pub(crate) fn of(cx: &Cx) -> Option<Self> {
+        let query = query_params::<LeftFor>(cx).ok()?;
+        let dish = query.for_dish.as_deref()?;
+        Some(Self {
+            dish: Some(dish)
+                .filter(|dish| *dish != COMPOSED)
+                .map(str::to_owned),
+            name: query.dish_name.clone().unwrap_or_default(),
+            recipes: query.dish_recipes.clone().unwrap_or_default(),
+        })
+    }
+
+    /// What the address of a page carries of `left`: `.query(…)` of it.
+    pub(crate) fn carried(left: Option<&Self>) -> Carried<'_> {
+        left.map_or_else(Carried::default, |left| Carried {
+            for_dish: Some(left.dish.as_deref().unwrap_or(COMPOSED)),
+            dish_name: Some(&left.name),
+            dish_recipes: Some(&left.recipes),
+        })
+    }
+
+    /// Where the form is found again as it was left, the recipe `added`
+    /// picked last when one was written.
+    pub(crate) fn back(&self, cx: &Cx, added: Option<&str>) -> String {
+        let left = [
+            ("name", self.name.as_str()),
+            ("recipes", self.recipes.as_str()),
+            ("add", added.unwrap_or_default()),
+        ];
+        match self.dish.as_deref() {
+            Some(id) => href!(edit, dish_id: id).query(left).resolve(cx).to_string(),
+            None => href!(super::new::blank).query(left).resolve(cx).to_string(),
+        }
+    }
 }
 
 /// Everything the form holds, as it was left.
@@ -65,6 +160,9 @@ pub(crate) struct Typed {
     /// What the other recipes are searched for.
     q: String,
     asked: Option<Asked>,
+    /// The recipe that was written or imported from the form: the table
+    /// may not hold it yet.
+    added: Option<String>,
 }
 
 /// What composing a dish and recomposing one both take: the body of
@@ -76,6 +174,31 @@ struct DishBody<'a> {
 }
 
 impl Typed {
+    /// The form as its address says it was left, when it does: what it
+    /// held, and the recipe that was written meanwhile, picked last.
+    pub(crate) fn left(cx: &Cx) -> Option<Self> {
+        let query = query_params::<LeftAs>(cx).ok()?;
+        if query.name.is_none() && query.recipes.is_none() {
+            return None;
+        }
+        let added = query.add.clone().filter(|id| !id.is_empty());
+        let mut recipe_ids: Vec<String> = query
+            .recipes
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .collect();
+        recipe_ids.extend(added.clone().filter(|id| !recipe_ids.contains(id)));
+        Some(Self {
+            name: query.name.clone().unwrap_or_default(),
+            recipe_ids,
+            added,
+            ..Self::default()
+        })
+    }
+
     /// The form of `dish`, as it stands.
     fn of(dish: Dish) -> Self {
         Self {
@@ -94,6 +217,9 @@ impl Typed {
                 "recipe_ids" => typed.recipe_ids.push(value),
                 "q" => typed.q = value,
                 "search" => typed.asked = Some(Asked::Search),
+                "write" => typed.asked = Some(Asked::Write),
+                "import" => typed.asked = Some(Asked::Import),
+                "added" => typed.added = Some(value).filter(|id| !id.is_empty()),
                 "up" => typed.asked = Some(Asked::Up(value)),
                 "down" => typed.asked = Some(Asked::Down(value)),
                 _ => {}
@@ -112,7 +238,7 @@ impl Typed {
                     ids.swap(at, at + 1);
                 }
             }
-            Some(Asked::Search) | None => {}
+            Some(Asked::Search | Asked::Write | Asked::Import) | None => {}
         }
         typed
     }
@@ -151,6 +277,26 @@ pub(crate) async fn hand(
     posted: Vec<(String, String)>,
 ) -> Result<Again> {
     let typed = Typed::posted(posted);
+    // A recipe the dish lacks: the form is left as it is, to come back to.
+    if let Some(lacking @ (Asked::Write | Asked::Import)) = &typed.asked {
+        let left = Left {
+            dish: id.map(str::to_owned),
+            name: typed.name.clone(),
+            recipes: typed.recipe_ids.join(","),
+        };
+        let carried = Left::carried(Some(&left));
+        let then = match lacking {
+            Asked::Import => href!(recipes::import::ask)
+                .query(carried)
+                .resolve(cx)
+                .to_string(),
+            _ => href!(recipes::new::blank)
+                .query(carried)
+                .resolve(cx)
+                .to_string(),
+        };
+        return Err(see_other(then).into());
+    }
     if typed.asked.is_some() {
         return Ok(Again::of(typed));
     }
@@ -186,9 +332,10 @@ pub async fn edit(cx: &Cx) -> Result<impl View> {
     let Some(dish) = own(cx, id).await? else {
         return Err(not_found().into());
     };
+    let typed = Typed::left(cx).unwrap_or_else(|| Typed::of(dish));
 
     Ok(view! {
-        form(again: Again::of(Typed::of(dish)), recomposes: Some(id.to_owned()))
+        form(again: Again::of(typed), recomposes: Some(id.to_owned()))
     })
 }
 
@@ -239,6 +386,26 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
     // there (it was deleted) has no row: what the api says of it is said
     // of the recipes as a whole.
     let mut known = named(cx, &typed.recipe_ids).await?;
+    // The recipe written from the form a moment ago is read as the command
+    // left it while the table does not hold it.
+    if let Some(added) = typed.added.as_deref().filter(|id| !known.contains_key(*id)) {
+        let (db, owner_id) = (db(cx), account(cx).id.as_str());
+        let loaded = crate::recipes::get_own(events(cx), db, owner_id, added).await;
+        if let Ok(Some(recipe)) = loaded {
+            known.insert(
+                recipe.id.clone(),
+                RecipeRow {
+                    id: recipe.id,
+                    title: recipe.title,
+                    prep_minutes: recipe.prep_minutes,
+                    cook_minutes: recipe.cook_minutes,
+                    servings: recipe.servings,
+                    file_id: recipe.file_id,
+                    created_at: recipe.updated_at,
+                },
+            );
+        }
+    }
     let mut recipes_refused: Vec<String> = refused("recipe_ids").into_iter().collect();
     let mut chosen = Vec::new();
     for (at, id) in typed.recipe_ids.iter().enumerate() {
@@ -307,6 +474,9 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                     formnovalidate=""
                 ></button>
                 failed(failure: failure)
+                if let Some(added) = typed.added.as_deref() {
+                    <input type="hidden" name="added" value=(added)>
+                }
                 <div>
                     <label class="label" for="dish-name">(t!(dish_name))</label>
                     <input
@@ -386,8 +556,6 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                     if no_recipe {
                         <p class="empty mt-4" data-others="no-recipe">
                             (t!(dish_no_recipe_yet))
-                            " "
-                            <a class="link" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
                         </p>
                     } else {
                         <p class="small mt-1">(t!(dish_others_hint))</p>
@@ -434,6 +602,29 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                             </p>
                         }
                     }
+                    // A recipe the dish lacks is written or imported from
+                    // here: the form is found again as it is left.
+                    <p class="mt-6 flex flex-wrap items-center gap-3" data-lacking="">
+                        <span class="small">(t!(dish_lacking))</span>
+                        <button
+                            class="btn btn-quiet btn-sm"
+                            type="submit"
+                            name="write"
+                            value="1"
+                            formnovalidate=""
+                        >
+                            (t!(recipes_new))
+                        </button>
+                        <button
+                            class="btn btn-quiet btn-sm"
+                            type="submit"
+                            name="import"
+                            value="1"
+                            formnovalidate=""
+                        >
+                            (t!(dish_lacking_import))
+                        </button>
+                    </p>
                 </fieldset>
 
                 <div class="flex flex-wrap items-center gap-4 border-t border-line pt-6">
