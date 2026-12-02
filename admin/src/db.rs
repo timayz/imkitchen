@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-admin", &APPLIED);
 
 /// Each migration of admin, in the order they are applied.
-const APPLIED: [Migration<'static>; 6] = [
+const APPLIED: [Migration<'static>; 7] = [
         Migration::up(
             "0001_users",
             // One row per user whose account is not deleted, and nothing of
@@ -238,6 +238,14 @@ const APPLIED: [Migration<'static>; 6] = [
             DELETE FROM recipes;
             DELETE FROM subscriber WHERE key = 'imkitchen-admin/recipes';
             DELETE FROM dead_letter WHERE subscriber = 'imkitchen-admin/recipes';",
+        ),
+        Migration::up(
+            "0007_refused_ingredients",
+            // `ingredient_names.refused`: the names an administrator said
+            // are not the same thing as one they look like, each with that
+            // one, as JSON, for the page to propose them no more. Nothing
+            // was refused of what the row holds.
+            "ALTER TABLE ingredient_names ADD COLUMN refused TEXT NOT NULL DEFAULT '[]';",
         ),
 ];
 

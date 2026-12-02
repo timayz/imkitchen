@@ -305,6 +305,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "PUT /v1/account/profile",
             "PUT /v1/admin/contact-messages/{id}/resolution",
             "PUT /v1/admin/ingredients/apart",
+            "PUT /v1/admin/ingredients/refused",
             "PUT /v1/admin/ingredients/same",
             "PUT /v1/admin/ingredients/seen",
             "PUT /v1/admin/users/{id}/role",

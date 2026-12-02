@@ -37,6 +37,13 @@ pub enum IngredientNames {
     Apart { name: String, by: String },
     /// `names` were looked at: nothing more is to say of them for now.
     Seen { names: Vec<String>, by: String },
+    /// `name` is not the same thing as `same_as`, which it looks like
+    /// ("lait de coco" and "lait"): admin does not propose it again.
+    Refused {
+        name: String,
+        same_as: String,
+        by: String,
+    },
 }
 
 /// The names said to be the same as another one: each with the head of

@@ -457,6 +457,9 @@ nothing by itself.
   name out of its group; the others stay together. `PUT
   /v1/admin/ingredients/seen` (`{ "names": […] }`) says names were looked
   at, which merges nothing: admin lists them after those nobody looked at.
+  `PUT /v1/admin/ingredients/refused` (`{ "name": "lait de coco",
+  "same_as": "lait" }`) says a name is not the same thing as one it looks
+  like, which merges nothing either: admin proposes the two no more.
   Each may be sent again, and who asked is on the stream of the names
   (`imkitchen/IngredientNames`, one for all). No recipe is rewritten, and
   the api answers no list of names: admin reads them from the recipes it

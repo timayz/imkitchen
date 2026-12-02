@@ -6,24 +6,34 @@
 //! "zucchini"). An administrator picks them and says so, once for
 //! everybody: the groceries of every user then merge them. No recipe is
 //! rewritten, so taking a name out of its group undoes it.
+//!
+//! The names that look the same are proposed first, the pairs that would
+//! merge the most recipes first: a name whose words hold those of another
+//! one. Each is confirmed or refused in one click. Nothing is merged
+//! before an administrator confirms, and what is refused is not proposed
+//! again.
 
 use topcoat::{
     Result,
     context::Cx,
     router::{content::Form, href, page, query_params},
-    view::{View, view},
+    view::{View, component, view},
 };
 
 use super::{DONE, done, fresh, not_done, notice, pager, read, search, token};
 use crate::api::CommandError;
 use crate::app::{api, db, events};
-use crate::ingredients::{Listed, Said};
+use crate::ingredients::{Listed, Proposal, Said};
 use crate::listing::{PAGE_SIZE, Pages, searched};
 
 /// The form the names are picked in, and the one a name is taken out of
 /// its group with: a button of the table posts one or the other.
 const PICKED: &str = "ingredients-picked";
 const APART: &str = "ingredient-apart";
+
+/// How many proposals the page shows at once: the next ones come as these
+/// are confirmed or refused.
+const PROPOSALS: usize = 20;
 
 #[query_params]
 struct Query {
@@ -96,10 +106,18 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
         Some("same") => Some(("same", "These names are the same thing, on every list.")),
         Some("apart") => Some(("apart", "This name is the same as no other again.")),
         Some("seen") => Some(("seen", "These names were looked at.")),
+        Some("refused") => Some(("refused", "These names are not proposed as the same again.")),
         _ => None,
     };
     let said = said(cx).await?;
     let names = read(crate::ingredients::named(db).await)?;
+    // Before the list, and not in the way of a search.
+    let mut proposals = match q {
+        None => crate::ingredients::proposals(&names, &said),
+        Some(_) => Vec::new(),
+    };
+    let proposed = proposals.len();
+    proposals.truncate(PROPOSALS);
     let names = crate::ingredients::listed(names, &said, q);
     let pages = Pages::new(query.and_then(|query| query.page), names.len() as u64);
     let shown: Vec<Listed> = names
@@ -123,6 +141,20 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
             </p>
             if let Some((what, message)) = done {
                 notice(what: what, message: message)
+            }
+            if proposed > 0 {
+                <section aria-labelledby="ingredients-proposed" data-proposals=(proposed)>
+                    <h2 id="ingredients-proposed" class="h2 mt-10">"They look the same (" (proposed) ")"</h2>
+                    <p class="mt-3 text-sm text-ink-muted">
+                        "The words of the second name are all in the first. Nothing is merged until you confirm; what you refuse is not proposed again."
+                    </p>
+                    <ul class="mt-4 grid gap-2 text-sm">
+                        for one in &proposals {
+                            proposal(one: one.clone(), page: pages.page)
+                        }
+                    </ul>
+                </section>
+                <h2 class="h2 mt-10">"Every name"</h2>
             }
             search(
                 action: href!(list).resolve(cx),
@@ -229,6 +261,41 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     })
 }
 
+/// Two names that look the same, with the buttons that say they are and
+/// that they are not. `page` is where the list stands.
+#[component]
+async fn proposal(cx: &Cx, one: Proposal, page: u32) -> Result<impl View> {
+    let Proposal { name, same_as } = one;
+    Ok(view! {
+        <li
+            class="card flex flex-wrap items-center justify-between gap-3 p-4"
+            data-proposal=(name.key.as_str())
+            data-proposed-as=(same_as.key.as_str())
+        >
+            <p>
+                <strong>(name.name.as_str())</strong>
+                " (" (name.recipes) ") is the same as "
+                <strong>(same_as.name.as_str())</strong>
+                " (" (same_as.recipes) ")?"
+            </p>
+            <div class="flex flex-wrap gap-2">
+                <form method="post" action=(href!(same)) data-action="confirm">
+                    <input type="hidden" name="name" value=(name.key.as_str())>
+                    <input type="hidden" name="same_as" value=(same_as.key.as_str())>
+                    <input type="hidden" name="page" value=(page)>
+                    <button class="btn" type="submit">"Confirm"</button>
+                </form>
+                <form method="post" action=(href!(refuse)) data-action="refuse">
+                    <input type="hidden" name="name" value=(name.key.as_str())>
+                    <input type="hidden" name="same_as" value=(same_as.key.as_str())>
+                    <input type="hidden" name="page" value=(page)>
+                    <button class="btn btn-quiet" type="submit">"Refuse"</button>
+                </form>
+            </div>
+        </li>
+    })
+}
+
 /// Sends the browser back to the list where it stood once `outcome` is
 /// done, to be told `what` was; the page of what was not otherwise.
 fn back<'a>(
@@ -311,4 +378,16 @@ async fn seen(cx: &Cx, Form(fields): Form<Vec<(String, String)>>) -> Result<impl
         })),
     };
     back(cx, &posted, outcome, "seen")
+}
+
+/// The name is not the same thing as the one it was proposed as: the two
+/// are proposed no more.
+#[page(POST "./refuse")]
+async fn refuse(cx: &Cx, Form(fields): Form<Vec<(String, String)>>) -> Result<impl View> {
+    let posted = Posted::from(fields);
+    let outcome = match (posted.names.first(), &posted.same_as) {
+        (Some(name), Some(same_as)) => api(cx).refuse_ingredient(&token(cx)?, name, same_as).await,
+        _ => Ok(()),
+    };
+    back(cx, &posted, outcome, "refused")
 }
