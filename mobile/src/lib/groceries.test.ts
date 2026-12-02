@@ -56,8 +56,8 @@ describe('groceries', () => {
   it('keeps the groceries as the api says them', async () => {
     expect(await keptGroceries()).toBeNull();
     api([flour, salt]);
-    expect(await syncGroceries()).toEqual({ items: [flour, salt], waiting: 0 });
-    expect(await keptGroceries()).toEqual({ items: [flour, salt], waiting: 0 });
+    expect(await syncGroceries()).toEqual({ items: [flour, salt], aisles: [], waiting: 0 });
+    expect(await keptGroceries()).toEqual({ items: [flour, salt], aisles: [], waiting: 0 });
     expect(commands()).toEqual([]);
   });
 
@@ -67,7 +67,7 @@ describe('groceries', () => {
     await check(flour, true);
     const kept = await syncGroceries();
     expect(commands()).toEqual(['PUT /v1/groceries/items/flour/check']);
-    expect(kept).toEqual({ items: [{ ...flour, checked: true }, salt], waiting: 0 });
+    expect(kept).toEqual({ items: [{ ...flour, checked: true }, salt], aisles: [], waiting: 0 });
 
     // Nothing waits: the api is not told twice.
     await sendChecks();
@@ -87,6 +87,7 @@ describe('groceries', () => {
         { ...flour, checked: true },
         { ...salt, checked: true },
       ],
+      aisles: [],
       waiting: 2,
     });
     await sendChecks();
@@ -112,7 +113,11 @@ describe('groceries', () => {
     await check(flour, false);
     await check(flour, true);
     // As the api already has it: there is nothing to tell.
-    expect(await syncGroceries()).toEqual({ items: [{ ...flour, checked: true }], waiting: 0 });
+    expect(await syncGroceries()).toEqual({
+      items: [{ ...flour, checked: true }],
+      aisles: [],
+      waiting: 0,
+    });
     expect(commands()).toEqual([]);
 
     await check(flour, true);
@@ -132,7 +137,7 @@ describe('groceries', () => {
     // Meanwhile the list changed: more flour, and no salt.
     const more = { ...flour, quantity: 700 };
     api([more]);
-    expect(await syncGroceries()).toEqual({ items: [more], waiting: 0 });
+    expect(await syncGroceries()).toEqual({ items: [more], aisles: [], waiting: 0 });
     expect(commands()).toEqual([]);
   });
 
@@ -164,6 +169,7 @@ describe('groceries', () => {
         { ...flour, checked: true },
         { ...salt, checked: true },
       ],
+      aisles: [],
       waiting: 2,
     });
   });
@@ -183,6 +189,7 @@ describe('groceries', () => {
     expect(store.get('groceries.items')).toBe(items);
     expect(await keptGroceries()).toEqual({
       items: [{ ...flour, checked: true }, salt],
+      aisles: [],
       waiting: 0,
     });
 
@@ -247,7 +254,7 @@ describe('groceries', () => {
     took(answer(204));
 
     expect((await first).items[0]!.checked).toBe(false);
-    expect(await second).toEqual({ items: [flour], waiting: 0 });
+    expect(await second).toEqual({ items: [flour], aisles: [], waiting: 0 });
     expect(commands()).toEqual([
       'PUT /v1/groceries/items/flour/check',
       'DELETE /v1/groceries/items/flour/check',

@@ -1,5 +1,6 @@
 import { useEffect, useState } from '@lynx-js/react';
 
+import type { Aisle, Item } from './api/groceries.js';
 import type { Entry, EntryBody, List } from './api/list.js';
 import type { Plat } from './api/plats.js';
 import type { RecipeSummary } from './api/recipes.js';
@@ -31,7 +32,13 @@ export type Write =
   | { kind: 'settings.list'; body: ListBody }
   | { kind: 'settings.language'; language: Locale | null }
   | { kind: 'tutorial.skip' }
-  | { kind: 'tutorial.restart' };
+  | { kind: 'tutorial.restart' }
+  | { kind: 'aisle.rename'; id: string; name: string }
+  | { kind: 'aisle.remove'; id: string }
+  /** The aisles in the order the user walks them. */
+  | { kind: 'aisles.order'; ids: string[] }
+  /** An item put in an aisle, `null` for none: `name` is what it shows by. */
+  | { kind: 'item.place'; item: string; name: string; aisle: string | null };
 
 export interface Waiting {
   id: string;
@@ -108,6 +115,12 @@ function replaces(write: Write, other: Write): boolean {
     case 'list.remove':
       // Nothing is left to replace.
       return other.kind === 'list.replace' && other.entry === write.entry;
+    case 'aisles.order':
+      return other.kind === 'aisles.order';
+    case 'aisle.rename':
+      return other.kind === 'aisle.rename' && other.id === write.id;
+    case 'item.place':
+      return other.kind === 'item.place' && placedAs(other.name) === placedAs(write.name);
     default:
       return false;
   }
@@ -260,6 +273,67 @@ export function overSettings(settings: Settings, waiting: Waiting[]): Settings {
     }
   });
   return shown;
+}
+
+/**
+ * What an item goes by where it is sorted, as the api compares names:
+ * whatever their case and their spacing.
+ */
+export function placedAs(name: string): string {
+  return name.trim().split(/\s+/).join(' ').toLowerCase();
+}
+
+/** The groceries: what there is to buy, and the aisles it is sorted into. */
+export interface Sorted {
+  items: Item[];
+  aisles: Aisle[];
+}
+
+/** `groceries` with what waits said over their aisles. */
+export function overAisles(groceries: Sorted, waiting: Waiting[]): Sorted {
+  let { items, aisles } = groceries;
+  waiting.forEach(({ write }) => {
+    switch (write.kind) {
+      case 'aisle.rename':
+        aisles = aisles.map((aisle) =>
+          aisle.id === write.id ? { ...aisle, name: write.name } : aisle
+        );
+        return;
+      case 'aisle.remove':
+        aisles = aisles.filter((aisle) => aisle.id !== write.id);
+        // What was in it is in no aisle.
+        items = items.map((item) => {
+          if (item.aisle_id !== write.id) return item;
+          const { aisle_id: _, ...rest } = item;
+          return rest;
+        });
+        return;
+      case 'aisles.order': {
+        // Those it names first, as it orders them; the others after.
+        const at = (aisle: Aisle) => {
+          const index = write.ids.indexOf(aisle.id);
+          return index < 0 ? write.ids.length : index;
+        };
+        aisles = aisles
+          .map((aisle, index) => ({ aisle, index }))
+          .sort((a, b) => at(a.aisle) - at(b.aisle) || a.index - b.index)
+          .map(({ aisle }) => aisle);
+        return;
+      }
+      case 'item.place': {
+        // An aisle that is no more takes nothing.
+        if (write.aisle !== null && !aisles.some((aisle) => aisle.id === write.aisle)) return;
+        const name = placedAs(write.name);
+        items = items.map((item) => {
+          if (item.id !== write.item && placedAs(item.name) !== name) return item;
+          const { aisle_id: _, ...rest } = item;
+          return write.aisle === null ? rest : { ...rest, aisle_id: write.aisle };
+        });
+        return;
+      }
+    }
+  });
+  return { items, aisles };
 }
 
 /** `tutorial` with what waits said over it. */

@@ -1,6 +1,22 @@
 import { ApiError } from './api/client.js';
-import { CHECKS_AT_ONCE, type Item, checkItem, checkItems, getGroceries } from './api/groceries.js';
-import { GROCERIES_ITEMS as ITEMS, GROCERIES_WAITING as WAITING, keep, kept } from './store.js';
+import {
+  type Aisle,
+  CHECKS_AT_ONCE,
+  type Item,
+  checkItem,
+  checkItems,
+  getGroceries,
+  makeAisle,
+} from './api/groceries.js';
+import {
+  GROCERIES_AISLES as AISLES,
+  GROCERIES_ITEMS as ITEMS,
+  GROCERIES_WAITING as WAITING,
+  keep,
+  kept,
+} from './store.js';
+import { overAisles, waitingWrites } from './waiting.js';
+import { afterWrites } from './writes.js';
 
 /**
  * The groceries as the device keeps them, in its local store, to be read in
@@ -16,6 +32,13 @@ import { GROCERIES_ITEMS as ITEMS, GROCERIES_WAITING as WAITING, keep, kept } fr
  * The items are only written when the api said them. What it took of a tap
  * stays with what the user checked, marked as sent, until then: a tap
  * writes the few items checked since, never the whole of the groceries.
+ *
+ * The aisles the user sorts them into are kept with them, as the api last
+ * said them, so the order of the store holds without a connection. What
+ * the user says of them goes through the commands that can wait
+ * (`lib/writes.ts`), and is shown over what is kept until the api is told.
+ * An aisle is the one thing made here (`addAisle`), and only with the api:
+ * it names it.
  *
  * It is its user's alone: forgotten with the rest of what the device keeps
  * of a kitchen when someone else signs in (`claimKitchen`).
@@ -38,8 +61,10 @@ const SENT_STANDS_MS = 5000;
 
 /** The groceries to show. */
 export interface Kept {
-  /** The items, each checked as the user last said. */
+  /** The items, each checked and in the aisle the user last said. */
   items: Item[];
+  /** The aisles of the user, in the order they walk them. */
+  aisles: Aisle[];
   /** How many items wait for the api to be told of them. */
   waiting: number;
 }
@@ -98,16 +123,24 @@ export async function waitingChecks(): Promise<number> {
   return unsent(await waiting()).length;
 }
 
-/** `items` with what the user said since over them. */
-async function shown(items: Item[]): Promise<Kept> {
+/** The aisles as the device keeps them. */
+async function keptAisles(): Promise<Aisle[]> {
+  const aisles = await kept<Aisle[]>(AISLES);
+  return Array.isArray(aisles) ? aisles : [];
+}
+
+/** `items` and `aisles` with what the user said since over them. */
+async function shown(items: Item[], aisles: Aisle[]): Promise<Kept> {
   const said = await waiting();
+  const sorted = overAisles({ items, aisles }, await waitingWrites());
   return {
-    items: items.map((item) => {
+    items: sorted.items.map((item) => {
       const one = said[item.id];
       return one && sameAmount(item.quantity, one.needed)
         ? { ...item, checked: one.checked }
         : item;
     }),
+    aisles: sorted.aisles,
     waiting: unsent(said).length,
   };
 }
@@ -115,7 +148,18 @@ async function shown(items: Item[]): Promise<Kept> {
 /** The groceries as the device keeps them, `null` when it never read them. */
 export async function keptGroceries(): Promise<Kept | null> {
   const items = await kept<Item[]>(ITEMS);
-  return Array.isArray(items) ? shown(items) : null;
+  return Array.isArray(items) ? shown(items, await keptAisles()) : null;
+}
+
+/**
+ * Makes an aisle that goes by `name`, after those there are, and keeps it
+ * with the others. Rejects when the api cannot be reached or refuses: an
+ * aisle is not made without it.
+ */
+export async function addAisle(name: string): Promise<void> {
+  const aisle = await makeAisle(name);
+  const aisles = await keptAisles();
+  if (!aisles.some((one) => one.id === aisle.id)) await keep(AISLES, [...aisles, aisle]);
 }
 
 /**
@@ -231,7 +275,11 @@ export const tellChecks: () => Promise<void> = oneAtATime(async () => {
  * still waits. One at a time: asked while one runs, another follows it.
  */
 export const syncGroceries: () => Promise<Kept> = oneAtATime(async () => {
-  const { items } = await getGroceries();
+  // Once what the user said of their aisles is told: what is read is then
+  // not from before it.
+  const groceries = await afterWrites(getGroceries);
+  const { items } = groceries;
+  const aisles = Array.isArray(groceries.aisles) ? groceries.aisles : [];
   const read = Date.now();
   // What the api already says, and what is said of nothing any more.
   const settled: [string, Said][] = [];
@@ -260,8 +308,9 @@ export const syncGroceries: () => Promise<Kept> = oneAtATime(async () => {
   } finally {
     await settle(settled, () => undefined);
     await keep(ITEMS, items);
+    await keep(AISLES, aisles);
   }
-  return shown(items);
+  return shown(items, aisles);
 });
 
 /**

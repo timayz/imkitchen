@@ -1,13 +1,23 @@
 import { ApiError, NetworkError } from './api/client.js';
+import {
+  type Aisle,
+  type Item,
+  orderAisles,
+  placeItem,
+  removeAisle,
+  renameAisle,
+} from './api/groceries.js';
 import { type Entry, type List, addEntry, removeEntry, replaceEntry } from './api/list.js';
 import { type PlatPage, deletePlat } from './api/plats.js';
 import { type Settings, getSettings, setLanguage, setList } from './api/settings.js';
 import { type Tutorial, restartTutorial, skipTutorial } from './api/tutorial.js';
 import { type Changed, noteChange } from './changes.js';
 import { type Resource, dropRead, keepRead, keptRead } from './reads.js';
+import { GROCERIES_AISLES, GROCERIES_ITEMS, keep, kept } from './store.js';
 import {
   type Waiting,
   type Write,
+  overAisles,
   overList,
   overPlats,
   overSettings,
@@ -21,7 +31,9 @@ import {
 /**
  * The commands that can wait for the api: a meal put on the list, taken off
  * it or replaced, a dish deleted, the settings, the tutorial skipped or
- * started over. Each says a whole thing, which holds whenever it is heard.
+ * started over, an aisle of the groceries renamed or removed, the aisles
+ * put in order, an item put in one. Each says a whole thing, which holds
+ * whenever it is heard.
  *
  * One is sent at once when the api answers (`say`). When it does not, it
  * waits on the device (`lib/waiting.ts`), is shown as if it were done, and
@@ -29,7 +41,8 @@ import {
  * answers again (`sendWrites`, which the shell of `main` calls). One the
  * api then refuses is dropped, and the user told what it said.
  *
- * Everything else cannot wait: it takes the api to make a recipe of a page,
+ * Everything else cannot wait: it takes the api to make an aisle, which it
+ * names with an id of its own, to make a recipe of a page,
  * to work on a picture, to check a password, to draw a list, and a form
  * that is written offline would be refused long after it was left.
  */
@@ -53,7 +66,30 @@ async function tell(write: Write): Promise<unknown> {
       return skipTutorial();
     case 'tutorial.restart':
       return restartTutorial();
+    case 'aisle.rename':
+      return renameAisle(write.id, write.name);
+    case 'aisle.remove':
+      return removeAisle(write.id);
+    case 'aisles.order':
+      return orderAisles(write.ids);
+    case 'item.place':
+      return placeItem(write.item, write.aisle);
   }
+}
+
+/**
+ * Says `write` over the groceries the device keeps, when it keeps them:
+ * they are shown as the user left them until the api says them again.
+ */
+async function rewriteGroceries(write: Write): Promise<void> {
+  const items = await kept<Item[]>(GROCERIES_ITEMS);
+  if (!Array.isArray(items)) return;
+  const aisles = await kept<Aisle[]>(GROCERIES_AISLES);
+  const after = overAisles({ items, aisles: Array.isArray(aisles) ? aisles : [] }, [
+    { id: '', write },
+  ]);
+  await keep(GROCERIES_ITEMS, after.items);
+  await keep(GROCERIES_AISLES, after.aisles);
 }
 
 /** Says `write` over what is kept of `resource`, when something is. */
@@ -109,6 +145,12 @@ async function done(write: Write, said: unknown): Promise<void> {
         overTutorial(tutorial, [{ id: '', write }])
       );
       break;
+    case 'aisle.rename':
+    case 'aisle.remove':
+    case 'aisles.order':
+    case 'item.place':
+      await rewriteGroceries(write);
+      break;
   }
   if (mark) await noteChange(mark);
 }
@@ -116,6 +158,14 @@ async function done(write: Write, said: unknown): Promise<void> {
 /** What the api no longer holds needs no telling that it is gone. */
 function gone(write: Write, err: ApiError): boolean {
   return err.status === 404 && (write.kind === 'list.remove' || write.kind === 'plat.delete');
+}
+
+/**
+ * What there is nothing left to say of: an aisle removed on another device,
+ * an item the list calls for no more. Nobody needs telling.
+ */
+function moot(write: Write, err: ApiError): boolean {
+  return err.status === 404 && (write.kind === 'aisle.rename' || write.kind === 'item.place');
 }
 
 /**
@@ -165,7 +215,7 @@ async function run(): Promise<void> {
       // Signed out: they wait for the same user to sign in again.
       if (err.status === 401) return;
       if (gone(one.write, err)) await done(one.write, undefined);
-      else await refuse(one, err.message);
+      else if (!moot(one.write, err)) await refuse(one, err.message);
     }
     await taken(one.id);
   }

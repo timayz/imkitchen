@@ -196,6 +196,31 @@ export const fr: Record<MessageKey, string> = {
     'Affichées comme à la dernière lecture. Ce que vous cochez sera envoyé au retour de la connexion.',
   'groceries.waiting': '%{count} articles seront envoyés au retour de la connexion.',
   'groceries.waiting.one': '1 article sera envoyé au retour de la connexion.',
+  'groceries.sort': 'Trier par rayon',
+  'groceries.aisles': 'Mes rayons',
+  'groceries.no_aisle': 'Sans rayon',
+  'groceries.place': 'Mettre %{name} dans un rayon',
+  'place.title': 'Où se trouve %{name} ?',
+  'place.hint': 'Mettez-le dans un rayon une fois : il y est sur chaque liste qui en demande.',
+  'aisles.title': 'Mes rayons',
+  'aisles.hint':
+    'Les rayons de votre magasin, dans l’ordre où vous le parcourez. Vos courses se lisent rayon par rayon.',
+  'aisles.empty.title': 'Pas encore de rayon',
+  'aisles.empty':
+    'Créez les rayons de votre magasin, puis mettez chaque article de vos courses dans le sien.',
+  'aisles.name': 'Nom',
+  'aisles.rename': 'Renommer',
+  'aisles.up': 'Placer %{name} plus tôt',
+  'aisles.down': 'Placer %{name} plus tard',
+  'aisles.remove': 'Supprimer',
+  'aisles.remove.warning':
+    'Le rayon disparaît. Ce qui s’y trouvait est sans rayon, et reste à acheter.',
+  'aisles.remove.confirm': 'Supprimer le rayon',
+  'aisles.new': 'Nouveau rayon',
+  'aisles.make': 'Ajouter le rayon',
+  'aisles.full':
+    'Vous avez autant de rayons que possible. Supprimez-en un pour en ajouter un autre.',
+  'aisles.back': 'Retour aux courses',
 
   'tutorial.title': 'Pour commencer',
   'tutorial.text':
@@ -327,6 +352,10 @@ export const fr: Record<MessageKey, string> = {
   'writes.refused.settings.language': 'Votre langue n’a pas pu être enregistrée.',
   'writes.refused.tutorial.skip': 'Le tutoriel n’a pas pu être passé.',
   'writes.refused.tutorial.restart': 'Le tutoriel n’a pas pu être recommencé.',
+  'writes.refused.aisle.rename': 'Un rayon n’a pas pu être renommé.',
+  'writes.refused.aisle.remove': 'Un rayon n’a pas pu être supprimé.',
+  'writes.refused.aisles.order': 'Vos rayons n’ont pas pu être mis en ordre.',
+  'writes.refused.item.place': 'Un article n’a pas pu être mis dans son rayon.',
   'writes.refused.dismiss': 'Compris',
   'error.unexpected': 'Ce n’est pas possible pour le moment. Réessayez dans un instant.',
 
