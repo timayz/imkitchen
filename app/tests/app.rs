@@ -162,6 +162,12 @@ struct File<'a> {
     bytes: Option<&'a [u8]>,
 }
 
+/// One thing a form posts: a field as it was typed, or the field of a file.
+enum Part<'a> {
+    Field(&'a str, &'a str),
+    File(File<'a>),
+}
+
 /// The web the api imports recipes from, in the tests: the pages and the
 /// pictures it was given, and nothing else.
 #[derive(Default)]
@@ -870,17 +876,29 @@ impl Browser {
         fields: &[(&str, &str)],
         file: Option<File<'_>>,
     ) -> Answer {
+        let fields = fields.iter().map(|(name, value)| Part::Field(name, value));
+        let parts: Vec<Part> = fields.chain(file.map(Part::File)).collect();
+        self.parts(router, path, &parts).await
+    }
+
+    /// Posts `parts` to `path` as `multipart/form-data`, in the order they
+    /// are given: what a form with several files posts.
+    async fn parts(&mut self, router: &Router, path: &str, parts: &[Part<'_>]) -> Answer {
         const BOUNDARY: &str = "the-boundary-of-the-tests";
         let mut body = Vec::new();
-        for (name, value) in fields {
-            body.extend_from_slice(
-                format!(
-                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-                )
-                .as_bytes(),
-            );
-        }
-        if let Some(file) = file {
+        for part in parts {
+            let file = match part {
+                Part::Field(name, value) => {
+                    body.extend_from_slice(
+                        format!(
+                            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+                        )
+                        .as_bytes(),
+                    );
+                    continue;
+                }
+                Part::File(file) => file,
+            };
             // A browser sends the field of a file nobody chose, empty.
             let (file_name, content_type) = match file.bytes {
                 Some(_) => (file.name, file.content_type),
@@ -2712,6 +2730,160 @@ fn recipe_sent_to(answer: &Answer) -> String {
     let id = answer.location.strip_prefix("/recipes/");
     id.unwrap_or_else(|| panic!("sent to {}", answer.location))
         .to_owned()
+}
+
+/// A step as the form of a recipe posts its row: its text, the picture it
+/// keeps, whether that one is to be taken off, and the one chosen for it.
+fn step_row<'a>(
+    text: &'a str,
+    kept: Option<&'a str>,
+    remove: bool,
+    chosen: Option<&'a [u8]>,
+) -> Vec<Part<'a>> {
+    let mut row = vec![
+        Part::Field("instruction_text", text),
+        Part::Field("instruction_timer_minutes", ""),
+    ];
+    row.extend(kept.map(|id| Part::Field("instruction_picture_id", id)));
+    row.extend(remove.then_some(Part::Field("instruction_remove_picture", "1")));
+    row.push(Part::File(File {
+        field: "instruction_picture",
+        name: "step.png",
+        content_type: "image/png",
+        bytes: chosen,
+    }));
+    row
+}
+
+/// What the form on `page` keeps the picture of a step by: the first one
+/// it holds.
+fn step_picture_kept(page: &str) -> Option<String> {
+    let field = page.find("name=\"instruction_picture_id\"")?;
+    let from = field + page[field..].find("value=\"")? + "value=\"".len();
+    let to = from + page[from..].find('"')?;
+    Some(page[from..to].to_owned())
+}
+
+#[tokio::test]
+async fn a_user_gives_the_steps_of_a_recipe_their_pictures() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let head = || vec![Part::Field("title", "Toast"), Part::Field("servings", "2")];
+    let large = format!("src=\"{PICTURES}/v1/images/1200/");
+    let small = format!("src=\"{PICTURES}/v1/images/400/");
+
+    // Every row of the form takes a picture.
+    let page = cook.get(&router, NEW_RECIPE).await.body;
+    assert_eq!(count(&page, "name=\"instruction_picture\""), 3, "{page}");
+    assert!(!page.contains("instruction_picture_id"), "{page}");
+
+    // Written with a picture on its first step: the recipe shows it with
+    // the step, where it is read and where it is cooked.
+    let picture = png(1600, 1200, [200, 120, 40]);
+    let mut parts = head();
+    parts.extend(step_row("Slice the bread.", None, false, Some(&picture)));
+    parts.extend(step_row("Toast it.", None, false, None));
+    // A picture chosen on a row left blank is nobody's.
+    parts.extend(step_row("", None, false, Some(&picture)));
+    let answer = cook.parts(&router, NEW_RECIPE, &parts).await;
+    let id = recipe_sent_to(&answer);
+    let at = format!("/recipes/{id}");
+    let edit = format!("{at}/edit");
+    for path in [at.clone(), format!("{at}/cook")] {
+        let page = cook.get(&router, &path).await.body;
+        assert_eq!(count(&page, "data-step-picture"), 1, "{page}");
+        assert_eq!(count(&page, &large), 1, "{page}");
+        assert!(
+            page.contains("width=\"1200\"") && page.contains("height=\"900\""),
+            "{page}"
+        );
+        // The picture comes with the first step.
+        let shown = page.find("data-step-picture").unwrap();
+        assert!(shown < page.find("Toast it.").unwrap(), "{page}");
+    }
+
+    // Its form shows the picture in the row of its step, and what keeps it.
+    let page = cook.get(&router, &edit).await.body;
+    assert!(page.contains("data-step-picture=\"0\""), "{page}");
+    assert_eq!(count(&page, &small), 1, "{page}");
+    assert_eq!(count(&page, "name=\"instruction_remove_picture\""), 1);
+    let kept = step_picture_kept(&page).unwrap();
+
+    // Asking for more rows keeps it where it is.
+    let mut parts = head();
+    parts.extend(step_row("Slice the bread.", Some(&kept), false, None));
+    parts.push(Part::Field("more", "rows"));
+    let page = cook.parts(&router, &edit, &parts).await.body;
+    assert!(page.contains("data-step-picture=\"0\""), "{page}");
+    assert_eq!(step_picture_kept(&page).as_deref(), Some(kept.as_str()));
+
+    // Rewritten with its steps the other way round: the picture follows
+    // its step, and the other step is given one.
+    let other = png(300, 600, [20, 20, 200]);
+    let mut parts = head();
+    parts.extend(step_row("Toast it.", None, false, Some(&other)));
+    parts.extend(step_row("Slice the bread.", Some(&kept), false, None));
+    let answer = cook.parts(&router, &edit, &parts).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, at.as_str()));
+    let page = cook.get(&router, &at).await.body;
+    assert_eq!(count(&page, "data-step-picture"), 2, "{page}");
+    assert!(
+        page.contains("width=\"300\"") && page.contains("height=\"600\""),
+        "{page}"
+    );
+    let page = cook.get(&router, &edit).await.body;
+    assert!(page.contains("data-step-picture=\"0\""), "{page}");
+    assert!(page.contains("data-step-picture=\"1\""), "{page}");
+    let first = step_picture_kept(&page).unwrap();
+    assert_ne!(first, kept);
+
+    // What is not a picture is refused: the recipe is rewritten without
+    // it, and the form keeps the pictures the steps have.
+    let mut parts = head();
+    parts.extend(step_row("Toast it.", Some(&first), false, None));
+    parts.extend(step_row(
+        "Slice the bread.",
+        Some(&kept),
+        false,
+        Some(b"not a picture"),
+    ));
+    let Answer {
+        status, body: page, ..
+    } = cook.parts(&router, &edit, &parts).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{page}");
+    assert!(page.contains("data-saved=\"without-picture\""), "{page}");
+    assert!(page.contains("data-code=\"unsupported_image\""), "{page}");
+    assert!(page.contains("data-step-picture=\"0\""), "{page}");
+    assert!(page.contains("data-step-picture=\"1\""), "{page}");
+
+    // Taken off the first step, the second one's left where it is.
+    let mut parts = head();
+    parts.extend(step_row("Toast it.", Some(&first), true, None));
+    parts.extend(step_row("Slice the bread.", Some(&kept), false, None));
+    let answer = cook.parts(&router, &edit, &parts).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, at.as_str()));
+    let page = cook.get(&router, &at).await.body;
+    assert_eq!(count(&page, "data-step-picture"), 1, "{page}");
+    assert!(page.contains("width=\"1200\""), "{page}");
+    let page = cook.get(&router, &edit).await.body;
+    assert!(!page.contains("data-step-picture=\"0\""), "{page}");
+    assert!(page.contains("data-step-picture=\"1\""), "{page}");
+
+    // A row saved without what keeps its picture has none.
+    let mut parts = head();
+    parts.extend(step_row("Toast it.", None, false, None));
+    parts.extend(step_row("Slice the bread.", None, false, None));
+    let answer = cook.parts(&router, &edit, &parts).await;
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, at.as_str()));
+    let page = cook.get(&router, &at).await.body;
+    assert!(!page.contains("data-step-picture"), "{page}");
+
+    app.stop().await;
+    api.shutdown().await;
 }
 
 /// How many recipes app has followed into `db`, whoever's they are.

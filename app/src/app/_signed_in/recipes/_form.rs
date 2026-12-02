@@ -10,15 +10,21 @@
 //! as it was typed, longer. A picture that was chosen is not part of what
 //! comes back, a browser sends a file once: it is chosen last.
 //!
+//! A step may show a picture too, chosen in its row. The row of a step
+//! that has one says which it is, so that the step keeps it when the recipe
+//! is rewritten, wherever its row then stands, unless the row asks for it
+//! to be taken off.
+//!
 //! What was typed goes to the api as it was typed. A number the api cannot
 //! read as one is sent as the text it is, for the api to refuse: app
 //! decides nothing of what a recipe may hold. What the api refuses of a
 //! field is said under the field, or under the row for the fields of an
 //! ingredient and of a step.
 //!
-//! The picture is a command of its own, sent once the recipe is written.
-//! When the api refuses it (not a picture, too large), the recipe stays
-//! written without it, and the form says both.
+//! A picture is a command of its own, sent once the recipe is written:
+//! that of the recipe, then that of each step, to the place the step then
+//! has. When the api refuses one (not a picture, too large), the recipe
+//! stays written without it, and the form says both.
 //!
 //! A recipe written is the first step of the tutorial ([`tutorial`]).
 
@@ -44,12 +50,12 @@ use super::{Written, all, own, recipe_id, show};
 use crate::app::_signed_in::dishes::_form::Left;
 use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
-use crate::recipes::Recipe;
+use crate::recipes::{Recipe, StepPicture};
 
-/// The most a form may weigh: the 8 MiB the api takes of a picture, and
-/// room for what the recipe says. A picture between the two is the api's
-/// to refuse, in its words.
-pub(crate) const FORM_LIMIT: BodyLimit = BodyLimit::max(10 * 1024 * 1024);
+/// The most a form may weigh: the 8 MiB the api takes of a picture, a few
+/// times over for those of the steps, and room for what the recipe says. A
+/// picture heavier than the api takes is the api's to refuse, in its words.
+pub(crate) const FORM_LIMIT: BodyLimit = BodyLimit::max(40 * 1024 * 1024);
 
 /// The kinds of picture the api takes, for the browser to offer no other.
 const PICTURES: &str = "image/jpeg,image/png,image/webp,image/gif";
@@ -82,6 +88,13 @@ impl TypedIngredient {
 struct TypedStep {
     text: String,
     timer_minutes: String,
+    /// What the recipe knows the picture of the step by, when it has one:
+    /// empty without.
+    picture_id: String,
+    /// The picture chosen for it.
+    picture: Option<Upload>,
+    /// Whether the picture it shows is to be taken off.
+    remove_picture: bool,
 }
 
 impl TypedStep {
@@ -91,6 +104,7 @@ impl TypedStep {
 }
 
 /// A picture as the browser sent it.
+#[derive(Debug)]
 struct Upload {
     content_type: String,
     bytes: Vec<u8>,
@@ -160,6 +174,8 @@ struct IngredientBody<'a> {
 struct StepBody<'a> {
     text: &'a str,
     timer_minutes: Option<Number<'a>>,
+    /// The picture the step keeps.
+    image_id: Option<&'a str>,
 }
 
 /// What writing a recipe and rewriting one both take: the body of
@@ -213,6 +229,8 @@ impl Typed {
                 .map(|one| TypedStep {
                     text: one.text.clone(),
                     timer_minutes: typed(one.timer_minutes.map(|minutes| minutes.to_string())),
+                    picture_id: typed(one.picture.as_ref().map(|picture| picture.id.clone())),
+                    ..TypedStep::default()
                 })
                 .collect(),
             ..Self::default()
@@ -227,18 +245,21 @@ impl Typed {
             let Some(name) = field.name().map(str::to_owned) else {
                 continue;
             };
-            if name == "picture" {
+            if matches!(name.as_str(), "picture" | "instruction_picture") {
                 let content_type = field
                     .content_type()
                     .unwrap_or("application/octet-stream")
                     .to_owned();
                 let bytes = field.bytes().await?.to_vec();
                 // A form whose picture was not chosen sends an empty one.
-                if !bytes.is_empty() {
-                    typed.picture = Some(Upload {
-                        content_type,
-                        bytes,
-                    });
+                let upload = (!bytes.is_empty()).then_some(Upload {
+                    content_type,
+                    bytes,
+                });
+                match (name.as_str(), typed.instructions.last_mut()) {
+                    ("picture", _) => typed.picture = upload,
+                    (_, Some(row)) => row.picture = upload,
+                    _ => {}
                 }
                 continue;
             }
@@ -272,6 +293,16 @@ impl Typed {
                         row.timer_minutes = text;
                     }
                 }
+                "instruction_picture_id" => {
+                    if let Some(row) = typed.instructions.last_mut() {
+                        row.picture_id = text;
+                    }
+                }
+                "instruction_remove_picture" => {
+                    if let Some(row) = typed.instructions.last_mut() {
+                        row.remove_picture = true;
+                    }
+                }
                 "remove_picture" => typed.remove_picture = true,
                 "more" => typed.more = true,
                 _ => {}
@@ -301,6 +332,8 @@ impl Typed {
                 .map(|row| StepBody {
                     text: &row.text,
                     timer_minutes: Number::whole(&row.timer_minutes),
+                    image_id: Some(row.picture_id.as_str())
+                        .filter(|id| !id.is_empty() && !row.remove_picture),
                 })
                 .collect(),
             prep_minutes: Number::whole(&self.prep_minutes),
@@ -315,7 +348,7 @@ pub(crate) struct Again {
     typed: Typed,
     failure: Option<Failure>,
     /// The recipe the form now rewrites, when the api wrote it and refused
-    /// its picture alone.
+    /// a picture alone.
     written: Option<String>,
 }
 
@@ -368,7 +401,7 @@ pub(crate) async fn hand(cx: &Cx, id: Option<&str>, multipart: Multipart) -> Res
         }
     };
     let image = ["recipes", id.as_str(), "image"];
-    let pictured = match typed.picture.take() {
+    let mut pictured = match typed.picture.take() {
         Some(upload) => {
             api(cx)
                 .upload(asking, &image, &upload.content_type, upload.bytes)
@@ -381,8 +414,34 @@ pub(crate) async fn hand(cx: &Cx, id: Option<&str>, multipart: Multipart) -> Res
         }
         None => Ok(()),
     };
+    // Each to the place its step has now that the recipe is written; the
+    // first one refused is the one that is said.
+    for (at, step) in typed.instructions.iter_mut().enumerate() {
+        step.remove_picture = false;
+        let Some(upload) = step.picture.take() else {
+            continue;
+        };
+        let place = at.to_string();
+        let image = ["recipes", id.as_str(), "instructions", &place, "image"];
+        let sent = api(cx)
+            .upload(asking, &image, &upload.content_type, upload.bytes)
+            .await;
+        pictured = pictured.and(sent);
+    }
     if let Err(err) = pictured {
         let failure = Failure::of(cx, err)?;
+        // The steps show what the api took: what the form keeps them by
+        // from here on.
+        if let Some(recipe) = own(cx, &id).await? {
+            let now = recipe
+                .instructions
+                .0
+                .iter()
+                .map(|step| step.picture.as_ref());
+            for (step, now) in typed.instructions.iter_mut().zip(now) {
+                step.picture_id = now.map(|picture| picture.id.clone()).unwrap_or_default();
+            }
+        }
         return again(typed, Some(failure), Some(id));
     }
     if written_anew {
@@ -431,6 +490,8 @@ struct IngredientRow {
 /// A row of steps as the form shows it.
 struct StepRow {
     typed: TypedStep,
+    /// Where the picture the step shows is, when the recipe knows it.
+    shown: Option<String>,
     /// What the api refused of it.
     refused: Vec<String>,
 }
@@ -530,11 +591,22 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
         refused: Vec::new(),
     });
     let step_rows = rows(typed.instructions.len(), typed.more, |counts| counts.1);
+    // The pictures the steps of the recipe show, for the rows that keep
+    // one.
+    let pictures: Vec<&StepPicture> = recipe
+        .iter()
+        .flat_map(|recipe| &recipe.instructions.0)
+        .filter_map(|step| step.picture.as_ref())
+        .collect();
     let mut steps: Vec<StepRow> = typed
         .instructions
         .into_iter()
         .enumerate()
         .map(|(at, typed)| StepRow {
+            shown: pictures
+                .iter()
+                .find(|picture| picture.id == typed.picture_id)
+                .map(|picture| api(cx).picture(&picture.file_id, Rendition::Listing)),
             typed,
             refused: row_refused(
                 failure.as_ref(),
@@ -546,6 +618,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
         .collect();
     steps.resize_with(step_rows, || StepRow {
         typed: TypedStep::default(),
+        shown: None,
         refused: Vec::new(),
     });
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
@@ -729,6 +802,40 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                                         inputmode="numeric"
                                         placeholder=(t!(recipe_instruction_timer))
                                         aria-label=(t!(recipe_instruction_timer))
+                                    >
+                                </div>
+                                <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                                    if !row.typed.picture_id.is_empty() {
+                                        <input
+                                            type="hidden"
+                                            name="instruction_picture_id"
+                                            value=(row.typed.picture_id)
+                                        >
+                                    }
+                                    if let Some(shown) = row.shown {
+                                        <img
+                                            class="size-12 shrink-0 rounded-sm object-cover"
+                                            src=(shown)
+                                            alt=""
+                                            loading="lazy"
+                                            data-step-picture=(at)
+                                        >
+                                        <label class="flex items-center gap-2">
+                                            <input
+                                                type="checkbox"
+                                                name="instruction_remove_picture"
+                                                value="1"
+                                                checked=(row.typed.remove_picture.then_some(""))
+                                            >
+                                            (t!(recipe_picture_remove))
+                                        </label>
+                                    }
+                                    <input
+                                        class="block text-sm"
+                                        type="file"
+                                        name="instruction_picture"
+                                        accept=(PICTURES)
+                                        aria-label=(t!(recipe_instruction_picture, number: at + 1))
                                     >
                                 </div>
                                 for message in row.refused {

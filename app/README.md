@@ -306,6 +306,14 @@ the recipe written without it, and the form says both. app checks nothing of
 what is typed: what the api refuses is said under the field, or under the
 row.
 
+A step may show a picture, chosen in its row and shown with the step where
+the recipe is read and cooked. The row of a step that has one says which it
+is (`image_id`), so the step keeps it when the recipe is rewritten, wherever
+its row then stands, unless the row asks for it to be taken off. A picture
+chosen for a step is sent after the recipe is written, to the place the step
+then has (`PUT /v1/recipes/{id}/instructions/{index}/image`). The form
+takes 40 MiB in all.
+
 A picture is shown from the api, where the browsers reach it
 (`api.public_url`): app keeps the name of its files and stores none.
 
