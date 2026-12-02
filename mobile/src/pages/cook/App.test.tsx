@@ -123,6 +123,25 @@ describe('cook', () => {
     ]);
   });
 
+  it('shows the picture of a step while it is the one being made', async () => {
+    const image = {
+      small: { url: '/v1/images/400/s.webp', width: 400, height: 300 },
+      large: { url: '/v1/images/1200/s.webp', width: 1200, height: 900 },
+    };
+    const seasoned = { ...soup.instructions[1]!, image, image_id: 'use-1' };
+    const steps = [soup.instructions[0]!, seasoned, soup.instructions[2]!];
+    fetchMock.mockResolvedValue(answer(200, { ...soup, instructions: steps }));
+    render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    expect(find('cook-step-image')).toBeNull();
+    tap('cook-next');
+    expect(find('cook-step-image')!.getAttribute('src')).toBe(
+      'http://api.test/v1/images/1200/s.webp'
+    );
+    tap('cook-next');
+    expect(find('cook-step-image')).toBeNull();
+  });
+
   it('shows what the recipe is written for when it is cooked from its own page', async () => {
     render(<App />);
     await waitFor(() => expect(find('cook-step')).not.toBeNull());

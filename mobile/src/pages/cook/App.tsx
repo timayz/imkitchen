@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import { ApiError, errorMessage } from '../../lib/api/client.js';
-import { type Recipe, getRecipe } from '../../lib/api/recipes.js';
+import { type Recipe, getRecipe, imageUrl } from '../../lib/api/recipes.js';
 import {
   type Cooking,
   cookingOf,
@@ -206,6 +206,14 @@ export function App() {
                     <text id="cook-step" className="cook__text">
                       {current.text}
                     </text>
+                    {current.image && (
+                      <image
+                        id="cook-step-image"
+                        className="cook__photo"
+                        src={imageUrl(current.image.large)}
+                        mode="aspectFill"
+                      />
+                    )}
                     <Uses id="cook-uses" large={true} ingredients={usedBy(current, ingredients)} />
                     {rings !== undefined ? (
                       <Timer rings={rings} onDrop={() => drop(at)} />

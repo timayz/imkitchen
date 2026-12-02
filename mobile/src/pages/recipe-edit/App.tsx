@@ -10,6 +10,7 @@ import {
   imageUrl,
   removeRecipeImage,
   setRecipeImage,
+  setStepImage,
   summaryOf,
 } from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
@@ -20,6 +21,7 @@ import { type Picture, choosePicture, dataUrl } from '../../lib/picture.js';
 import {
   type RecipeForm,
   type Sent,
+  type StepRow,
   blankIngredient,
   blankStep,
   bodyOf,
@@ -51,9 +53,10 @@ function refusedUnder(err: unknown, path: string): string | undefined {
  * refuses of a field is said under the field, or under the row for the
  * fields of an ingredient and of a step.
  *
- * The picture is a command of its own, sent once the recipe is written.
- * When the api refuses it (too heavy), the recipe stays written without it,
- * and the form says both.
+ * A picture is a command of its own, sent once the recipe is written: that
+ * of the recipe, then that of each step, to the place the step then has.
+ * When the api refuses one (too heavy), the recipe stays written without
+ * it, and the form says both.
  */
 export function App() {
   const opened = pageParams().id ?? '';
@@ -83,8 +86,10 @@ export function App() {
   const [pictureFailure, setPictureFailure] = useState<unknown>(null);
   // The recipe this form wrote, as a list shows it.
   const written = useRef<RecipeSummary | null>(null);
-  // The picker could not hand over what was chosen in it.
+  // The picker could not hand over what was chosen in it: for the recipe,
+  // or for the step of a row, by its key.
   const [notChosen, setNotChosen] = useState(false);
+  const [stepNotChosen, setStepNotChosen] = useState<number | null>(null);
 
   const load = () => {
     setFailure(null);
@@ -128,6 +133,72 @@ export function App() {
     else setRemoving(true);
   };
 
+  const chooseFor = async (row: StepRow) => {
+    if (busy) return;
+    setStepNotChosen(null);
+    try {
+      const chosen = await choosePicture();
+      if (chosen) {
+        row.picture = chosen;
+        setPictureFailure(null);
+        rendered();
+      }
+    } catch (err) {
+      console.error(err);
+      setStepNotChosen(row.key);
+    }
+  };
+
+  /** Back to the picture the step shows, or without that one. */
+  const unchooseFor = (row: StepRow) => {
+    if (busy) return;
+    setPictureFailure(null);
+    setStepNotChosen(null);
+    if (row.picture) row.picture = null;
+    else {
+      row.imageId = '';
+      row.image = undefined;
+    }
+    rendered();
+  };
+
+  /**
+   * Gives the steps that were sent the pictures chosen for them, each at
+   * the place it has in the recipe as written. What the api refused of the
+   * first one it refused, when it did.
+   */
+  const sendStepPictures = async (rows: StepRow[], keys: number[]): Promise<unknown> => {
+    let refused: unknown = null;
+    let taken = false;
+    for (let index = 0; index < keys.length; index += 1) {
+      const row = rows.find((one) => one.key === keys[index]);
+      if (!row?.picture) continue;
+      try {
+        await setStepImage(id.current, index, row.picture);
+        row.picture = null;
+        taken = true;
+      } catch (err) {
+        refused = refused ?? err;
+      }
+    }
+    if (refused === null || !taken) return refused;
+    // The form stays: its rows keep the pictures the api took by what the
+    // recipe now knows them by.
+    try {
+      const steps = (await getRecipe(id.current)).instructions;
+      for (let index = 0; index < keys.length; index += 1) {
+        const row = rows.find((one) => one.key === keys[index]);
+        const step = steps[index];
+        if (!row || !step) continue;
+        row.imageId = step.image_id ?? '';
+        row.image = step.image;
+      }
+    } catch (err) {
+      console.error(err);
+    }
+    return refused;
+  };
+
   /** Leaves the form for the recipe it wrote. */
   const leave = async (recipeId: string) => {
     await noteChange('recipes');
@@ -168,6 +239,7 @@ export function App() {
       setBusy(false);
       return;
     }
+    let refused: unknown = null;
     try {
       if (picture) {
         await setRecipeImage(id.current, picture);
@@ -176,9 +248,14 @@ export function App() {
         await removeRecipeImage(id.current);
       }
     } catch (err) {
+      refused = err;
+    }
+    const stepRefused = await sendStepPictures(typed.steps, sending.stepKeys);
+    refused = refused ?? stepRefused;
+    if (refused !== null) {
       // The recipe is written all the same: the list is to show it.
       await noteChange('recipes');
-      setPictureFailure(err);
+      setPictureFailure(refused);
       saving.current = false;
       setBusy(false);
       return;
@@ -361,6 +438,11 @@ export function App() {
               )}
               {typed.steps.map((row, index) => {
                 const refused = stepRefusal(row.key);
+                const stepPreview = row.picture
+                  ? dataUrl(row.picture)
+                  : row.image
+                    ? imageUrl(row.image.small)
+                    : null;
                 return (
                   <view key={row.key} className="edit__row">
                     <view className="edit__step-head">
@@ -403,6 +485,48 @@ export function App() {
                         confirmType="next"
                       />
                     </view>
+                    {stepPreview !== null && (
+                      <image
+                        id={`edit-step-${index}-picture`}
+                        className="edit__picture"
+                        src={stepPreview}
+                        mode="aspectFill"
+                      />
+                    )}
+                    <view className="edit__picture-actions">
+                      <text
+                        id={`edit-step-${index}-picture-choose`}
+                        className="link"
+                        accessibility-element={true}
+                        accessibility-traits="button"
+                        bindtap={() => void chooseFor(row)}
+                      >
+                        {t(
+                          stepPreview === null
+                            ? 'recipe.instruction.picture.choose'
+                            : 'recipe.picture.change'
+                        )}
+                      </text>
+                      {stepPreview !== null && (
+                        <text
+                          id={`edit-step-${index}-picture-remove`}
+                          className="link edit__picture-remove"
+                          accessibility-element={true}
+                          accessibility-traits="button"
+                          bindtap={() => unchooseFor(row)}
+                        >
+                          {t('recipe.picture.remove')}
+                        </text>
+                      )}
+                    </view>
+                    {stepNotChosen === row.key && (
+                      <text
+                        id={`edit-step-${index}-picture-not-chosen`}
+                        className="notice notice--error"
+                      >
+                        {t('recipe.picture.not_chosen')}
+                      </text>
+                    )}
                     {refused !== undefined && <text className="field__error">{refused}</text>}
                   </view>
                 );

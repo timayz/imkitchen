@@ -182,6 +182,91 @@ describe('recipe form, a new recipe', () => {
     expect(open.mock.calls[0]![0].scheme).toContain('id=r9');
   });
 
+  it('gives a step the picture chosen for it, at the place the step has', async () => {
+    render(<App />);
+    type('edit-recipe-title', 'Pancakes');
+    // A row left blank above it: the step is the first of the recipe.
+    tap('edit-step-add');
+    type('edit-step-1-text', 'Mix.');
+    expect(find('edit-step-1-picture')).toBeNull();
+    expect(find('edit-step-1-picture-choose')!.textContent).toBe('Add a picture to this step');
+    picks(jpeg);
+    tap('edit-step-1-picture-choose');
+    await waitFor(() => expect(find('edit-step-1-picture')).not.toBeNull());
+    expect(find('edit-step-1-picture')!.getAttribute('src')).toBe(
+      'data:image/jpeg;base64,/9j/4A=='
+    );
+    expect(find('edit-step-0-picture')).toBeNull();
+    // Unchosen, and chosen again.
+    tap('edit-step-1-picture-remove');
+    expect(find('edit-step-1-picture')).toBeNull();
+    tap('edit-step-1-picture-choose');
+    await waitFor(() => expect(find('edit-step-1-picture')).not.toBeNull());
+
+    fetchMock.mockResolvedValueOnce(answer(201, { id: 'r9' }));
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('edit-save');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const [written, pictured] = asked(fetchMock);
+    expect((written!.body as { instructions: unknown }).instructions).toEqual([{ text: 'Mix.' }]);
+    expect([pictured!.method, pictured!.url]).toEqual([
+      'PUT',
+      'http://api.test/v1/recipes/r9/instructions/0/image',
+    ]);
+    expect(pictured!.headers['Content-Type']).toBe('image/jpeg');
+  });
+
+  it('keeps the recipe and the pictures the api took when one of a step is refused', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<App />);
+    type('edit-recipe-title', 'Pancakes');
+    type('edit-step-0-text', 'Mix.');
+    tap('edit-step-add');
+    type('edit-step-1-text', 'Rest.');
+    picks(jpeg);
+    tap('edit-step-0-picture-choose');
+    await waitFor(() => expect(find('edit-step-0-picture')).not.toBeNull());
+    tap('edit-step-1-picture-choose');
+    await waitFor(() => expect(find('edit-step-1-picture')).not.toBeNull());
+
+    const image = {
+      small: { url: '/v1/images/400/s.webp', width: 4, height: 3 },
+      large: { url: '/v1/images/1200/s.webp', width: 4, height: 3 },
+    };
+    fetchMock.mockResolvedValueOnce(answer(201, { id: 'r9' }));
+    fetchMock.mockResolvedValueOnce(answer(204));
+    fetchMock.mockResolvedValueOnce(refusal(422, 'image_too_large', 'This picture is too heavy.'));
+    // The recipe as the api then has it.
+    const mixed = { text: 'Mix.', image, image_id: 'use-1' };
+    fetchMock.mockResolvedValueOnce(
+      answer(200, { ...soup, id: 'r9', instructions: [mixed, { text: 'Rest.' }] })
+    );
+    tap('edit-save');
+    await waitFor(() => expect(find('edit-picture-error')).not.toBeNull());
+    expect(open).not.toHaveBeenCalled();
+    // The first step shows the picture the api took, the second the one
+    // that is still to send.
+    expect(find('edit-step-0-picture')!.getAttribute('src')).toBe(
+      'http://api.test/v1/images/400/s.webp'
+    );
+    expect(find('edit-step-1-picture')!.getAttribute('src')).toContain('data:image/jpeg');
+
+    // Saved again: the first step keeps its picture, the second is sent
+    // its own again.
+    fetchMock.mockResolvedValue(answer(204));
+    tap('edit-save');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const sent = asked(fetchMock);
+    expect(sent.slice(4).map((one) => [one.method, one.url])).toEqual([
+      ['PUT', 'http://api.test/v1/recipes/r9'],
+      ['PUT', 'http://api.test/v1/recipes/r9/instructions/1/image'],
+    ]);
+    expect((sent[4]!.body as { instructions: unknown }).instructions).toEqual([
+      { text: 'Mix.', image_id: 'use-1' },
+      { text: 'Rest.' },
+    ]);
+  });
+
   it('leaves the picture as it is when the picker is left', async () => {
     render(<App />);
     picks(null);
@@ -247,6 +332,35 @@ describe('recipe form, a recipe rewritten', () => {
       servings: 2,
     });
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('has a step keep its picture, or lose it when asked to', async () => {
+    const image = {
+      small: { url: '/v1/images/400/s.webp', width: 400, height: 300 },
+      large: { url: '/v1/images/1200/s.webp', width: 1200, height: 900 },
+    };
+    const boiled = { text: 'Boil.', timer_minutes: 10, image, image_id: 'use-1' };
+    const served = { text: 'Serve.', image, image_id: 'use-2' };
+    fetchMock.mockResolvedValueOnce(answer(200, { ...soup, instructions: [boiled, served] }));
+    render(<App />);
+    await waitFor(() => expect(find('edit-save')).not.toBeNull());
+    expect(find('edit-step-0-picture')!.getAttribute('src')).toBe(
+      'http://api.test/v1/images/400/s.webp'
+    );
+    expect(find('edit-step-0-picture-choose')!.textContent).toBe('Choose another picture');
+
+    tap('edit-step-1-picture-remove');
+    expect(find('edit-step-1-picture')).toBeNull();
+    fetchMock.mockResolvedValueOnce(answer(204));
+    tap('edit-save');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    const sent = asked(fetchMock);
+    // Nothing but the recipe is sent: a rewrite says which pictures stay.
+    expect(sent).toHaveLength(2);
+    expect((sent[1]!.body as { instructions: unknown }).instructions).toEqual([
+      { text: 'Boil.', timer_minutes: 10, image_id: 'use-1' },
+      { text: 'Serve.' },
+    ]);
   });
 
   it('takes the picture off when asked to', async () => {

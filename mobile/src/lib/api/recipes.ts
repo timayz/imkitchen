@@ -20,7 +20,7 @@ export interface ImageFile {
   height: number;
 }
 
-/** The picture a recipe shows, in the two sizes the api keeps it in. */
+/** The picture a recipe or one of its steps shows, in the two sizes the api keeps it in. */
 export interface RecipeImage {
   /** For lists and cards: 400 pixels on its longest side at most. */
   small: ImageFile;
@@ -48,6 +48,14 @@ export interface Instruction {
    * Left out when it names none.
    */
   ingredients?: number[];
+  /** The picture shown with the step, when it has one. */
+  image?: RecipeImage;
+  /**
+   * What the recipe knows that picture by: sent back with the step when
+   * the recipe is rewritten, the step keeps its picture, wherever it then
+   * stands among the steps.
+   */
+  image_id?: string;
 }
 
 /** What the list shows of a recipe. Times are minutes, 0 when it says none. */
@@ -117,7 +125,8 @@ export interface RecipeBody {
   title: string;
   description: string;
   ingredients: { name: string; quantity?: Typed; unit: string }[];
-  instructions: { text: string; timer_minutes?: Typed }[];
+  /** A step keeps the picture it had by saying its `image_id` again. */
+  instructions: { text: string; timer_minutes?: Typed; image_id?: string }[];
   prep_minutes?: Typed;
   cook_minutes?: Typed;
   servings?: Typed;
@@ -183,4 +192,14 @@ export function setRecipeImage(id: string, picture: Picture): Promise<void> {
 
 export function removeRecipeImage(id: string): Promise<void> {
   return command('DELETE', ['recipes', id, 'image']);
+}
+
+/**
+ * Gives the step at `index` of the recipe (from 0, as the recipe stands)
+ * `picture`, in place of the one it showed. A step loses its picture by
+ * being rewritten without its `image_id`.
+ */
+export function setStepImage(id: string, index: number, picture: Picture): Promise<void> {
+  const step = ['recipes', id, 'instructions', String(index), 'image'];
+  return upload(step, decodeBase64(picture.base64), picture.mimeType);
 }

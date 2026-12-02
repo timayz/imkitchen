@@ -61,6 +61,7 @@ export const en = {
   'recipe.instruction': 'Step %{number}',
   'recipe.instruction.timer': 'Timer (min)',
   'recipe.instruction.add': 'Add a step',
+  'recipe.instruction.picture.choose': 'Add a picture to this step',
   'recipe.row.remove': 'Remove this row',
   'recipe.picture': 'Picture',
   'recipe.picture.choose': 'Choose a picture',
