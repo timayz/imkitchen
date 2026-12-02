@@ -32,7 +32,7 @@ use super::recipes::_form::Number;
 use super::{Failure, account, asking, failed, home, settings_of, signed_out, spoken, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, language, t};
-use crate::settings::{SOURCES, Settings};
+use crate::settings::Settings;
 
 /// A part of the settings: what one form sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +107,6 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
 struct ListForm {
     servings: String,
     meals: String,
-    sources: String,
 }
 
 /// The body of `PUT /v1/settings/list`: a number the api cannot read as
@@ -116,7 +115,6 @@ struct ListForm {
 struct ListBody<'a> {
     servings: Option<Number<'a>>,
     meals: Option<Number<'a>>,
-    sources: &'a str,
 }
 
 #[page(POST "./list", with(Metadata::new().title(t!(settings_meta_title))))]
@@ -125,12 +123,10 @@ async fn set_list(cx: &Cx, Form(posted): Form<ListForm>) -> Result<impl View> {
     let body = ListBody {
         servings: Number::whole(&posted.servings),
         meals: Number::whole(&posted.meals),
-        sources: &posted.sources,
     };
     let standing = standing(cx);
     let changes = posted.servings.trim().parse() != Ok(standing.servings)
-        || posted.meals.trim().parse() != Ok(standing.meals)
-        || posted.sources != standing.sources;
+        || posted.meals.trim().parse() != Ok(standing.meals);
     let done = api(cx)
         .command(
             asking(cx, &language),
@@ -473,7 +469,6 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     };
     let servings_refused = refused(Part::List, "servings");
     let meals_refused = refused(Part::List, "meals");
-    let sources_refused = refused(Part::List, "sources");
     let language_refused = refused(Part::Language, "language");
     let name_refused = refused(Part::Name, "name");
     let current_refused = refused(Part::Password, "current_password");
@@ -496,14 +491,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let list = list.unwrap_or_else(|| ListForm {
         servings: settings.servings.to_string(),
         meals: settings.meals.to_string(),
-        sources: settings.sources.clone(),
     });
-    let sources = [
-        (SOURCES[0], t!(settings_sources_plats_and_recipes)),
-        (SOURCES[1], t!(settings_sources_plats)),
-        (SOURCES[2], t!(settings_sources_recipes)),
-    ]
-    .map(|(word, name)| (word, name, list.sources == word));
     // A language app does not speak is one that was not chosen.
     let chosen = settings.language.filter(|tag| spoken(tag).is_some());
     let languages: Vec<(String, bool)> = t::locales()
@@ -587,25 +575,6 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                             }
                         </div>
                     </div>
-                    <fieldset>
-                        <legend class="label">(t!(settings_sources))</legend>
-                        <div class="mt-2 grid gap-2">
-                            for (word, name, checked) in sources {
-                                <label class="flex items-center gap-2">
-                                    <input
-                                        type="radio"
-                                        name="sources"
-                                        value=(word)
-                                        checked=(checked.then_some(""))
-                                    >
-                                    (name)
-                                </label>
-                            }
-                        </div>
-                        if let Some(message) = sources_refused {
-                            <p class="field-error" data-field="sources">(message)</p>
-                        }
-                    </fieldset>
                     <div>
                         <button class="btn" type="submit">(t!(settings_save))</button>
                     </div>

@@ -11,12 +11,7 @@ import {
   updateProfile,
 } from '../../lib/api/auth.js';
 import { errorMessage, fieldMessage } from '../../lib/api/client.js';
-import {
-  SOURCES,
-  type Settings as Standing,
-  type Sources,
-  keepLanguage,
-} from '../../lib/api/settings.js';
+import { type Settings as Standing, keepLanguage } from '../../lib/api/settings.js';
 import { LOCALES, type Locale, type MessageKey, spoken, t } from '../../lib/i18n/index.js';
 import { STALE_MS, useFront } from '../../lib/lifecycle.js';
 import { push } from '../../lib/nav.js';
@@ -85,7 +80,6 @@ export function Settings({
   // The fields keep their own text; the forms hold it as it is typed.
   const servings = useRef('');
   const meals = useRef('');
-  const [sources, setSources] = useState<Sources>(SOURCES[0]);
   // The fields of the list start again when the api says other numbers
   // than the device kept, unless the user is already changing them.
   const [listTurn, setListTurn] = useState(0);
@@ -114,7 +108,6 @@ export function Settings({
     if (!changing.current) {
       servings.current = String(read.list.servings);
       meals.current = String(read.list.meals);
-      setSources(read.list.sources);
       setListTurn((turn) => turn + 1);
     }
     setStanding(read);
@@ -188,7 +181,7 @@ export function Settings({
     set('list', () =>
       say({
         kind: 'settings.list',
-        body: { servings: whole(servings.current), meals: whole(meals.current), sources },
+        body: { servings: whole(servings.current), meals: whole(meals.current) },
       })
     );
 
@@ -258,8 +251,6 @@ export function Settings({
     return null;
   };
 
-  const listRefused = fieldMessage(refused('list'), 'sources');
-
   const step = tutorial ? currentStep(tutorial) : undefined;
   // What there is to start over: a step done, or a tutorial skipped.
   const begun =
@@ -306,23 +297,6 @@ export function Settings({
             maxlength={2}
             error={fieldMessage(refused('list'), 'meals')}
           />
-          <text className="field__label">{t('settings.sources')}</text>
-          <view className="card">
-            {SOURCES.map((word, index) => (
-              <Choice
-                key={word}
-                id={`settings-sources-${word}`}
-                label={t(`settings.sources.${word}`)}
-                chosen={sources === word}
-                first={index === 0}
-                onTap={() => {
-                  changing.current = true;
-                  setSources(word);
-                }}
-              />
-            ))}
-          </view>
-          {listRefused !== undefined && <text className="field__error">{listRefused}</text>}
           <Button
             id="settings-list-save"
             label={t(busy === 'list' ? 'settings.saving' : 'settings.save')}

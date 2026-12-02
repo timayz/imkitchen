@@ -9,7 +9,7 @@ use std::sync::Arc;
 use axum::http::{Method, StatusCode};
 use helpers::api::{Api, Outbox, invalid, refusal, register, start};
 use helpers::{TestCluster, eventually};
-use imkitchen_aggregates::settings::{ListSources, Settings};
+use imkitchen_aggregates::settings::Settings;
 use imkitchen_api::settings::{self, ListSettings};
 use serde_json::{Value, json};
 
@@ -19,7 +19,7 @@ const LANGUAGE: &str = "/v1/settings/language";
 
 /// What a user who set nothing reads.
 fn defaults() -> Value {
-    json!({ "list": { "servings": 4, "meals": 7, "sources": "plats_and_recipes" } })
+    json!({ "list": { "servings": 4, "meals": 7 } })
 }
 
 /// The settings of the user `token` signs in, as the api answers them now.
@@ -49,7 +49,7 @@ async fn a_user_reads_and_sets_their_settings() {
     );
 
     // How the list is generated, as a whole.
-    let list = json!({ "servings": 2, "meals": 5, "sources": "plats" });
+    let list = json!({ "servings": 2, "meals": 5 });
     set(&api, &token, LIST, list.clone()).await;
     assert_eq!(read(&api, &token).await, json!({ "list": list }));
     assert_eq!(
@@ -57,7 +57,6 @@ async fn a_user_reads_and_sets_their_settings() {
         ListSettings {
             servings: 2,
             meals: 5,
-            sources: ListSources::Plats,
         },
         "what generates the list reads the same"
     );
@@ -76,12 +75,10 @@ async fn a_user_reads_and_sets_their_settings() {
         .unwrap();
     assert_eq!(events.len(), 2, "the list once, the language once");
 
-    // Each source the list may be drawn from.
-    for sources in ["recipes", "plats_and_recipes"] {
-        let list = json!({ "servings": 1, "meals": 31, "sources": sources });
-        set(&api, &token, LIST, list.clone()).await;
-        assert_eq!(read(&api, &token).await["list"], list);
-    }
+    // As few and as many as a list takes.
+    let list = json!({ "servings": 1, "meals": 31 });
+    set(&api, &token, LIST, list.clone()).await;
+    assert_eq!(read(&api, &token).await["list"], list);
 
     // Without a language again, left out or `null`: the one of the device.
     let list = read(&api, &token).await["list"].take();
@@ -100,7 +97,7 @@ async fn settings_are_their_user_s_alone() {
     let (alice, _) = register(&api, &outbox, "alice@example.com").await;
     let (bob, _) = register(&api, &outbox, "bob@example.com").await;
 
-    let list = json!({ "servings": 6, "meals": 3, "sources": "recipes" });
+    let list = json!({ "servings": 6, "meals": 3 });
     set(&api, &alice, LIST, list.clone()).await;
     set(&api, &alice, LANGUAGE, json!({ "language": "fr" })).await;
     assert_eq!(
@@ -136,7 +133,7 @@ async fn settings_that_do_not_hold_are_refused() {
     };
 
     // Each number under its field, with its bounds.
-    let nobody = json!({ "servings": 0, "meals": 0, "sources": "plats" });
+    let nobody = json!({ "servings": 0, "meals": 0 });
     assert_eq!(
         put(LIST, nobody).await,
         (
@@ -157,18 +154,15 @@ async fn settings_that_do_not_hold_are_refused() {
             ]))
         )
     );
-    let crowd = json!({ "servings": 1001, "meals": 32, "sources": "plats" });
+    let crowd = json!({ "servings": 1001, "meals": 32 });
     let (status, body) = put(LIST, crowd).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["error"]["fields"].as_array().unwrap().len(), 2);
 
     // A part is set as a whole, of what the api knows.
     for (path, body) in [
-        (LIST, json!({ "servings": 2, "meals": 5 })),
-        (
-            LIST,
-            json!({ "servings": 2, "meals": 5, "sources": "takeaway" }),
-        ),
+        (LIST, json!({ "servings": 2 })),
+        (LIST, json!({ "servings": 2, "meals": "five" })),
         (LANGUAGE, json!({ "language": "de" })),
     ] {
         assert_eq!(
@@ -194,7 +188,7 @@ async fn settings_set_on_a_node_are_read_on_the_others() {
     let (token, user_id) = register(&apis[0], &outbox, "alice@example.com").await;
 
     // Each part on a node of its own, the second over the first.
-    let list = json!({ "servings": 2, "meals": 5, "sources": "recipes" });
+    let list = json!({ "servings": 2, "meals": 5 });
     set(&apis[1], &token, LIST, list.clone()).await;
     set(&apis[2], &token, LANGUAGE, json!({ "language": "fr" })).await;
 

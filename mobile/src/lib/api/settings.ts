@@ -10,18 +10,12 @@ import type { Typed } from './recipes.js';
  * has the defaults.
  */
 
-/** What the meals of a generated list are drawn from. */
-export const SOURCES = ['plats_and_recipes', 'plats', 'recipes'] as const;
-
-export type Sources = (typeof SOURCES)[number];
-
 /** How the list is generated. */
 export interface ListSettings {
   /** How many people the list is cooked for. */
   servings: number;
   /** How many meals a generated list holds. */
   meals: number;
-  sources: Sources;
 }
 
 export interface Settings {
@@ -34,7 +28,6 @@ export interface Settings {
 export interface ListBody {
   servings: Typed | undefined;
   meals: Typed | undefined;
-  sources: Sources;
 }
 
 export function getSettings(): Promise<Settings> {

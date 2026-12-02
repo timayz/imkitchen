@@ -20,7 +20,7 @@ use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
 use imkitchen_aggregates::settings::{
-    DEFAULT_MEALS, DEFAULT_SERVINGS, Deleted, LanguageChanged, ListChanged, ListSources, Settings,
+    DEFAULT_MEALS, DEFAULT_SERVINGS, Deleted, LanguageChanged, ListChanged, Settings,
 };
 
 use crate::error::{ApiError, ApiResult, SIGNED_OUT};
@@ -37,18 +37,15 @@ pub struct ListSettings {
     pub servings: u32,
     /// How many meals a generated list holds.
     pub meals: u32,
-    /// What its meals are drawn from.
-    pub sources: ListSources,
 }
 
 impl Default for ListSettings {
     /// What generates the list of a user who said nothing: a week of
-    /// dinners for four, of everything they have.
+    /// dinners for four.
     fn default() -> Self {
         Self {
             servings: DEFAULT_SERVINGS,
             meals: DEFAULT_MEALS,
-            sources: ListSources::default(),
         }
     }
 }
@@ -77,7 +74,7 @@ fn projection<E: Executor>() -> Projection<E, SettingsState> {
         .handler(on_list_changed())
         .handler(on_language_changed())
         .handler(on_deleted())
-        .revision(1)
+        .revision(2)
         .strict()
 }
 
@@ -91,7 +88,6 @@ async fn on_list_changed(
     settings.list = ListSettings {
         servings: data.servings,
         meals: data.meals,
-        sources: data.sources,
     };
     Ok(())
 }
@@ -137,7 +133,6 @@ pub async fn set_list<E: Executor>(
         write.event(&ListChanged {
             servings: list.servings,
             meals: list.meals,
-            sources: list.sources,
         });
         true
     })

@@ -139,16 +139,15 @@ on every device they sign in on.
 
 ```json
 {
-  "list": { "servings": 4, "meals": 7, "sources": "plats_and_recipes" },
+  "list": { "servings": 4, "meals": 7 },
   "language": "fr"
 }
 ```
 
 - `PUT /v1/settings/list` sets how their list is generated: how many people
-  it is cooked for (`servings`, 1 to 1000, 4 by default), how many meals it
-  holds (`meals`, 1 to 31, 7 by default) and what they are drawn from
-  (`sources`: `plats_and_recipes` by default, `plats` or `recipes`). The
-  list as it stands is left as it is: the next one generated follows.
+  it is cooked for (`servings`, 1 to 1000, 4 by default) and how many meals
+  it holds (`meals`, 1 to 31, 7 by default). The list as it stands is left
+  as it is: the next one generated follows.
 - `PUT /v1/settings/language` sets the language they read, one of those the
   api speaks. Without one (`language` left out, as it is until it is set),
   each device goes by its own. It is for the clients to show themselves in:
@@ -173,17 +172,18 @@ with its `recipe` or its `plat`, as it now stands:
 
 - `POST /v1/list/generate` draws the list anew as the settings say, in
   place of what it held: `meals` of them at random, none twice, each for
-  `servings`. Going by `sources` they are the user's plats, their recipes,
-  or both: then a recipe that is part of a plat comes with its plat, not on
-  its own. A plat made of no recipe is never drawn.
+  `servings`. They are the user's plats, never a recipe alone: a recipe
+  may be anything of a meal, and is on the list alone only when it is
+  picked (`POST /v1/list/entries`). A plat made of no recipe is never
+  drawn.
 - The body is optional: `meals` (1 to 31) and `servings` (1 to 1000) say
   how many for this once, and leave the settings as they are.
 - There are fewer meals than asked when the user has not as many, and what
   the list held is drawn last, so that a list generated again changes as
-  much as it can. With nothing to draw it is refused
+  much as it can. Without a plat to draw it is refused
   (`nothing_to_generate`).
-- It draws from what `GET /v1/recipes` and `GET /v1/plats` list: a recipe
-  just written is drawn from a moment later.
+- It draws from what `GET /v1/plats` lists: a plat just composed is drawn
+  from a moment later.
 - `POST /v1/list/entries` puts a meal after the others (`recipe_id` or
   `plat_id`, one of the two, and `servings`, the settings' when left out);
   `PUT /v1/list/entries/{id}` replaces one in its place, as a whole;

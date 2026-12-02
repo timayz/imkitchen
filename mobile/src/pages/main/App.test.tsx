@@ -40,7 +40,7 @@ const alice = { id: 'u1', email: 'alice@example.com', name: 'Alice', role: 'user
 const me = JSON.stringify({ expires_at: 4_000_000_000, user: alice });
 const signedIn = JSON.stringify({ token: 'tok', expires_at: 4_000_000_000, user: alice });
 
-const list = { servings: 4, meals: 7, sources: 'plats_and_recipes' };
+const list = { servings: 4, meals: 7 };
 
 // A user who did the first step on another device.
 const tutorial = {

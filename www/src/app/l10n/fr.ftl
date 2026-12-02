@@ -23,7 +23,7 @@ home_recipes_text = Écrivez-les à la main, ou importez-les des sites que vous 
 home_dishes_title = Vos plats
 home_dishes_text = Assemblez vos recettes en plats, tels que vous les servez : un plat se prévoit et se cuisine comme un tout.
 home_list_title = Votre liste
-home_list_text = Faites générer la liste de la semaine à partir de vos plats et de vos recettes, ou choisissez chaque recette vous-même. Elle change avec votre semaine.
+home_list_text = Faites générer la liste de la semaine à partir de vos plats, ou choisissez chaque repas vous-même. Elle change avec votre semaine.
 home_groceries_title = Vos courses
 home_groceries_text = Les ingrédients de votre liste, additionnés en une seule liste de courses. Cochez ce qui est dans le panier, ajustez une quantité.
 home_start_title = Guidé dès la première recette
@@ -156,8 +156,8 @@ help_dishes_2 = Un plat se prévoit comme un tout : sur votre liste, c’est un 
 help_dishes_3 = Supprimer un plat garde ses recettes. Supprimer une recette la retire des plats et de la liste dont elle fait partie.
 
 help_list_title = Remplir votre liste
-help_list_1 = Votre liste contient les repas que vous prévoyez de cuisiner. Faites-la générer, et imkitchen les tire de vos plats et de vos recettes ; ou ajoutez chaque repas vous-même.
-help_list_2 = Les réglages disent comment une liste est générée : pour combien de personnes vous cuisinez, combien de repas elle contient, et s’ils sont tirés de vos plats, de vos recettes ou des deux. Un changement s’applique à la prochaine liste générée.
+help_list_1 = Votre liste contient les repas que vous prévoyez de cuisiner. Faites-la générer, et imkitchen les tire de vos plats ; ou ajoutez chaque repas vous-même, un plat ou une recette.
+help_list_2 = Les réglages disent comment une liste est générée : pour combien de personnes vous cuisinez et combien de repas elle contient. Un changement s’applique à la prochaine liste générée.
 help_list_3 = Générer remplace ce que la liste contient. Un repas peut être remplacé ou retiré à tout moment, et cuisiné depuis la liste.
 
 help_groceries_title = Faire les courses

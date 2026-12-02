@@ -199,7 +199,7 @@ describe('refreshing', () => {
 
   it('keeps the language the settings say, and drops it once they say none', async () => {
     const account = JSON.stringify({ expires_at: 4_000_000_000, user: alice });
-    const list = { servings: 4, meals: 7, sources: 'recipes' };
+    const list = { servings: 4, meals: 7 };
     fetchMock.mockResolvedValueOnce(answer(200, account));
     fetchMock.mockResolvedValueOnce(answer(200, JSON.stringify({ list, language: 'fr' })));
     await refreshSession();

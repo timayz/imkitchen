@@ -23,7 +23,7 @@ home_recipes_text = Write them by hand, or import them from the sites you like: 
 home_dishes_title = Your dishes
 home_dishes_text = Put your recipes together into the dishes you serve: a dish is planned and cooked as a whole.
 home_list_title = Your list
-home_list_text = Have the list of the week generated from your dishes and your recipes, or choose each recipe yourself. It changes as your week does.
+home_list_text = Have the list of the week generated from your dishes, or choose each meal yourself. It changes as your week does.
 home_groceries_title = Your groceries
 home_groceries_text = The ingredients of your list, added up into one list of groceries. Tick what is in the basket, adjust a quantity.
 home_start_title = Guided from the first recipe
@@ -156,8 +156,8 @@ help_dishes_2 = A dish is planned as a whole: on your list it is one meal, and t
 help_dishes_3 = Deleting a dish keeps its recipes. Deleting a recipe takes it out of the dishes and of the list it is part of.
 
 help_list_title = Filling your list
-help_list_1 = Your list holds the meals you plan to cook. Have it generated, and imkitchen draws them from your dishes and your recipes; or add each meal yourself.
-help_list_2 = The settings say how a list is generated: how many people you cook for, how many meals it holds, and whether they are drawn from your dishes, from your recipes or from both. A change applies to the next list generated.
+help_list_1 = Your list holds the meals you plan to cook. Have it generated, and imkitchen draws them from your dishes; or add each meal yourself, a dish or a recipe.
+help_list_2 = The settings say how a list is generated: how many people you cook for and how many meals it holds. A change applies to the next list generated.
 help_list_3 = Generating takes the place of what the list holds. A meal can be replaced or removed at any time, and cooked from the list.
 
 help_groceries_title = Doing the groceries

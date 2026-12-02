@@ -248,14 +248,13 @@ export function overSettings(settings: Settings, waiting: Waiting[]): Settings {
     if (write.kind === 'settings.language') {
       shown = { ...shown, language: write.language ?? undefined };
     } else if (write.kind === 'settings.list') {
-      const { servings, meals, sources } = write.body;
+      const { servings, meals } = write.body;
       shown = {
         ...shown,
         list: {
           // What is not a number is the api's to refuse.
           servings: typeof servings === 'number' ? servings : shown.list.servings,
           meals: typeof meals === 'number' ? meals : shown.list.meals,
-          sources,
         },
       };
     }

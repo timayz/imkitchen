@@ -490,7 +490,7 @@ own and saved as a whole by a command of the api's:
 
 | Form | Posted to | Command |
 | --- | --- | --- |
-| How the list is generated: for how many, how many meals, drawn from what | `/settings/list` | `PUT /v1/settings/list` |
+| How the list is generated: for how many, how many meals | `/settings/list` | `PUT /v1/settings/list` |
 | The language | `/settings/language` | `PUT /v1/settings/language` |
 | Skipping the tutorial | `/settings/tutorial/skip` | `POST /v1/tutorial/skip` |
 | Starting it over | `/settings/tutorial/restart` | `POST /v1/tutorial/restart` |
