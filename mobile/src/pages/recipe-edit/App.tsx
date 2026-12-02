@@ -3,14 +3,17 @@ import { useEffect, useRef, useState } from '@lynx-js/react';
 import { ApiError, errorMessage, fieldMessage } from '../../lib/api/client.js';
 import {
   type Recipe,
+  type RecipeSummary,
   createRecipe,
   editRecipe,
   getRecipe,
   imageUrl,
   removeRecipeImage,
   setRecipeImage,
+  summaryOf,
 } from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
+import { handOver } from '../../lib/lacking.js';
 import { t } from '../../lib/i18n/index.js';
 import { back, pageParams, replace } from '../../lib/nav.js';
 import { type Picture, choosePicture, dataUrl } from '../../lib/picture.js';
@@ -54,6 +57,8 @@ function refusedUnder(err: unknown, path: string): string | undefined {
  */
 export function App() {
   const opened = pageParams().id ?? '';
+  // The form of a dish that lacks the recipe, when it was opened from one.
+  const forDish = pageParams().for ?? '';
   // The recipe the form rewrites: the one it was opened for, or the one it
   // wrote when its picture was then refused.
   const id = useRef(opened);
@@ -76,6 +81,8 @@ export function App() {
   const [removing, setRemoving] = useState(false);
   // The recipe was written, its picture refused.
   const [pictureFailure, setPictureFailure] = useState<unknown>(null);
+  // The recipe this form wrote, as a list shows it.
+  const written = useRef<RecipeSummary | null>(null);
   // The picker could not hand over what was chosen in it.
   const [notChosen, setNotChosen] = useState(false);
 
@@ -124,6 +131,12 @@ export function App() {
   /** Leaves the form for the recipe it wrote. */
   const leave = async (recipeId: string) => {
     await noteChange('recipes');
+    // Written for a dish: its form, under this screen, picks it.
+    if (forDish !== '' && written.current) {
+      await handOver(forDish, written.current);
+      back();
+      return;
+    }
     // Opened from the recipe, which is under this screen: back to it. A
     // recipe just written takes the place of the form instead.
     if (opened !== '') back();
@@ -140,8 +153,15 @@ export function App() {
     const sending = bodyOf(typed);
     sent.current = sending;
     try {
-      if (id.current === '') id.current = (await createRecipe(sending.body)).id;
-      else await editRecipe(id.current, sending.body);
+      if (id.current === '') {
+        const recipe = await createRecipe(sending.body);
+        id.current = recipe.id;
+        written.current = summaryOf(recipe);
+      } else {
+        await editRecipe(id.current, sending.body);
+        // Written a moment ago without its picture, and typed again since.
+        if (written.current) written.current = { ...written.current, title: sending.body.title };
+      }
     } catch (err) {
       setFailure(err);
       saving.current = false;

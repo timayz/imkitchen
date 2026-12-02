@@ -34,3 +34,10 @@
   line-height: var(--leading-2xl);
   color: var(--color-accent);
 }
+
+/* What writes or imports a recipe the dish lacks. */
+.compose__lacking {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

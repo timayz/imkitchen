@@ -22,7 +22,7 @@ vi.mock('../../lib/secure-store.js', () => ({
 }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
-import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
+import { answer, asked, comeBack, find, refusal, tap, type } from '../../test/screen.js';
 import { App } from './App.js';
 
 function recipe(id: string, title: string) {
@@ -262,5 +262,71 @@ describe('dish form, a dish recomposed', () => {
     tap('compose-retry');
     await waitFor(() => expect(chosen()).toEqual(['Bread', 'Soup']));
     expect(find('compose-error')).toBeNull();
+  });
+});
+
+describe('dish form, a recipe it lacks', () => {
+  /** What the form asked the screen it just opened for. */
+  const askedFor = (call: number) =>
+    /[?&]for=([^&]+)/.exec(open.mock.calls[call]![0].scheme as string)![1]!;
+  const gravy = recipe('r9', 'Gravy');
+
+  it('is written on a screen of its own, and picked when the form is back, as it was left', async () => {
+    api({ recipes: [soup, bread] });
+    render(<App />);
+    await waitFor(() => expect(find('compose-add-r1')).not.toBeNull());
+    type('compose-name', 'Sunday roast');
+    tap('compose-add-r1');
+
+    tap('compose-write');
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=recipe-edit.lynx.bundle');
+    // That screen wrote it, and left it for this form.
+    kept.set('dish.lacking', JSON.stringify({ asked: askedFor(0), recipe: gravy }));
+    comeBack();
+    await waitFor(() => expect(chosen()).toEqual(['Soup', 'Gravy']));
+    // Taken once.
+    expect(kept.get('dish.lacking')).toBe('');
+
+    tap('compose-save');
+    await waitFor(() => expect(asked(fetchMock).some((one) => one.method === 'POST')).toBe(true));
+    const sent = asked(fetchMock).find((one) => one.method === 'POST')!;
+    expect(sent.body).toEqual({ name: 'Sunday roast', recipe_ids: ['r1', 'r9'] });
+  });
+
+  it('is imported the same way, and the form stays as it is when none was made', async () => {
+    api({ recipes: [soup] });
+    render(<App />);
+    await waitFor(() => expect(find('compose-add-r1')).not.toBeNull());
+    tap('compose-add-r1');
+
+    tap('compose-import');
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=recipe-import.lynx.bundle');
+    // Given up: nothing was left.
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(chosen()).toEqual(['Soup']);
+
+    // What another form asked for is not this one's.
+    kept.set('dish.lacking', JSON.stringify({ asked: 'another', recipe: gravy }));
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(chosen()).toEqual(['Soup']);
+    expect(kept.get('dish.lacking')).not.toBe('');
+  });
+
+  it('is offered with no recipe at all, and not once the dish is full', async () => {
+    api({ recipes: [] });
+    const first = render(<App />);
+    await waitFor(() => expect(find('compose-chosen-none')).not.toBeNull());
+    expect(find('compose-write')).not.toBeNull();
+    expect(find('compose-import')).not.toBeNull();
+    first.unmount();
+
+    const many = Array.from({ length: 20 }, (_, index) => recipe(`m${index}`, `Recipe ${index}`));
+    api({ recipes: [] }, { ...supper, recipes: many });
+    lynx.__globalProps = { language: 'en-US', os: 'android', pageQuery: { id: 'p1' } };
+    render(<App />);
+    await waitFor(() => expect(find('compose-full')).not.toBeNull());
+    expect(find('compose-lacking')).toBeNull();
   });
 });

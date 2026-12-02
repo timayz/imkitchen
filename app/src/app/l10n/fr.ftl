@@ -198,6 +198,10 @@ dish_others_hint = Cochez les recettes à ajouter : elles rejoignent le plat qua
 dish_others_none = Aucune autre recette n’est trouvée.
 dish_others_more = Seules les plus récentes sont affichées ici : cherchez pour en trouver une autre.
 dish_no_recipe_yet = Vous n’avez pas encore de recette, et un plat se compose de vos recettes.
+dish_lacking = Il manque une recette ?
+dish_lacking_import = Importer depuis une page web
+recipe_for_dish = Cette recette rejoint le plat que vous composez : vous y revenez une fois qu’elle est enregistrée.
+recipe_back_to_dish = Retour au plat
 dish_save = Enregistrer le plat
 
 list_meta_title = Cuisine — imkitchen

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import { ApiError, errorMessage, fieldMessage } from '../../lib/api/client.js';
-import { PAGE_UNREACHABLE, type Recipe, importRecipe } from '../../lib/api/recipes.js';
+import { PAGE_UNREACHABLE, type Recipe, importRecipe, summaryOf } from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
+import { handOver } from '../../lib/lacking.js';
 import { t } from '../../lib/i18n/index.js';
 import { back, pageParams, replace } from '../../lib/nav.js';
 import { PageTooHeavy, showPage } from '../../lib/web-page.js';
@@ -49,6 +50,13 @@ export function App() {
       const recipe = await importing();
       if (recipe) {
         await noteChange('recipes');
+        // Imported for a dish: its form, under this screen, picks it.
+        const forDish = pageParams().for ?? '';
+        if (forDish !== '') {
+          await handOver(forDish, summaryOf(recipe));
+          back();
+          return;
+        }
         // The recipe takes the place of this screen; under it, the list.
         await replace('recipe', { id: recipe.id }).catch(back);
         return;

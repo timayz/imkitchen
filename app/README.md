@@ -442,6 +442,16 @@ with the recipe and the dish in the address (`made`, `dish`): the dish is
 read as the command left it and the recipe left out, while the tables are a
 moment behind.
 
+A recipe a dish lacks is written or imported from the form of the dish
+("New recipe", "Import from a web page"). The form posts itself and the
+browser is sent to `/recipes/new` or `/recipes/import` with what the form
+held in the address (`for_dish`, `dish_name`, `dish_recipes`), which those
+pages carry from one post to the next. Once the recipe is made, or given
+up, the browser comes back to the form with the same in its own address
+(`name`, `recipes`, and `add` for the recipe that was made): it is as it was
+left, the new recipe picked last and read as its command left it. Nothing is
+kept on the server meanwhile.
+
 The form works without a script. It shows the recipes of the dish, a ticked
 box each, then the user's other recipes: the 24 most recent, or those a
 search finds (by title or ingredient). Searching, and moving a recipe up or

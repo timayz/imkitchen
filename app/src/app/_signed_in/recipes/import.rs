@@ -22,6 +22,7 @@ use topcoat::{
 };
 
 use super::{Written, all, recipe_id, show};
+use crate::app::_signed_in::dishes::_form::Left;
 use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 
@@ -138,7 +139,14 @@ async fn hand(cx: &Cx, posted: Posted) -> Result<Again> {
         Ok(written) => {
             // A recipe imported is the first step of the tutorial too.
             tutorial::noted(cx, Step::Recipe).await;
-            let then = href!(show, recipe_id: written.id.as_str()).resolve(cx);
+            // Imported from the form of a dish that lacked it: back to
+            // that form, which picks it.
+            let then = match Left::of(cx) {
+                Some(left) => left.back(cx, Some(&written.id)),
+                None => href!(show, recipe_id: written.id.as_str())
+                    .resolve(cx)
+                    .to_string(),
+            };
             return Err(see_other(then).into());
         }
         Err(err) => Failure::of(cx, err)?,
@@ -165,16 +173,31 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     } = again;
     let url_refused = failure.as_ref().and_then(|failure| failure.field("url"));
     let too_large = page_too_large.then_some(StatusCode::PAYLOAD_TOO_LARGE);
+    // The form of a dish it is imported from, which every post carries on
+    // and giving up goes back to.
+    let left = Left::of(cx);
+    let action = href!(submit)
+        .query(Left::carried(left.as_ref()))
+        .resolve(cx)
+        .to_string();
+    let back = left.map(|left| left.back(cx, None));
 
     Ok(view! {
         <main class="page">
-            <p class="text-sm"><a class="link" href=(all(cx))>(t!(recipes_all))</a></p>
+            if let Some(back) = back {
+                <p class="text-sm">
+                    <a class="link" href=(back) data-back="dish">(t!(recipe_back_to_dish))</a>
+                </p>
+                <p class="notice mt-4" data-for="dish">(t!(recipe_for_dish))</p>
+            } else {
+                <p class="text-sm"><a class="link" href=(all(cx))>(t!(recipes_all))</a></p>
+            }
             <h1 class="h1">(t!(import_title))</h1>
             <p class="lead mt-4">(t!(import_text))</p>
             <form
                 class="mt-8 grid gap-5"
                 method="post"
-                action=(href!(submit))
+                action=(action)
                 enctype="multipart/form-data"
             >
                 failed(failure: failure)

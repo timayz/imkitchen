@@ -4,8 +4,10 @@ import { errorMessage, fieldMessage } from '../../lib/api/client.js';
 import { MAX_RECIPES, createPlat, editPlat, getPlat } from '../../lib/api/plats.js';
 import { type RecipeSummary, listRecipes } from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
+import { asking, takeOver } from '../../lib/lacking.js';
+import { useShown } from '../../lib/lifecycle.js';
 import { t } from '../../lib/i18n/index.js';
-import { back, pageParams, replace } from '../../lib/nav.js';
+import { back, pageParams, push, replace } from '../../lib/nav.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { Screen } from '../../ui/Screen.js';
@@ -25,6 +27,10 @@ const SEARCH_DELAY_MS = 350;
  * recent first or the ones a search finds, each added with a tap. The dish
  * is sent as a whole, and what the api refuses of it is said under the name,
  * under the recipes or under the one recipe it refused.
+ *
+ * A recipe the dish lacks is written or imported from here, on a screen
+ * pushed on top: the form stays under it as it was left, and picks the
+ * recipe that screen made when it is back in front (`lib/lacking.ts`).
  */
 export function App() {
   const opened = pageParams().id ?? '';
@@ -126,6 +132,25 @@ export function App() {
       now.length >= MAX_RECIPES || now.some((one) => one.id === recipe.id) ? now : [...now, recipe]
     );
   };
+
+  // What the form last asked a screen for: the recipe it makes is picked.
+  const lacking = useRef('');
+
+  /** Opens the screen a recipe the dish lacks is written or imported on. */
+  const lack = (bundle: 'recipe-edit' | 'recipe-import') => {
+    if (busy) return;
+    lacking.current = asking();
+    void push(bundle, { for: lacking.current });
+  };
+
+  // Back in front: the recipe that screen made, when it made one, is
+  // picked, last.
+  useShown(() => {
+    if (lacking.current === '') return;
+    void takeOver(lacking.current).then((recipe) => {
+      if (recipe) add(recipe);
+    });
+  });
 
   const takeOut = (recipe: RecipeSummary) => {
     if (busy) return;
@@ -353,6 +378,26 @@ export function App() {
                     </>
                   )}
                 </>
+              )}
+
+              {!full && (
+                <view id="compose-lacking" className="compose__lacking">
+                  <text className="muted">{t('dish.lacking')}</text>
+                  <Button
+                    id="compose-write"
+                    kind="quiet"
+                    label={t('recipes.new')}
+                    onTap={() => lack('recipe-edit')}
+                    disabled={busy}
+                  />
+                  <Button
+                    id="compose-import"
+                    kind="quiet"
+                    label={t('dish.lacking.import')}
+                    onTap={() => lack('recipe-import')}
+                    disabled={busy}
+                  />
+                </view>
               )}
 
               <Button
