@@ -16,7 +16,7 @@ clap.workspace = true
 config.workspace = true
 topcoat = { workspace = true, features = ["anyhow", "asset", "compression", "cookie", "discover", "l10n-fluent", "metadata", "multipart", "router", "serve", "tailwind", "view"] }
 # The store of the read models, and the client of the api's listener.
-evento = { workspace = true, features = ["turso", "remote"] }
+evento = { workspace = true, features = ["turso", "turso-fts", "remote"] }
 imkitchen-aggregates.workspace = true
 # The fonts of the design, served as assets of app.
 imkitchen-design = { workspace = true, features = ["web"] }

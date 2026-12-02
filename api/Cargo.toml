@@ -14,7 +14,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 config.workspace = true
-evento = { workspace = true, features = ["turso", "cluster", "remote"] }
+evento = { workspace = true, features = ["turso", "turso-fts", "cluster", "remote"] }
 imkitchen-aggregates.workspace = true
 # The colours and the fonts of the mails.
 imkitchen-design.workspace = true

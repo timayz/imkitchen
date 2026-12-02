@@ -30,7 +30,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-admin", &APPLIED);
 
 /// Each migration of admin, in the order they are applied.
-const APPLIED: [Migration<'static>; 7] = [
+const APPLIED: [Migration<'static>; 8] = [
         Migration::up(
             "0001_users",
             // One row per user whose account is not deleted, and nothing of
@@ -247,6 +247,20 @@ const APPLIED: [Migration<'static>; 7] = [
             // was refused of what the row holds.
             "ALTER TABLE ingredient_names ADD COLUMN refused TEXT NOT NULL DEFAULT '[]';",
         ),
+        Migration::up(
+            "0008_searched_by_index",
+            // The searches are answered by Turso's full-text index, cut in
+            // runs of three characters so that a search is found anywhere
+            // in a word (`imkitchen_aggregates::search`). `search` loses
+            // the characters a phrase cannot hold: the rows that were
+            // there are rewritten so, and indexed as they stand.
+            "UPDATE users SET search = replace(replace(search, '\"', ''), '\\', '');
+            CREATE INDEX users_fts ON users
+                USING fts(search) WITH (tokenizer = 'ngram', min_gram = 3, max_gram = 3);
+            UPDATE recipes SET search = replace(replace(search, '\"', ''), '\\', '');
+            CREATE INDEX recipes_fts ON recipes
+                USING fts(search) WITH (tokenizer = 'ngram', min_gram = 3, max_gram = 3);",
+        ),
 ];
 
 /// Every list of migrations the store's schema is made of.
@@ -432,5 +446,56 @@ mod tests {
         assert!(!message.is_resolved());
         let open = crate::messages::Status::Open;
         assert_eq!(crate::messages::count(&db, open).await.unwrap(), 1);
+    }
+    #[tokio::test]
+    async fn the_rows_that_were_there_are_found_by_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("admin.db");
+        // The store as admin left it while a search read every row: what a
+        // row is found by, as it was written then.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-admin", &APPLIED[..7]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        db.execute(
+            "INSERT INTO users (id, account, label, is_admin, deleted, registered_at,
+                sign_in_count, oauth2_count, passkey_count, has_password, search)
+             VALUES ('u1', 'zoe@example.com', 'Zoé \"Z\"', 0, 0, 1, 0, 0, 0, 1,
+                'zoe@example.com\nzoe \"z\"')",
+            (),
+        )
+        .await
+        .unwrap();
+        db.execute(
+            "INSERT INTO recipes (id, owner_id, title, description, ingredients, instructions,
+                prep_minutes, cook_minutes, servings, search, created_at, updated_at, cursor,
+                aggregate_version)
+             VALUES ('r1', 'u1', 'Crème', '', '[]', '[]', 0, 0, 4, 'creme \"brulee\"\noeuf', 1, 1,
+                'cursor', 1)",
+            (),
+        )
+        .await
+        .unwrap();
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        // By the index, whatever the case and the accents, and by what a
+        // phrase cannot hold; a short search reads the rows.
+        for q in ["ZOÉ", "example.com", "zoe \"z\"", "zo"] {
+            let filter = crate::users::Filter {
+                q: Some(q),
+                ..Default::default()
+            };
+            assert_eq!(crate::users::found(&db, filter).await.unwrap(), 1, "{q}");
+            let users = crate::users::list(&db, filter, 0, 10).await.unwrap();
+            assert_eq!(users.len(), 1, "{q}");
+        }
+        for q in ["Crème", "\"brulee\"", "oeu", "br"] {
+            assert_eq!(crate::recipes::count(&db, Some(q)).await.unwrap(), 1, "{q}");
+            let recipes = crate::recipes::list(&db, Some(q), 0, 10).await.unwrap();
+            assert_eq!(recipes.len(), 1, "{q}");
+        }
+        assert_eq!(crate::recipes::count(&db, Some("zoe")).await.unwrap(), 0);
     }
 }

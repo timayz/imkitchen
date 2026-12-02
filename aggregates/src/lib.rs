@@ -18,6 +18,7 @@ pub mod list;
 pub mod plat;
 pub mod recipe;
 pub mod recipe_import;
+pub mod search;
 pub mod settings;
 mod sidecar;
 pub mod suspension;
