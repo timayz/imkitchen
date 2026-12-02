@@ -109,6 +109,15 @@ recipe_delete_confirm = Supprimer la recette
 recipe_deleted = La recette est supprimée.
 recipe_not_deleted = La recette n’a pas été supprimée
 recipe_back = Retour
+recipe_dishes = Dans vos plats :
+recipe_no_dish = Cette recette n’est dans aucun plat. Une liste générée est tirée de vos plats : faites-en un pour la voir sortir.
+recipe_make_dish = En faire un plat
+recipe_make_dish_new = En faire un nouveau plat
+recipe_add_to_dish = Ajouter à un plat…
+recipe_dish_pick = Plat
+recipe_dish_add = Ajouter à ce plat
+recipe_in_dish_now = Elle fait partie du plat { $name }.
+recipe_dish_see = Voir le plat
 recipe_no_ingredient = Cette recette ne liste aucun ingrédient.
 recipe_step_uses = Ce que prend cette étape
 

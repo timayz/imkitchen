@@ -25,6 +25,7 @@ import { ingredientAmount } from '../../lib/recipe-text.js';
 import { AddToList } from '../../ui/AddToList.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
+import { InDishes } from '../../ui/InDishes.js';
 import { Loading } from '../../ui/Loading.js';
 import { Screen } from '../../ui/Screen.js';
 import { Uses, usedBy } from '../../ui/Uses.js';
@@ -51,7 +52,8 @@ const RESTORED_MS = 400;
 /**
  * A recipe of the user, all it says: `recipe.lynx.bundle`, opened with its
  * `id`. Imported or written, it reads the same, and is put on the list,
- * rewritten and deleted the same way.
+ * made part of a dish (`ui/InDishes.tsx`), rewritten and deleted the same
+ * way.
  *
  * It is read from a step away, the phone against the tiles: its picture
  * large, its title, then its ingredients and its steps in a text that is
@@ -240,6 +242,8 @@ export function App() {
                 meal={{ recipe_id: id }}
                 shown={{ recipe: summaryOf(recipe) }}
               />
+              {/* Without a connection there is nothing to make a dish with. */}
+              {!offline && <InDishes recipe={recipe} />}
 
               <text className="h2">{t('recipe.ingredients')}</text>
               {recipe.ingredients.length === 0 ? (

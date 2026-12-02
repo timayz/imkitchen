@@ -292,6 +292,7 @@ async fn the_reference_describes_what_the_api_serves() {
             "POST /v1/list/entries",
             "POST /v1/list/generate",
             "POST /v1/plats",
+            "POST /v1/plats/{id}/recipes",
             "POST /v1/recipes",
             "POST /v1/recipes/import",
             "POST /v1/tutorial/restart",

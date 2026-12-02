@@ -3413,6 +3413,113 @@ async fn a_user_composes_a_dish_of_their_recipes_recomposes_it_and_deletes_it() 
 }
 
 #[tokio::test]
+async fn a_recipe_becomes_a_dish_in_one_tap_and_joins_another() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let soup = recipe_of(&api, &token, "Soup").await;
+    let roast = recipe_of(&api, &token, "Roast").await;
+    app.counts(2).await;
+    let at = format!("/recipes/{soup}");
+    let roast_at = format!("/recipes/{roast}");
+
+    // In no dish: the page says so, and offers to make one of it. There is
+    // no dish to add it to.
+    let page = cook.get(&router, &at).await.body;
+    assert!(page.contains("data-dishes=\"0\""), "{page}");
+    assert!(page.contains("This recipe is in no dish yet."), "{page}");
+    assert!(page.contains(&format!("action=\"{at}/dish\"")), "{page}");
+    assert!(page.contains(">Make it a dish</button>"), "{page}");
+    assert!(!page.contains("data-action=\"add-to-dish\""), "{page}");
+
+    // One tap, nothing typed: the browser is sent back to the recipe,
+    // which names the dish at once.
+    let answer = cook.post(&router, &format!("{at}/dish"), &[]).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let back = answer.location.clone();
+    let dish = back
+        .strip_prefix(&format!("{at}?done=dish&dish="))
+        .expect("sent back to the recipe")
+        .to_owned();
+    let dish_at = format!("/dishes/{dish}");
+    let page = cook.get(&router, &back).await.body;
+    assert!(page.contains("data-done=\"dish\""), "{page}");
+    assert!(page.contains("It is part of the dish"), "{page}");
+    assert!(page.contains("data-dishes=\"1\""), "{page}");
+    assert!(page.contains(&format!("data-dish=\"{dish}\"")), "{page}");
+    assert!(link(&page, &dish_at).is_some(), "{page}");
+    // Not offered a second time as it was the first.
+    assert!(!page.contains(">Make it a dish</button>"), "{page}");
+
+    // The dish is named after the recipe, which it holds alone.
+    let page = cook.get(&router, &dish_at).await.body;
+    assert!(page.contains(">Soup</h1>"), "{page}");
+    assert!(page.contains("data-recipes=\"1\""), "{page}");
+    assert!(page.contains(&format!("data-recipe=\"{soup}\"")), "{page}");
+
+    // Another recipe is offered the dish, a moment later, and joins it,
+    // served last.
+    let offered = format!("<option value=\"{dish}\"");
+    let page = cook
+        .read_once(&router, &roast_at, "the dish to be offered", |page| {
+            page.contains(&offered)
+        })
+        .await;
+    assert!(page.contains("data-dishes=\"0\""), "{page}");
+    assert!(
+        page.contains(&format!("action=\"{roast_at}/dishes\"")),
+        "{page}"
+    );
+    let picked = [("dish_id", dish.as_str())];
+    let answer = cook
+        .post(&router, &format!("{roast_at}/dishes"), &picked)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, format!("{roast_at}?done=dish&dish={dish}"));
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("data-done=\"dish\""), "{page}");
+    assert!(page.contains(&format!("data-dish=\"{dish}\"")), "{page}");
+    // The dish it is part of is no longer one to add it to.
+    assert!(!page.contains(&offered), "{page}");
+    let recipe = |id: &str| format!("data-recipe=\"{id}\"");
+    let page = cook.get(&router, &dish_at).await.body;
+    assert!(page.contains("data-recipes=\"2\""), "{page}");
+    assert!(in_order(&page, &[recipe(&soup), recipe(&roast)]), "{page}");
+
+    // Added again, it is there once.
+    let answer = cook
+        .post(&router, &format!("{roast_at}/dishes"), &picked)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let page = cook.get(&router, &dish_at).await.body;
+    assert!(page.contains("data-recipes=\"2\""), "{page}");
+
+    // The table says it too, a moment later, and a recipe that is in a
+    // dish can still be made a new one of.
+    let page = cook
+        .read_once(&router, &roast_at, "the recipe to name its dish", |page| {
+            page.contains(&format!("data-dish=\"{dish}\""))
+        })
+        .await;
+    assert!(page.contains(">Make a new dish of it</button>"), "{page}");
+    assert!(!page.contains("data-done"), "{page}");
+
+    // A dish that does not exist, and a recipe that does not: not found.
+    let nothing = [("dish_id", "nothing")];
+    let answer = cook.post(&router, &format!("{at}/dishes"), &nothing).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
+    let answer = cook.post(&router, "/recipes/nothing/dish", &[]).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.body);
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn what_the_api_refuses_of_a_dish_is_said_on_its_form() {
     let dir = dir();
     let mut api = Api::start(dir.path()).await;

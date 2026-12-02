@@ -297,4 +297,120 @@ describe('recipe', () => {
     expect(kept.get('cooking.r1')).toBe('');
     expect(JSON.parse(kept.get('cooking.ids')!)).toEqual([]);
   });
+
+  it('makes a dish of a recipe that is in none, in one tap', async () => {
+    fetchMock.mockResolvedValue(answer(200, { ...soup, plats: [] }));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-make-dish')).not.toBeNull());
+    expect(find('recipe-no-dish')).not.toBeNull();
+
+    // What the api refuses is said, and the dishes are told nothing.
+    fetchMock.mockResolvedValue(refusal(503, 'writes_paused', 'Réessayez dans un instant.'));
+    tap('recipe-make-dish');
+    await waitFor(() => expect(find('recipe-dish-error')).not.toBeNull());
+    expect(find('recipe-dish-error')!.textContent).toBe('Réessayez dans un instant.');
+    expect(kept.has('changed.plats')).toBe(false);
+
+    // Tapped twice, it is made a dish of once.
+    let made: (response: Response) => void = () => {};
+    fetchMock.mockReset();
+    fetchMock.mockReturnValue(new Promise((resolve) => (made = resolve)));
+    tap('recipe-make-dish');
+    tap('recipe-make-dish');
+    made(answer(201, { id: 'p1', name: 'Soup', recipes: [soup] }));
+    await waitFor(() => expect(find('recipe-dish-done')).not.toBeNull());
+    const sent = asked(fetchMock);
+    expect(sent).toHaveLength(1);
+    expect(`${sent[0]!.method} ${sent[0]!.url}`).toBe('POST http://api.test/v1/plats');
+    // Named after the recipe, which it holds alone.
+    expect(sent[0]!.body).toEqual({ name: 'Soup', recipe_ids: ['r1'] });
+    expect(find('recipe-dish-done')!.textContent).toBe('Elle fait partie du plat Soup.');
+    expect(find('recipe-dish-error')).toBeNull();
+    // Named at once, whatever the api says of its dishes a moment later, and
+    // no longer offered as it was.
+    expect(find('recipe-no-dish')).toBeNull();
+    expect(find('recipe-make-dish')).toBeNull();
+    // The dishes are told to read again.
+    expect(kept.has('changed.plats')).toBe(true);
+
+    tap('recipe-dish-p1');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(open.mock.calls[0]![0].scheme).toContain('bundle=dish.lynx.bundle');
+    expect(open.mock.calls[0]![0].scheme).toContain('id=p1');
+  });
+
+  it('adds the recipe to a dish it is not part of yet', async () => {
+    const roast = { id: 'p1', name: 'Roast', recipes: [soup], created_at: 1, updated_at: 1 };
+    const feast = { id: 'p2', name: 'Feast', recipes: [], created_at: 2, updated_at: 2 };
+    const late = { id: 'p3', name: 'Late', recipes: [], created_at: 0, updated_at: 0 };
+    fetchMock.mockResolvedValue(answer(200, { ...soup, plats: [{ id: 'p1', name: 'Roast' }] }));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-dish-p1')).not.toBeNull());
+    expect(find('recipe-no-dish')).toBeNull();
+    expect(find('recipe-make-dish')).toBeNull();
+
+    // The dishes it could join, a page at a time: not those that hold it.
+    fetchMock.mockResolvedValue(answer(200, { plats: [roast, feast], next: 'n1' }));
+    tap('recipe-add-to-dish');
+    await waitFor(() => expect(find('recipe-dish-pick-p2')).not.toBeNull());
+    expect(asked(fetchMock).at(-1)!.url).toBe('http://api.test/v1/plats');
+    expect(find('recipe-dish-pick-p1')).toBeNull();
+    // A new dish can still be made of it, from here.
+    expect(find('recipe-make-dish')).not.toBeNull();
+    fetchMock.mockResolvedValue(answer(200, { plats: [late] }));
+    tap('recipe-dish-more');
+    await waitFor(() => expect(find('recipe-dish-pick-p3')).not.toBeNull());
+    expect(asked(fetchMock).at(-1)!.url).toBe('http://api.test/v1/plats?after=n1');
+    expect(find('recipe-dish-more')).toBeNull();
+
+    // What the api says of the recipe is said, and the card stays.
+    fetchMock.mockResolvedValue(
+      refusal(422, 'validation_failed', 'Certains champs ne sont pas valides.', [
+        { field: 'recipe_id', code: 'too_many', message: 'Il en faut au plus 20.' },
+      ])
+    );
+    tap('recipe-dish-pick-p2');
+    await waitFor(() => expect(find('recipe-dish-error')).not.toBeNull());
+    expect(find('recipe-dish-error')!.textContent).toBe('Il en faut au plus 20.');
+    expect(find('recipe-dish-card')).not.toBeNull();
+
+    fetchMock.mockResolvedValue(answer(204));
+    tap('recipe-dish-pick-p3');
+    await waitFor(() => expect(find('recipe-dish-done')).not.toBeNull());
+    const sent = asked(fetchMock).at(-1)!;
+    expect(`${sent.method} ${sent.url}`).toBe('POST http://api.test/v1/plats/p3/recipes');
+    expect(sent.body).toEqual({ recipe_id: 'r1' });
+    expect(find('recipe-dish-done')!.textContent).toBe('Elle fait partie du plat Late.');
+    expect(find('recipe-dish-card')).toBeNull();
+    expect(find('recipe-dish-p1')).not.toBeNull();
+    expect(find('recipe-dish-p3')).not.toBeNull();
+    expect(kept.has('changed.plats')).toBe(true);
+  });
+
+  it('says so when there is no other dish to add the recipe to', async () => {
+    fetchMock.mockResolvedValue(answer(200, { ...soup, plats: [] }));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-add-to-dish')).not.toBeNull());
+    fetchMock.mockResolvedValue(answer(200, { plats: [] }));
+    tap('recipe-add-to-dish');
+    await waitFor(() => expect(find('recipe-dish-none')).not.toBeNull());
+    tap('recipe-dish-cancel');
+    expect(find('recipe-dish-card')).toBeNull();
+    expect(find('recipe-make-dish')).not.toBeNull();
+  });
+
+  it('offers no dish while the api cannot be reached, or of a recipe kept without them', async () => {
+    fetchMock.mockResolvedValue(answer(200, soup));
+    const first = render(<App />);
+    await waitFor(() => expect(find('recipe-title')).not.toBeNull());
+    expect(find('recipe-dishes')).toBeNull();
+    first.unmount();
+
+    kept.set('recipe.r1', JSON.stringify({ ...soup, plats: [] }));
+    fetchMock.mockResolvedValue(answer(499));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-error')).not.toBeNull());
+    expect(find('recipe-title')!.textContent).toBe('Soup');
+    expect(find('recipe-dishes')).toBeNull();
+  });
 });

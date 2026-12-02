@@ -130,6 +130,14 @@ it, as the recipe now stands.
   recipe leaves each of them a moment later, the others as they were. A
   plat left with no recipe stays, for its owner to recompose or delete.
 - Deleting a plat deletes none of its recipes.
+- A recipe is added to a plat without recomposing it
+  (`POST /v1/plats/{id}/recipes`, `{ "recipe_id": "…" }`): it is served
+  last. One the plat is already made of changes nothing; a plat of 20
+  recipes takes no more (`recipe_id`, `too_many`).
+- A recipe that is read (`GET /v1/recipes/{id}`) names the plats it is part
+  of under `plats` (`id`, `name`), the oldest first, as the list of the
+  plats knows them: a moment behind. The answers that write a recipe leave
+  them out.
 
 ## Settings
 

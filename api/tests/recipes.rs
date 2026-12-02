@@ -88,8 +88,10 @@ async fn a_user_writes_reads_rewrites_and_deletes_a_recipe() {
 
     // Read back at once, and listed a moment later.
     let path = format!("/v1/recipes/{id}");
+    // Reading it says the plats it is part of too: none.
     let (status, read) = api.get(&path, Some(&token)).await;
-    assert_eq!((status, &read), (StatusCode::OK, &created));
+    expected["plats"] = json!([]);
+    assert_eq!((status, &read), (StatusCode::OK, &expected));
     let list = listed(&api, &token, "/v1/recipes", &["Pancakes"]).await;
     assert_eq!(
         list,
@@ -122,6 +124,7 @@ async fn a_user_writes_reads_rewrites_and_deletes_a_recipe() {
             "prep_minutes": 0,
             "cook_minutes": 0,
             "servings": 6,
+            "plats": [],
             "created_at": created_at,
             "updated_at": read["updated_at"],
         })

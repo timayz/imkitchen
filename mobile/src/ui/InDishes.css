@@ -1,0 +1,10 @@
+.in-dishes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.in-dishes__card {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}

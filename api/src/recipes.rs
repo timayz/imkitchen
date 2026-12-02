@@ -55,6 +55,7 @@ use crate::error::{
 };
 use crate::images::{self, IMAGE_TOO_LARGE, MAX_IMAGE_BYTES};
 use crate::openapi::RECIPES;
+use crate::plats::{self, PlatName};
 use crate::server::AppState;
 use crate::together::{self, distinct};
 
@@ -443,6 +444,11 @@ struct Recipe {
     /// Its picture, when it shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     image: Option<Image>,
+    /// The plats it is part of, the oldest first, as the list of the plats
+    /// knows them, a moment behind. Only reading the recipe says them:
+    /// what writes one leaves them out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plats: Option<Vec<PlatName>>,
     created_at: u64,
     updated_at: u64,
 }
@@ -490,6 +496,7 @@ impl From<RecipeState> for Recipe {
             prep_minutes: content.prep_minutes,
             cook_minutes: content.cook_minutes,
             servings: content.servings,
+            plats: None,
             created_at: recipe.created_at,
             updated_at: recipe.updated_at,
         }
@@ -722,8 +729,13 @@ async fn recipe(
     session: Session,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Recipe>> {
-    let recipe = model::load_own(&state.reads(), &session.user.id, &id).await?;
-    Ok(Json(recipe.into()))
+    let owner_id = &session.user.id;
+    let recipe = model::load_own(&state.reads(), owner_id, &id).await?;
+    let plats = plats::holding(&state.db, owner_id, &id).await?;
+    Ok(Json(Recipe {
+        plats: Some(plats),
+        ..recipe.into()
+    }))
 }
 
 /// Rewrites a recipe of the user
