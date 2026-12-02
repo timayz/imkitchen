@@ -45,6 +45,8 @@ errors:
   list_full: Your list is full. Take a meal off before adding another.
   nothing_to_generate: There is no plat to generate a list from yet. Compose one first.
   grocery_item_not_found: This item is not in your groceries.
+  aisle_not_found: This aisle does not exist.
+  aisles_full: You have as many aisles as you can have. Remove one before making another.
   page_unreachable: This page could not be read. Check its address.
   no_recipe_on_page: No recipe was found on this page.
   unsupported_image: This is not a picture the api takes. Send a JPEG, PNG, WebP or GIF.

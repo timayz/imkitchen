@@ -178,7 +178,10 @@ async fn the_groceries_are_what_the_list_takes() {
 
     // Nothing to buy for an empty list.
     let (status, body) = api.get(GROCERIES, Some(&token)).await;
-    assert_eq!((status, body), (StatusCode::OK, json!({ "items": [] })));
+    assert_eq!(
+        (status, body),
+        (StatusCode::OK, json!({ "items": [], "aisles": [] }))
+    );
 
     // A recipe, scaled to the people it is cooked for: twice what it says.
     let first = pick(&api, &token, json!({ "recipe_id": crepes, "servings": 8 })).await;

@@ -39,6 +39,13 @@ pub struct Item {
 }
 
 impl Item {
+    /// What the item goes by where its user sorts it
+    /// ([`crate::aisles`]): its name as it is compared, whatever it is
+    /// counted in.
+    pub fn placed_as(&self) -> String {
+        folded(&self.name)
+    }
+
     /// How the amounts of the item are read: in the unit the one the list
     /// calls for reads best in.
     pub fn reading(&self) -> Reading {
@@ -271,6 +278,10 @@ mod tests {
         // The id an item had before units were known by kind, for the unit
         // its kind is counted in: what was said of it still is.
         assert_eq!(one[0].id, item_id("olive oil", "tbsp"));
+        // Sorted, it is the same thing whatever it is counted in.
+        for item in &other {
+            assert_eq!(item.placed_as(), "olive oil");
+        }
     }
 
     #[test]

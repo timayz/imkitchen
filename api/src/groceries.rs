@@ -16,7 +16,12 @@
 //! as the list then called for it, and holds for as long as it calls for
 //! that much: a list change that leaves the item as it was leaves it
 //! checked, one that changes how much is needed has it to buy again.
+//!
+//! What the user says of where an item is in their store lasts across
+//! lists ([`aisles`]): the groceries answer the aisles in the order the
+//! user walks them, and each item the one it is in.
 
+mod aisles;
 mod items;
 mod model;
 
@@ -37,18 +42,22 @@ use crate::server::AppState;
 /// The list calls for no such item: it never did, or no longer does.
 pub const GROCERY_ITEM_NOT_FOUND: &str = "grocery_item_not_found";
 
+pub use self::aisles::{AISLE_NOT_FOUND, AISLES_FULL};
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(groceries))
         .routes(routes!(check, uncheck))
         .routes(routes!(check_all))
         .routes(routes!(adjust, unadjust))
+        .merge(aisles::routes())
 }
 
-/// Deletes the groceries of `user_id`, whose account was deleted: nothing
-/// more is said of any item.
+/// Deletes the groceries of `user_id`, whose account was deleted, and the
+/// aisles they sorted them into: nothing more is said of any item.
 pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyhow::Result<()> {
-    model::delete(executor, user_id).await
+    model::delete(executor, user_id).await?;
+    aisles::model::delete(executor, user_id).await
 }
 
 /// One thing to buy.
@@ -77,6 +86,11 @@ struct Item {
     adjusted_quantity: Option<f64>,
     /// In the basket.
     checked: bool,
+    /// The aisle the user put it in, one of `aisles`. Left out for an item
+    /// in no aisle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "01JD8Q3X5V7ZK2M4N6P8R0T2W4")]
+    aisle_id: Option<String>,
 }
 
 /// The groceries of a user.
@@ -84,6 +98,9 @@ struct Item {
 struct Groceries {
     /// What there is to buy, by name.
     items: Vec<Item>,
+    /// The aisles of the user's store, in the order they walk them: all of
+    /// them, those nothing of the list is in too.
+    aisles: Vec<aisles::Aisle>,
 }
 
 /// How much of an item the user buys.
@@ -147,6 +164,10 @@ async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::It
 /// scaled to the people it is cooked for, by name. The same thing is one
 /// item, of the sum, across the units of one kind ("500 g" and "0.5 kg"),
 /// in the unit the sum reads best in. Empty for an empty list.
+///
+/// Each item says the aisle the user put it in (`aisle_id`), and `aisles`
+/// gives them in the order the user walks their store: the items of one,
+/// then those of the next, and last those in no aisle.
 #[utoipa::path(
     get,
     path = "/groceries",
@@ -159,22 +180,25 @@ async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult
     let reads = state.reads();
     let items = items::of(&reads, Some(&state.db), owner_id, None).await?;
     let said = model::load(&reads, owner_id).await?;
+    let sorted = aisles::model::load(&reads, owner_id).await?;
     let items = items
         .into_iter()
         .map(|item| {
             let mark = said.mark(&item);
             let reading = item.reading();
             Item {
-                id: item.id,
-                name: item.name,
                 quantity: item.quantity.map(|quantity| reading.read(quantity)),
                 adjusted_quantity: mark.quantity.map(|quantity| reading.read(quantity)),
                 unit: reading.unit,
                 checked: mark.checked,
+                aisle_id: sorted.aisle_of(&item.placed_as()).map(str::to_owned),
+                id: item.id,
+                name: item.name,
             }
         })
         .collect();
-    Ok(Json(Groceries { items }))
+    let aisles = sorted.aisles.into_iter().map(Into::into).collect();
+    Ok(Json(Groceries { items, aisles }))
 }
 
 /// Puts an item of the groceries in the basket

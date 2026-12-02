@@ -13,7 +13,7 @@ use helpers::{TestNode, eventually};
 use imkitchen_aggregates::plat::{self, Plat, PlatEvent};
 use imkitchen_aggregates::recipe::{self, Recipe, RecipeEvent};
 use imkitchen_aggregates::tutorial::Tutorial;
-use imkitchen_aggregates::{groceries, list, settings, tutorial};
+use imkitchen_aggregates::{aisles, groceries, list, settings, tutorial};
 use imkitchen_api::db::Db;
 use serde_json::{Value, json};
 
@@ -88,6 +88,10 @@ async fn theirs_deleted(api: &Api, user_id: &str) -> bool {
             .unwrap()
         && executor
             .has_event::<groceries::Deleted>(user_id)
+            .await
+            .unwrap()
+        && executor
+            .has_event::<aisles::Deleted>(user_id)
             .await
             .unwrap()
         && executor.has_event::<list::Deleted>(user_id).await.unwrap()
