@@ -34,7 +34,8 @@ const MEASURES: [&str; 40] = [
     "cuillere",
     "cup",
     "feuille",
-    "frais",
+    // "frais", as `words` leaves it.
+    "frai",
     "fraiche",
     "fresh",
     "gousse",

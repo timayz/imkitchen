@@ -19,7 +19,9 @@
 use axum::http::StatusCode;
 use evento::metadata::Event;
 use evento::{Executor, Projection, ProjectionAggregate, WriteBuilder, WriteError};
-use imkitchen_aggregates::ingredients::{Apart, IngredientNames, STREAM, Same, SameNames, Seen};
+use imkitchen_aggregates::ingredients::{
+    Apart, IngredientNames, Refused, STREAM, Same, SameNames, Seen,
+};
 use imkitchen_aggregates::recipe::name;
 
 use crate::error::{ApiError, ApiResult};
@@ -51,6 +53,7 @@ fn projection<E: Executor>() -> Projection<E, NamesState> {
         .handler(on_same())
         .handler(on_apart())
         .handler(on_seen())
+        .handler(on_refused())
         .strict()
 }
 
@@ -72,6 +75,13 @@ async fn on_apart(event: Event<Apart>, names: &mut NamesState) -> anyhow::Result
 /// Who looked at what merges nothing.
 #[evento::handler]
 async fn on_seen(event: Event<Seen>, names: &mut NamesState) -> anyhow::Result<()> {
+    names.id = event.aggregate_id.to_owned();
+    Ok(())
+}
+
+/// Two names said not to be the same are as they were.
+#[evento::handler]
+async fn on_refused(event: Event<Refused>, names: &mut NamesState) -> anyhow::Result<()> {
     names.id = event.aggregate_id.to_owned();
     Ok(())
 }
@@ -149,6 +159,30 @@ pub async fn see<E: Executor>(executor: &E, names: &[String], by: &str) -> ApiRe
         }
         write.event(&Seen {
             names: names.clone(),
+            by: by.to_owned(),
+        });
+        true
+    })
+    .await
+}
+
+/// Says `name` is not the same thing as `same_as`, which it looks like,
+/// in the name of the administrator `by`: admin proposes it no more. It
+/// merges nothing, and takes nothing apart.
+pub async fn refuse<E: Executor>(
+    executor: &E,
+    name: &str,
+    same_as: &str,
+    by: &str,
+) -> ApiResult<()> {
+    let (name, same_as) = (name::key(name), name::key(same_as));
+    write(executor, |_, write| {
+        if name.is_empty() || same_as.is_empty() || name == same_as {
+            return false;
+        }
+        write.event(&Refused {
+            name: name.clone(),
+            same_as: same_as.clone(),
             by: by.to_owned(),
         });
         true

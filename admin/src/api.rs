@@ -324,6 +324,24 @@ impl Api {
             .await
     }
 
+    /// Says the ingredient named `name` is not the same thing as the one
+    /// named `same_as`, which it looks like.
+    pub async fn refuse_ingredient(
+        &self,
+        token: &str,
+        name: &str,
+        same_as: &str,
+    ) -> Result<(), CommandError> {
+        let thing = ["admin", "ingredients", "refused"];
+        let body = Names {
+            names: &[],
+            same_as: Some(same_as),
+            name: Some(name),
+        };
+        self.command_with(Method::PUT, &thing, token, Some(&body))
+            .await
+    }
+
     /// Says the ingredients named `names` were looked at.
     pub async fn ingredients_seen(
         &self,

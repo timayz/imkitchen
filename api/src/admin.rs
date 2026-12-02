@@ -47,6 +47,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(same_ingredients))
         .routes(routes!(ingredient_apart))
         .routes(routes!(ingredients_seen))
+        .routes(routes!(ingredient_refused))
 }
 
 /// The account of a user
@@ -407,5 +408,40 @@ async fn ingredients_seen(
     Body(form): Body<Names>,
 ) -> ApiResult<StatusCode> {
     ingredients::see(&state.executor, &form.names, &admin.user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The name of an ingredient and one it looks like.
+#[derive(Deserialize, Validate, ToSchema)]
+struct Likeness {
+    #[validate(length(min = 1, max = 200))]
+    #[schema(example = "lait de coco")]
+    name: String,
+    #[validate(length(min = 1, max = 200))]
+    #[schema(example = "lait")]
+    same_as: String,
+}
+
+/// Says the name of an ingredient is not the same thing as one it looks like
+///
+/// admin proposes the names that look the same ("tomates bien mûres" holds
+/// "tomate"), and some are not ("lait de coco" is not "lait"): said here,
+/// the two are proposed no more. It merges nothing and takes nothing
+/// apart.
+#[utoipa::path(
+    put,
+    path = "/admin/ingredients/refused",
+    tag = ADMIN,
+    security(("session" = [])),
+    request_body = Likeness,
+    responses((status = NO_CONTENT, description = "The names are not proposed as the same again"))
+)]
+async fn ingredient_refused(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Body(form): Body<Likeness>,
+) -> ApiResult<StatusCode> {
+    let by = &admin.user.id;
+    ingredients::refuse(&state.executor, &form.name, &form.same_as, by).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -2321,3 +2321,135 @@ async fn an_administrator_says_which_ingredients_are_the_same() {
     admin.stop().await;
     api.shutdown().await;
 }
+
+/// The names `page` proposes as the same, each with the one it is
+/// proposed as, in the order it proposes them.
+fn proposals(page: &str) -> Vec<(String, String)> {
+    let read = |from: usize| page[from..from + page[from..].find('"').unwrap()].to_owned();
+    let (name, same_as) = ("data-proposal=\"", "data-proposed-as=\"");
+    page.match_indices(name)
+        .map(|(at, _)| {
+            let as_at = at + page[at..].find(same_as).unwrap();
+            (read(at + name.len()), read(as_at + same_as.len()))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn an_administrator_is_proposed_the_ingredients_that_look_the_same() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let alice = api.register("alice@example.com").await;
+    for (title, ingredient) in [
+        ("Salad", "Tomates bien mûres"),
+        ("Sauce", "tomate"),
+        ("Soup", "Tomates"),
+        ("Curry", "lait de coco"),
+        ("Flan", "lait"),
+        ("Cake", "Lait"),
+    ] {
+        api.write_recipe(&alice, title, ingredient).await;
+    }
+    let mut admin = Admin::start(api.addr, &dir.path().join("admin.db")).await;
+    admin.api = api.serve_http().await;
+    let router = admin.router();
+    let has = |page: &str, what: &str| assert!(page.contains(what), "{what}: {page}");
+    let lacks = |page: &str, what: &str| assert!(!page.contains(what), "{what}: {page}");
+    eventually("admin to follow what the recipes take", || async {
+        let named = imkitchen_admin::ingredients::named(&admin.db).await.ok()?;
+        let flour = named.iter().find(|named| named.key == "flour")?;
+        (flour.recipes == 6).then_some(())
+    })
+    .await;
+    let same = || async {
+        imkitchen_api::ingredients::same(&api.executor)
+            .await
+            .unwrap()
+    };
+    let pair = |name: &str, same_as: &str| (name.to_owned(), same_as.to_owned());
+
+    // Nobody refuses anything without signing in.
+    let milk = [("name", "lait de coco"), ("same_as", "lait"), ("page", "1")];
+    let answer = Browser::default()
+        .post(&router, "/ingredients/refuse", &milk)
+        .await;
+    assert_eq!(answer.location, "/sign-in");
+
+    let mut root = Browser::default();
+    let credentials = [("email", ROOT_EMAIL), ("password", ROOT_PASSWORD)];
+    let answer = root.post(&router, "/sign-in", &credentials).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // A name whose words hold those of another, more taken, one is
+    // proposed as it, before the list. Nothing is merged for that.
+    let page = root.get(&router, "/ingredients").await.body;
+    has(&page, "data-proposals=\"2\"");
+    assert_eq!(
+        proposals(&page),
+        [
+            pair("lait de coco", "lait"),
+            pair("tomate bien mure", "tomate")
+        ]
+    );
+    assert!(page.find("data-proposal=").unwrap() < page.find("data-ingredient=").unwrap());
+    has(&page, "<strong>Tomates bien mûres</strong> (1)");
+    assert!(same().await.is_empty());
+    // A search is not what they are proposed over.
+    let page = root.get(&router, "/ingredients?q=lait").await.body;
+    lacks(&page, "data-proposals");
+
+    // Confirmed in one click: they are one item on every list, as when
+    // they are picked from the list.
+    let tomato = [
+        ("name", "tomate bien mure"),
+        ("same_as", "tomate"),
+        ("page", "1"),
+    ];
+    let answer = root.post(&router, "/ingredients/same", &tomato).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, "/ingredients?page=1&done=same");
+    assert_eq!(same().await.head("tomate bien mure"), "tomate");
+    let page = root.get(&router, &answer.location).await.body;
+    assert_eq!(proposals(&page), [pair("lait de coco", "lait")]);
+    has(
+        ingredient(&page, "tomate bien mure"),
+        "data-same-as=\"tomate\"",
+    );
+
+    // Refused in one click: nothing is merged, and it is not proposed
+    // again, at once nor once admin followed what was said.
+    let answer = root.post(&router, "/ingredients/refuse", &milk).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(answer.location, "/ingredients?page=1&done=refused");
+    let page = root.get(&router, &answer.location).await.body;
+    has(&page, "data-done=\"refused\"");
+    lacks(&page, "data-proposals");
+    let row = ingredient(&page, "lait de coco");
+    has(row, "data-looked-at=\"true\"");
+    lacks(row, "data-same-as");
+    assert_eq!(same().await.iter().count(), 1);
+    eventually("admin to follow what was refused", || async {
+        let said = imkitchen_admin::ingredients::row(&admin.db).await.ok()?;
+        said.refused
+            .contains(&pair("lait de coco", "lait"))
+            .then_some(())
+    })
+    .await;
+    lacks(
+        &root.get(&router, "/ingredients").await.body,
+        "data-proposals",
+    );
+
+    // A name taken out of its group is not proposed back into it.
+    let apart = [("name", "tomate bien mure")];
+    let answer = root.post(&router, "/ingredients/apart", &apart).await;
+    assert_eq!(answer.location, "/ingredients?done=apart");
+    assert!(same().await.is_empty());
+    lacks(
+        &root.get(&router, &answer.location).await.body,
+        "data-proposals",
+    );
+
+    admin.stop().await;
+    api.shutdown().await;
+}

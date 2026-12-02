@@ -576,6 +576,10 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
         (SAME, body.clone()),
         (APART, json!({ "name": "tomate" })),
         (SEEN, json!({ "names": ["tomate"] })),
+        (
+            "/v1/admin/ingredients/refused",
+            json!({ "name": "lait de coco", "same_as": "lait" }),
+        ),
     ] {
         let (status, _) = api.call(Method::PUT, path, None, Some(body.clone())).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -643,6 +647,13 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
             one("Tomates bien mûres", 2.0),
         ]
     );
+
+    // Two names said not to be the same merge nothing, and take nothing
+    // apart: it is for admin to propose them no more.
+    let refused = json!({ "name": "Courgettes", "same_as": "zucchini" });
+    let path = "/v1/admin/ingredients/refused";
+    call(&api, &root, Method::PUT, path, Some(refused)).await;
+    assert_eq!(items(&api, &alice).await.len(), 3);
 
     // A body that names nothing is refused.
     let (status, body) = api

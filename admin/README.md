@@ -146,7 +146,7 @@ password and no session.
 | `/` | The key numbers: users, administrators, recipes, imports and those that failed, sources, pictures and those that are shared, the messages that are open. Nothing of who visits. |
 | `/users`, `/users/{id}` | The users, searched by address or name (`?state=active`, `suspended` or `deleted` those whose account stands so, `?role=admin` or `user` those of a role); one of them, their recipes and their sessions, whether they are suspended and by whom. |
 | `/recipes`, `/recipes/{id}` | The recipes, searched by title or ingredient; one of them with all it says, its owner, its picture and the page it was imported from. |
-| `/ingredients` | The names the recipes give what they take, as they are compared (whatever their case, their accents and their plural) and as most recipes spell them, with how many recipes take each: those nobody looked at first, then the most taken. Which are said to be the same thing. Names and counts: no user, no recipe. |
+| `/ingredients` | The names the recipes give what they take, as they are compared (whatever their case, their accents and their plural) and as most recipes spell them, with how many recipes take each: those nobody looked at first, then the most taken. Which are said to be the same thing. Before them, the names that look the same: a name whose words hold all those of another, more taken, one ("tomates bien mûres" holds "tomate"), the pairs that would merge the most recipes first. Names and counts: no user, no recipe. |
 | `/imports`, `/imports/sources` | Each try at importing a recipe (`?failed=1` those that gave none, `?host=` those of a site); the sites they are made from. |
 | `/images`, `/images/{id}` | The pictures that are used (`?shared=1` those several recipes show); one of them and the recipes that show it. |
 | `/messages`, `/messages/{id}` | What was written to imkitchen and is still open (`?status=resolved` what is resolved, `?status=all` both); one message, as it was written, whether it is resolved and by whom, and the link that answers it by mail. |
@@ -172,6 +172,8 @@ once it followed the events.
 | `/users/{id}` | Delete the account | `/users/{id}/delete` | `DELETE /v1/admin/users/{id}` |
 | `/recipes/{id}` | Delete the recipe | `/recipes/{id}/delete` | `DELETE /v1/admin/recipes/{id}` |
 | `/ingredients` | Say they are the same | `/ingredients/same` | `PUT /v1/admin/ingredients/same` |
+| `/ingredients` | Confirm (of a proposal) | `/ingredients/same` | `PUT /v1/admin/ingredients/same` |
+| `/ingredients` | Refuse (of a proposal) | `/ingredients/refuse` | `PUT /v1/admin/ingredients/refused` |
 | `/ingredients` | Take out | `/ingredients/apart` | `PUT /v1/admin/ingredients/apart` |
 | `/ingredients` | Mark as looked at | `/ingredients/seen` | `PUT /v1/admin/ingredients/seen` |
 | `/images/{id}` | Take it off the recipes | `/images/{id}/remove` | `DELETE /v1/admin/images/{id}` |
@@ -201,6 +203,13 @@ once it followed the events.
   rewritten, and an item keeps the name its user's recipes give it. The
   page reads what was said from its row and the events written after it,
   so it shows what was just done without waiting.
+- The names that look the same are only proposed: nothing is merged before
+  an administrator confirms, for "concentré de tomate" holds "tomate" and
+  is not it. A proposal that is refused is not made again, nor is a name
+  proposed back into the group it was taken out of. The words that say
+  what a name is are those a step finds its ingredients by
+  (`imkitchen_aggregates::recipe::uses::naming`): neither the small words
+  nor those that say how much or how it comes. 20 are shown at once.
 - A session that ended meanwhile is sent to sign in. When the api does not
   answer, the page says that it may have been done all the same.
 
