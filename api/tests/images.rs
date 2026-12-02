@@ -1,6 +1,7 @@
-//! The pictures of the recipes, through the api's routes: uploaded by the
-//! owner of a recipe or imported with it, stored once however many recipes
-//! show them, kept as long as one does, and served by every node.
+//! The pictures of the recipes and of their steps, through the api's
+//! routes: uploaded by the owner of a recipe or imported with it, stored
+//! once however many recipes show them, kept as long as one does, and
+//! served by every node.
 
 mod helpers;
 
@@ -188,6 +189,238 @@ async fn the_owner_of_a_recipe_gives_it_a_picture_and_takes_it_off() {
         list["recipes"][0].get("image").is_none().then_some(())
     })
     .await;
+    eventually("the files to be deleted", || async {
+        node.image_files().is_empty().then_some(())
+    })
+    .await;
+
+    api.shutdown().await;
+}
+
+/// What the steps of the recipe `id` answer: each its text, what its
+/// picture is kept by and the picture itself.
+async fn steps_of(api: &Api, token: &str, id: &str) -> Vec<(String, Value, Value)> {
+    let (status, recipe) = api.get(&format!("/v1/recipes/{id}"), Some(token)).await;
+    assert_eq!(status, StatusCode::OK, "{recipe}");
+    let steps = recipe["instructions"].as_array().unwrap().iter();
+    steps
+        .map(|step| {
+            let text = step["text"].as_str().unwrap().to_owned();
+            (text, step["image_id"].clone(), step["image"].clone())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_owner_of_a_recipe_gives_a_step_a_picture_that_follows_the_step() {
+    let (api, outbox, node, _dir) = start().await;
+    let (alice, _) = register(&api, &outbox, "alice@example.com").await;
+    let (bob, _) = register(&api, &outbox, "bob@example.com").await;
+    let recipe = json!({
+        "title": "Toast",
+        "servings": 2,
+        // Nothing is kept by a name the recipe does not know.
+        "instructions": [{ "text": "Slice.", "image_id": "nothing" }, { "text": "Toast." }],
+    });
+    let (status, written) = api.post("/v1/recipes", Some(&alice), recipe).await;
+    assert_eq!(status, StatusCode::CREATED, "{written}");
+    assert_eq!(
+        written["instructions"],
+        json!([{ "text": "Slice." }, { "text": "Toast." }])
+    );
+    let id = written["id"].as_str().unwrap().to_owned();
+    let path = format!("/v1/recipes/{id}");
+    let picture = png(1500, 1000, [200, 120, 40]);
+
+    // Only a step the recipe has, of one's own recipe, takes a picture.
+    let no_step = (StatusCode::NOT_FOUND, refusal("instruction_not_found"));
+    for place in ["2", "-1", "first"] {
+        let at = format!("{path}/instructions/{place}/image");
+        assert_eq!(
+            api.put_bytes(&at, Some(&alice), picture.clone()).await,
+            no_step,
+            "{place}"
+        );
+        assert_eq!(
+            api.call(Method::DELETE, &at, Some(&alice), None).await,
+            no_step,
+            "{place}"
+        );
+    }
+    let second = format!("{path}/instructions/1/image");
+    let not_found = (StatusCode::NOT_FOUND, refusal("recipe_not_found"));
+    assert_eq!(
+        api.put_bytes(&second, Some(&bob), picture.clone()).await,
+        not_found
+    );
+    for at in [&second, &format!("{path}/instructions/first/image")] {
+        assert_eq!(
+            api.call(Method::DELETE, at, Some(&bob), None).await,
+            not_found
+        );
+    }
+    assert_eq!(
+        api.put_bytes(&second, Some(&alice), b"not a picture".to_vec())
+            .await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            refusal("unsupported_image")
+        )
+    );
+    assert!(node.image_files().is_empty(), "nothing was kept");
+
+    // The second step shows it, in the two sizes the recipe's is kept in.
+    let (status, body) = api.put_bytes(&second, Some(&alice), picture.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let steps = steps_of(&api, &alice, &id).await;
+    assert_eq!(steps[0], ("Slice.".to_owned(), Value::Null, Value::Null));
+    let (_, kept_by, image) = steps[1].clone();
+    assert!(kept_by.is_string(), "{kept_by}");
+    assert_eq!(
+        (&image["small"]["width"], &image["large"]["width"]),
+        (&json!(400), &json!(1200))
+    );
+    served(&api, &image["small"]).await;
+    served(&api, &image["large"]).await;
+    assert_eq!(node.image_files().len(), 2);
+    // The recipe itself shows none.
+    assert_eq!(image_of(&api, &alice, &id).await, Value::Null);
+
+    // Rewritten, the step that names the picture keeps it wherever it
+    // stands; a second step that names it too has none.
+    let rewrite = |instructions: Value| {
+        let recipe = json!({ "title": "Toast", "servings": 2, "instructions": instructions });
+        api.call(Method::PUT, &path, Some(&alice), Some(recipe))
+    };
+    let (status, body) = rewrite(json!([
+        { "text": "Toast well.", "image_id": kept_by },
+        { "text": "Slice." },
+        { "text": "Eat.", "image_id": kept_by },
+    ]))
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        steps_of(&api, &alice, &id).await,
+        [
+            ("Toast well.".to_owned(), kept_by.clone(), image.clone()),
+            ("Slice.".to_owned(), Value::Null, Value::Null),
+            ("Eat.".to_owned(), Value::Null, Value::Null),
+        ]
+    );
+    image_events(&node, &picture, 1).await;
+
+    // The same picture on another step is used once more, stored once;
+    // another picture takes the place of a step's.
+    let third = format!("{path}/instructions/2/image");
+    let (status, _) = api.put_bytes(&third, Some(&alice), picture.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let steps = steps_of(&api, &alice, &id).await;
+    assert_eq!(steps[2].2, image);
+    assert_ne!(steps[2].1, kept_by);
+    assert_eq!(node.image_files().len(), 2);
+    let other = png(300, 600, [20, 20, 200]);
+    let (status, _) = api.put_bytes(&third, Some(&alice), other.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let third_image = steps_of(&api, &alice, &id).await[2].2.clone();
+    assert_eq!(third_image["large"]["height"], 600);
+    // Used twice, released once.
+    image_events(&node, &picture, 3).await;
+
+    // A step rewritten without naming its picture has none, and the
+    // picture goes with its last use.
+    let third_kept_by = steps_of(&api, &alice, &id).await[2].1.clone();
+    let (status, _) = rewrite(json!([
+        { "text": "Toast well." },
+        { "text": "Eat.", "image_id": third_kept_by },
+    ]))
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        steps_of(&api, &alice, &id).await,
+        [
+            ("Toast well.".to_owned(), Value::Null, Value::Null),
+            ("Eat.".to_owned(), third_kept_by, third_image.clone()),
+        ]
+    );
+    gone(&api, image["large"]["url"].as_str().unwrap()).await;
+    served(&api, &third_image["small"]).await;
+
+    // Taken off, as often as asked.
+    let second = format!("{path}/instructions/1/image");
+    delete(&api, &alice, &second).await;
+    delete(&api, &alice, &second).await;
+    assert_eq!(steps_of(&api, &alice, &id).await[1].2, Value::Null);
+    gone(&api, third_image["small"]["url"].as_str().unwrap()).await;
+
+    // A recipe that is deleted lets go of the pictures of its steps.
+    let first = format!("{path}/instructions/0/image");
+    let (status, _) = api.put_bytes(&first, Some(&alice), other).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(node.image_files().len(), 2);
+    delete(&api, &alice, &path).await;
+    eventually("the files to be deleted", || async {
+        node.image_files().is_empty().then_some(())
+    })
+    .await;
+
+    api.shutdown().await;
+}
+
+const ARTICLE: &str = "https://www.tatiemaryse.com/dombres-au-poulet/";
+/// A blog that shows a picture before the text of each of its six steps.
+const ARTICLE_PAGE: &str = include_str!("fixtures/tatiemaryse-dombres.html");
+
+#[tokio::test]
+async fn the_pictures_a_page_shows_with_its_steps_are_imported_with_them() {
+    let (api, outbox, node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    node.web.put(ARTICLE, ARTICLE_PAGE);
+    let uploads = "https://www.tatiemaryse.com/wp-content/uploads/2020/10";
+    // The first picture is there whole, and cut to a size as the page
+    // shows it; the second only as the page shows it; what answers for the
+    // third whole is no picture. Nothing answers for the others.
+    let whole = png(1024, 700, [200, 120, 40]);
+    let cut = png(300, 205, [200, 120, 40]);
+    let first = "403682DC-207F-4696-A211-DC33B6294362";
+    let second = "49373002-7527-46FE-8A0A-63146BD9C268";
+    let third = "A7F34E25-4C8A-446D-98D9-F1F0E51A60DD";
+    node.web
+        .put_image(&format!("{uploads}/{first}.jpeg"), &whole);
+    node.web
+        .put_image(&format!("{uploads}/{first}-300x205.jpeg"), &cut);
+    node.web
+        .put_image(&format!("{uploads}/{second}-300x205.jpeg"), &cut);
+    node.web
+        .put_image(&format!("{uploads}/{third}.jpeg"), b"<html>Gone</html>");
+    node.web
+        .put_image(&format!("{uploads}/{third}-300x205.jpeg"), &cut);
+
+    let imported = import(&api, &token, ARTICLE).await;
+    let steps = imported["instructions"].as_array().unwrap();
+    assert_eq!(steps.len(), 12);
+    let widths: Vec<Option<u64>> = steps
+        .iter()
+        .map(|step| step["image"]["large"]["width"].as_u64())
+        .collect();
+    // The first line of each block of the page has the picture of the
+    // block: whole when it is there, as the page shows it otherwise.
+    let mut expected = vec![None; 12];
+    expected[0] = Some(1024);
+    expected[3] = Some(300);
+    expected[6] = Some(300);
+    assert_eq!(widths, expected);
+    served(&api, &steps[0]["image"]["large"]).await;
+    served(&api, &steps[3]["image"]["small"]).await;
+    // Two pictures, the second one used by two steps under two names.
+    assert_eq!(node.image_files().len(), 4);
+    assert_eq!(steps[3]["image"], steps[6]["image"]);
+    assert_ne!(steps[3]["image_id"], steps[6]["image_id"]);
+    image_events(&node, &cut, 2).await;
+    assert_eq!(imported["updated_at"], imported["created_at"]);
+
+    // Deleted, the recipe lets go of them all.
+    let id = imported["id"].as_str().unwrap();
+    delete(&api, &token, &format!("/v1/recipes/{id}")).await;
     eventually("the files to be deleted", || async {
         node.image_files().is_empty().then_some(())
     })

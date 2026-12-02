@@ -24,7 +24,8 @@ pub enum Recipe {
         cook_minutes: u32,
         servings: u32,
     },
-    /// Rewritten by its owner: everything it says, as a whole.
+    /// Rewritten by its owner: everything it says, as a whole. The pictures
+    /// its steps showed and no longer name are let go of.
     Edited {
         title: String,
         description: String,
@@ -34,7 +35,7 @@ pub enum Recipe {
         cook_minutes: u32,
         servings: u32,
     },
-    /// Gone for good, its picture let go of.
+    /// Gone for good, its picture and those of its steps let go of.
     Deleted,
     /// Shown with a picture, in place of the one it had if it had one.
     ImageSet { image: RecipeImage },
@@ -63,4 +64,7 @@ pub struct Instruction {
     /// The minutes to wait once the step is done ("bake 25 minutes"), what
     /// a timer is started from; `None` when there is nothing to wait for.
     pub timer_minutes: Option<u32>,
+    /// The picture shown with it, when it has one: a use of an image of its
+    /// own, as the picture of the recipe is.
+    pub image: Option<RecipeImage>,
 }

@@ -16,7 +16,7 @@ use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::groceries::items::id_of;
 use imkitchen_aggregates::recipe::{
-    Created, Deleted, Edited, ImageRemoved, ImageSet, Ingredient, Recipe,
+    Created, Deleted, Edited, ImageRemoved, ImageSet, Ingredient, Instruction, Recipe,
 };
 use serde::{Deserialize, Serialize};
 use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders, search_key};
@@ -50,6 +50,8 @@ pub struct Listed {
     /// known under.
     pub image: Option<Image>,
     pub image_id: Option<String>,
+    /// The pictures its steps show, by the streams they are known under.
+    pub step_image_ids: Vec<String>,
     /// Unix seconds of `Created`.
     pub created_at: u64,
     /// Unix seconds of the last event.
@@ -100,6 +102,13 @@ fn searched(title: &str, ingredients: &[Ingredient]) -> String {
     search_key(&lines.join("\n"))
 }
 
+/// The pictures the steps `instructions` show, by the streams they are
+/// known under.
+fn step_image_ids(instructions: &[Instruction]) -> Vec<String> {
+    let images = instructions.iter().filter_map(|step| step.image.as_ref());
+    images.map(|image| image.image_id.to_owned()).collect()
+}
+
 #[evento::handler]
 async fn on_created(event: Event<Created>, recipe: &mut Listed) -> anyhow::Result<()> {
     let data = &event.data;
@@ -112,6 +121,7 @@ async fn on_created(event: Event<Created>, recipe: &mut Listed) -> anyhow::Resul
     recipe.cook_minutes = data.cook_minutes;
     recipe.servings = data.servings;
     recipe.ingredients = data.ingredients.to_owned();
+    recipe.step_image_ids = step_image_ids(&data.instructions);
     recipe.created_at = event.timestamp;
     recipe.updated_at = event.timestamp;
     Ok(())
@@ -127,6 +137,7 @@ async fn on_edited(event: Event<Edited>, recipe: &mut Listed) -> anyhow::Result<
     recipe.cook_minutes = data.cook_minutes;
     recipe.servings = data.servings;
     recipe.ingredients = data.ingredients.to_owned();
+    recipe.step_image_ids = step_image_ids(&data.instructions);
     recipe.updated_at = event.timestamp;
     Ok(())
 }
@@ -192,6 +203,7 @@ struct Row {
     servings: i64,
     image: Option<Json<Image>>,
     image_id: Option<String>,
+    step_image_ids: String,
     ingredients: Json<Vec<Taken>>,
     created_at: i64,
     updated_at: i64,
@@ -205,8 +217,8 @@ impl<E: Executor> Snapshot<E> for Listed {
         let row: Option<Row> = db
             .fetch_optional(
                 "SELECT id, owner_id, title, description, search, prep_minutes, cook_minutes,
-                    servings, image, image_id, ingredients, created_at, updated_at, cursor,
-                    aggregate_version
+                    servings, image, image_id, step_image_ids, ingredients, created_at,
+                    updated_at, cursor, aggregate_version
                  FROM recipes WHERE id = ?1",
                 (context.id.as_str(),),
             )
@@ -222,6 +234,11 @@ impl<E: Executor> Snapshot<E> for Listed {
             servings: row.servings as u32,
             image: row.image.map(|image| image.0),
             image_id: row.image_id,
+            step_image_ids: row
+                .step_image_ids
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
             ingredients: ingredients(row.ingredients),
             created_at: row.created_at as u64,
             updated_at: row.updated_at as u64,
@@ -260,8 +277,9 @@ impl<E: Executor> Snapshot<E> for Listed {
         db.execute(
             "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
                 servings, search, created_at, updated_at, image, image_id, ingredients,
-                item_ids, cursor, aggregate_version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                item_ids, cursor, aggregate_version, step_image_ids)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                ?17)
              ON CONFLICT (id) DO UPDATE SET
                 title = excluded.title, description = excluded.description,
                 prep_minutes = excluded.prep_minutes, cook_minutes = excluded.cook_minutes,
@@ -269,25 +287,28 @@ impl<E: Executor> Snapshot<E> for Listed {
                 updated_at = excluded.updated_at, image = excluded.image,
                 image_id = excluded.image_id, ingredients = excluded.ingredients,
                 item_ids = excluded.item_ids, cursor = excluded.cursor,
-                aggregate_version = excluded.aggregate_version",
-            (
-                context.id.as_str(),
-                self.owner_id.as_str(),
-                self.title.as_str(),
-                self.description.as_str(),
-                self.prep_minutes,
-                self.cook_minutes,
-                self.servings,
-                self.search.as_str(),
-                self.created_at as i64,
-                self.updated_at as i64,
-                image,
-                self.image_id.as_deref(),
-                Json(&taken).to_text()?,
-                item_ids.join(" "),
-                self.cursor.as_str(),
-                i64::from(self.aggregate_version),
-            ),
+                aggregate_version = excluded.aggregate_version,
+                step_image_ids = excluded.step_image_ids",
+            // More values than a tuple of parameters takes.
+            params_from_iter([
+                Value::from(context.id.as_str()),
+                Value::from(self.owner_id.as_str()),
+                Value::from(self.title.as_str()),
+                Value::from(self.description.as_str()),
+                Value::from(self.prep_minutes),
+                Value::from(self.cook_minutes),
+                Value::from(self.servings),
+                Value::from(self.search.as_str()),
+                Value::from(self.created_at as i64),
+                Value::from(self.updated_at as i64),
+                image.map_or(Value::Null, Value::from),
+                self.image_id.as_deref().map_or(Value::Null, Value::from),
+                Value::from(Json(&taken).to_text()?),
+                Value::from(item_ids.join(" ")),
+                Value::from(self.cursor.as_str()),
+                Value::from(i64::from(self.aggregate_version)),
+                Value::from(self.step_image_ids.join(" ")),
+            ]),
         )
         .await?;
         Ok(())
@@ -465,10 +486,16 @@ pub async fn ids_of(db: &Db, owner_id: &str) -> anyhow::Result<Vec<String>> {
 }
 
 /// The ids of every recipe the table knows to show the picture `image_id`,
-/// whoever's they are, in no order.
+/// itself or on one of its steps, whoever's they are, in no order. The
+/// steps are looked through recipe by recipe: an administrator asks, once
+/// in a while.
 pub async fn showing(db: &Db, image_id: &str) -> anyhow::Result<Vec<String>> {
     let ids: Vec<Id> = db
-        .fetch_all("SELECT id FROM recipes WHERE image_id = ?1", (image_id,))
+        .fetch_all(
+            "SELECT id FROM recipes WHERE image_id = ?1
+             UNION SELECT id FROM recipes WHERE instr(step_image_ids, ?1) > 0",
+            (image_id,),
+        )
         .await?;
     Ok(ids.into_iter().map(|row| row.id).collect())
 }

@@ -1,8 +1,9 @@
 //! Gives back the pictures the recipes let go of.
 //!
-//! A recipe names the use it makes of a picture; given another picture,
-//! shown without one or deleted, it lets go of that use, and this
-//! subscription releases it on the picture's stream. The last use released
+//! A recipe names the use it makes of a picture, and so does each of its
+//! steps that shows one; given another picture, shown without one,
+//! rewritten without the step that showed it or deleted, it lets go of that
+//! use, and this subscription releases it on the picture's stream. The last use released
 //! takes the files with it: a picture two recipes show survives the
 //! deletion of one of them.
 //!
@@ -20,7 +21,7 @@
 
 use evento::metadata::Event;
 use evento::subscription::{Context, SubscriptionBuilder};
-use imkitchen_aggregates::recipe::{Deleted, ImageRemoved, ImageSet};
+use imkitchen_aggregates::recipe::{Deleted, Edited, ImageRemoved, ImageSet};
 
 use super::model;
 use crate::recipes;
@@ -37,6 +38,7 @@ pub fn subscription<E: evento::Executor>(writes: E) -> SubscriptionBuilder<E> {
         .data(Writes::new(writes))
         .handler(on_image_set())
         .handler(on_image_removed())
+        .handler(on_edited())
         .handler(on_deleted())
         .retry(5)
 }
@@ -54,6 +56,15 @@ async fn on_image_removed<E: evento::Executor>(
     context: &Context<'_, E>,
     event: Event<ImageRemoved>,
 ) -> anyhow::Result<()> {
+    release_let_go(context, &event.aggregate_id).await
+}
+
+#[evento::subscription]
+async fn on_edited<E: evento::Executor>(
+    context: &Context<'_, E>,
+    event: Event<Edited>,
+) -> anyhow::Result<()> {
+    // Most rewrites leave the pictures of the steps as they were.
     release_let_go(context, &event.aggregate_id).await
 }
 

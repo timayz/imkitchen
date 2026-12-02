@@ -432,6 +432,7 @@ impl Api {
                 instructions: vec![Instruction {
                     text: "Mix everything.".to_owned(),
                     timer_minutes: None,
+                    image: None,
                 }],
                 prep_minutes: 10,
                 cook_minutes: 20,

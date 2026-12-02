@@ -128,6 +128,22 @@ async fn an_administrator_takes_a_picture_off_every_recipe_that_shows_it() {
     let hers = write(&api, &alice, "Toast", Some(&shared)).await;
     let his = write(&api, &bob, "Toasts", Some(&shared)).await;
     let kept = write(&api, &bob, "Soup", Some(&other)).await;
+    // A step of hers shows it too, and another the other picture.
+    let steps = json!({
+        "title": "Toast",
+        "servings": 2,
+        "instructions": [{ "text": "Slice." }, { "text": "Toast." }],
+    });
+    let recipe = format!("/v1/recipes/{hers}");
+    let (status, _) = api
+        .call(Method::PUT, &recipe, Some(&alice), Some(steps))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for (place, picture) in [(0, &shared), (1, &other)] {
+        let path = format!("{recipe}/instructions/{place}/image");
+        let (status, body) = api.put_bytes(&path, Some(&alice), picture.to_vec()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
     assert_eq!(node.image_files().len(), 4, "two pictures, a file a size");
     listed_with_a_picture(&api, &alice, 1).await;
     listed_with_a_picture(&api, &bob, 2).await;
@@ -145,6 +161,10 @@ async fn an_administrator_takes_a_picture_off_every_recipe_that_shows_it() {
     assert_eq!(delete(&api, &root, &path).await.0, StatusCode::NO_CONTENT);
     assert_eq!(image_of(&api, &alice, &hers).await, Value::Null);
     assert_eq!(image_of(&api, &bob, &his).await, Value::Null);
+    // Off her step too, the other step as it was.
+    let (_, read) = api.get(&recipe, Some(&alice)).await;
+    assert_eq!(read["instructions"][0], json!({ "text": "Slice." }));
+    assert_eq!(read["instructions"][1]["image"]["large"]["width"], 600);
     let left = image_of(&api, &bob, &kept).await;
     assert_ne!(left, Value::Null);
     listed_with_a_picture(&api, &alice, 0).await;

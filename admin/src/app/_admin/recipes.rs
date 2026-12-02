@@ -190,7 +190,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     action: href!(delete, recipe_id: recipe.id.as_str()).resolve(cx),
                     what: "delete",
                     label: "Delete the recipe",
-                    warning: "The recipe is gone for good, for its owner too: it leaves their plats and their list, and its picture goes unless another recipe shows it.",
+                    warning: "The recipe is gone for good, for its owner too: it leaves their plats and their list, and its pictures go unless another recipe shows them.",
                 )
             </div>
 
@@ -208,6 +208,15 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                         (step.text.as_str())
                         if let Some(minutes) = step.timer_minutes {
                             <span class="ml-2 text-ink-muted" data-timer=(minutes)>(format!("{minutes} min"))</span>
+                        }
+                        if let Some(image_id) = &step.image_id {
+                            <a class="link block" href=(href!(images::show, image_id: image_id.as_str())) data-step-picture=(image_id.as_str())>
+                                if let Some(picture) = step.file_id.as_deref().and_then(|file_id| api(cx).picture(file_id)) {
+                                    <img class="mt-1 max-h-32 rounded-lg" src=(picture) alt="" loading="lazy">
+                                } else {
+                                    "See the picture"
+                                }
+                            </a>
                         }
                     </li>
                 }

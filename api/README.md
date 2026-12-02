@@ -76,7 +76,9 @@ one that does not exist (`404`), read or written.
 - A field left out and a field set to `null` are the same.
 - An answer without anything to say is a `204` with no body.
 - A picture is the one body that is not JSON: it is sent as it is
-  (`PUT /v1/recipes/{id}/image`), with its own `Content-Type`.
+  (`PUT /v1/recipes/{id}/image`, and the same for a step under
+  `/v1/recipes/{id}/instructions/{index}/image`), with its own
+  `Content-Type`.
 
 ## Pictures
 
@@ -106,6 +108,30 @@ dimensions:
   it: a picture is on a majority of the nodes before the recipe that shows
   it is written, and a node that lacks one takes it from another.
 
+### Pictures of the steps
+
+A step of a recipe may show a picture too, answered under the `image` of
+the step, in the same two sizes, with what the recipe knows it by under
+`image_id`:
+
+```json
+"instructions": [
+  { "text": "Slice the bread." },
+  { "text": "Toast it.", "image_id": "01JDQ0B6V5K1X5C3E8W4T9Z2YH", "image": { "small": {}, "large": {} } }
+]
+```
+
+- It is given to the step at a place among `instructions`, from 0
+  (`PUT /v1/recipes/{id}/instructions/{index}/image`, the picture as the
+  body), and taken off the same way (`DELETE`). A place the recipe has no
+  step at is refused with `instruction_not_found`.
+- Rewriting a recipe (`PUT /v1/recipes/{id}`) says every step again: a
+  step keeps its picture by saying its `image_id` again, wherever it now
+  stands among the steps. A step that leaves it out has no picture any
+  more, and neither has one that names what the recipe does not know.
+- So a recipe is rewritten first, and the pictures of its new steps are
+  given after, each to the place its step then has.
+
 ### Imports
 
 A recipe imported from a page (`POST /v1/recipes/import`) says nothing of
@@ -116,6 +142,15 @@ recipe it gave or the word the import was refused with (`page_unreachable`,
 `no_recipe_on_page`). The api keeps no list of them: admin reads them from
 the events, to tell which sites are imported from and which the api fails
 to read. An import whose try could not be noted went as it went.
+
+The pictures a page gives its steps come with them: the `image` of a
+`HowToStep` where the page describes its recipe to machines, the picture
+that stands before the text of a step where it only shows it, which is a
+guess. Those of the first 20 steps that have one are fetched, together, and
+waited for 15 seconds at most: a step whose picture is not had is imported
+without it. A picture cut to a size the way WordPress names them
+(`…-300x205.jpeg`) is asked whole first, and as the page writes it when
+nothing is there.
 
 ## Plats
 

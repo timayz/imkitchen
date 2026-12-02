@@ -14,6 +14,11 @@
 //! recipe ([`image`]). Two recipes imported from the same page show the
 //! same picture, which is stored once (`crate::images`).
 //!
+//! So are the pictures the page gives its steps ([`step_images`]):
+//! [`STEP_PICTURES_MAX`] of them at most, fetched together, and waited for
+//! [`STEP_PICTURES_TIME`] at most. A step whose picture is not had by then
+//! is imported without it.
+//!
 //! A step that says how long to wait has that as its timer: the time the
 //! page gives the step when it does, the first one its text says otherwise
 //! ([`spoken`]).
@@ -28,13 +33,18 @@ mod page;
 mod schema_org;
 mod spoken;
 
+use std::time::Duration;
+
 use anyhow::Context as _;
 use axum::http::StatusCode;
+use futures_util::stream;
+use futures_util::{FutureExt, StreamExt};
 use imkitchen_aggregates::image::RecipeImage;
 use imkitchen_aggregates::recipe::Instruction;
 use imkitchen_aggregates::recipe_import::{Failed, Imported};
 use reqwest::Url;
 use tokio::sync::Semaphore;
+use tokio::time::Instant;
 use validator::ValidationError;
 
 pub use self::page::{PageError, Pages, Web};
@@ -58,6 +68,14 @@ const MINUTES_MAX: u32 = 10080;
 const SERVINGS_MAX: u32 = 1000;
 /// How many people a recipe that does not say is taken to feed.
 const SERVINGS: u32 = 4;
+/// How many pictures of steps an import fetches: those of the first steps
+/// that have one.
+const STEP_PICTURES_MAX: usize = 20;
+/// How many of them are fetched at once.
+const STEP_PICTURES_AT_ONCE: usize = 4;
+/// How long the pictures of the steps are waited for, all together: what
+/// did not answer by then is left out, and the import answers.
+const STEP_PICTURES_TIME: Duration = Duration::from_secs(15);
 
 /// What a reader found of a recipe on a page, as the page writes it.
 #[derive(Debug, Default, PartialEq)]
@@ -84,6 +102,8 @@ struct Step {
     /// The minutes to wait once it is done, when the page says so apart
     /// from the text.
     timer_minutes: Option<u32>,
+    /// Where the page says the picture of the step is, as it writes it.
+    image: Option<String>,
 }
 
 impl From<String> for Step {
@@ -91,13 +111,15 @@ impl From<String> for Step {
         Self {
             text,
             timer_minutes: None,
+            image: None,
         }
     }
 }
 
 impl Step {
     /// The step as one of ours, with the timer the page gives it or, when
-    /// it gives none, the first time its text says ("25 min", "1 h 30").
+    /// it gives none, the first time its text says ("25 min", "1 h 30"). Its
+    /// picture is not fetched yet: it has none.
     fn into_instruction(self) -> Instruction {
         let text = ingredient::clip(&self.text, INSTRUCTION_MAX);
         let timer_minutes = self
@@ -108,29 +130,47 @@ impl Step {
         Instruction {
             text,
             timer_minutes,
+            image: None,
         }
     }
 }
 
-/// What a page holds: its recipe, and where its picture is.
+/// What a page holds: its recipe, and where its pictures are.
 #[derive(Debug, PartialEq)]
 pub struct Page {
     pub content: Content,
     pub image: Option<Url>,
+    /// Where the picture of each step is, step by step of `content`: `None`
+    /// for a step the page gives none, and for those past the pictures an
+    /// import fetches ([`STEP_PICTURES_MAX`]).
+    pub step_images: Vec<Option<Url>>,
 }
 
 impl Found {
-    /// What was found, as a recipe of ours and the address of its picture,
-    /// which the page at `url` may write from where it is. `None` without a
-    /// title: there is nothing to call it.
-    fn into_page(self, url: &Url) -> Option<Page> {
-        let image = self.image.as_deref().and_then(|image| {
+    /// What was found, as a recipe of ours and the addresses of its
+    /// pictures, which the page at `url` may write from where it is. `None`
+    /// without a title: there is nothing to call it.
+    fn into_page(mut self, url: &Url) -> Option<Page> {
+        let address = |image: String| {
             let image = url.join(image.trim()).ok()?;
             Some(image).filter(|image| page_url(image.as_str()).is_some())
-        });
+        };
+        let image = self.image.take().and_then(address);
+        let mut fetched = 0;
+        let step_images = self
+            .instructions
+            .iter_mut()
+            .take(INSTRUCTIONS_MAX)
+            .map(|step| {
+                let image = step.image.take().and_then(address)?;
+                fetched += 1;
+                (fetched <= STEP_PICTURES_MAX).then_some(image)
+            })
+            .collect();
         Some(Page {
             content: self.into_content()?,
             image,
+            step_images,
         })
     }
 
@@ -296,10 +336,95 @@ pub async fn image(state: &AppState, url: &Url) -> Option<RecipeImage> {
             return None;
         }
     };
+    kept(state, url, bytes).await
+}
+
+/// The picture `bytes` are, fetched at `url`, used once more. `None` when
+/// they are not a picture that is taken.
+async fn kept(state: &AppState, url: &Url, bytes: bytes::Bytes) -> Option<RecipeImage> {
     match images::attach(&state.executor, &state.images, bytes).await {
         Ok(image) => Some(image),
         Err(err) => {
             tracing::info!(%url, ?err, "the picture of a recipe to import was not kept");
+            None
+        }
+    }
+}
+
+/// The address the picture at `url` is likely whole at, when `url` names
+/// one cut to a size the way WordPress does (`dombres-300x205.jpeg`): the
+/// same without the size. A habit of such sites and not a rule, so the
+/// address as written stays what is fetched when nothing is there.
+fn whole(url: &Url) -> Option<Url> {
+    let (name, extension) = url.path().rsplit_once('.')?;
+    let (rest, size) = name.rsplit_once('-')?;
+    let (width, height) = size.split_once('x')?;
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    if rest.ends_with('/') || !number(width) || !number(height) || extension.contains('/') {
+        return None;
+    }
+    let mut whole = url.clone();
+    whole.set_path(&format!("{rest}.{extension}"));
+    Some(whole)
+}
+
+/// The pictures at `urls`, step by step, each used once more for the
+/// recipe being imported: fetched a few at a time and waited for
+/// [`STEP_PICTURES_TIME`] at most, all together. `None` for a step without
+/// one, and for one whose picture was not had: the step is imported without
+/// it.
+///
+/// A picture cut to a size is asked whole first ([`whole`]), and as the
+/// page writes it when that gives nothing.
+pub async fn step_images(state: &AppState, urls: &[Option<Url>]) -> Vec<Option<RecipeImage>> {
+    let deadline = Instant::now() + STEP_PICTURES_TIME;
+    let mut asked = Vec::new();
+    for (place, url) in urls.iter().enumerate() {
+        if let Some(url) = url {
+            asked.push(step_image(state, deadline, place, url.clone()).boxed());
+        }
+    }
+    let mut images = vec![None; urls.len()];
+    let mut had = stream::iter(asked).buffer_unordered(STEP_PICTURES_AT_ONCE);
+    while let Some((place, image)) = had.next().await {
+        images[place] = image;
+    }
+    images
+}
+
+/// The picture at `url`, of the step at `place`, used once more: whole
+/// when it is there, as the page writes it otherwise.
+async fn step_image(
+    state: &AppState,
+    deadline: Instant,
+    place: usize,
+    url: Url,
+) -> (usize, Option<RecipeImage>) {
+    if let Some(whole) = whole(&url)
+        && let Some(bytes) = fetched_by(state, deadline, &whole).await
+        && let Some(image) = kept(state, &whole, bytes).await
+    {
+        return (place, Some(image));
+    }
+    let image = match fetched_by(state, deadline, &url).await {
+        Some(bytes) => kept(state, &url, bytes).await,
+        None => None,
+    };
+    (place, image)
+}
+
+/// What is at `url`, where a page says the picture of a step is, when it
+/// answers by `deadline`. Only the fetch is held to the time: a use that
+/// is written is one the recipe names or gives back.
+async fn fetched_by(state: &AppState, deadline: Instant, url: &Url) -> Option<bytes::Bytes> {
+    match tokio::time::timeout_at(deadline, state.pages.image(url)).await {
+        Ok(Ok(bytes)) => Some(bytes),
+        Ok(Err(err)) => {
+            tracing::info!(%url, ?err, "the picture of a step to import was not fetched");
+            None
+        }
+        Err(_) => {
+            tracing::info!(%url, "the picture of a step to import was not fetched in time");
             None
         }
     }
@@ -346,5 +471,70 @@ mod tests {
         }
         // No recipe, no picture.
         assert_eq!(Found::default().into_page(&url), None);
+    }
+
+    #[test]
+    fn the_pictures_of_the_steps_are_read_step_by_step_up_to_a_number() {
+        let url = Url::parse("https://example.com/recipes/toast").unwrap();
+        let step = |image: Option<&str>| Step {
+            image: image.map(str::to_owned),
+            ..Step::from("Toast.".to_owned())
+        };
+        let mut instructions = vec![step(Some("/a.jpg")), step(None), step(Some("data:x"))];
+        instructions.extend((0..STEP_PICTURES_MAX).map(|_| step(Some("b.jpg"))));
+        let page = Found {
+            title: "Toast".to_owned(),
+            instructions,
+            ..Found::default()
+        };
+        let page = page.into_page(&url).unwrap();
+
+        // The steps have no picture until theirs is fetched.
+        assert_eq!(page.content.instructions.len(), STEP_PICTURES_MAX + 3);
+        assert!(
+            page.content
+                .instructions
+                .iter()
+                .all(|step| step.image.is_none())
+        );
+        let images: Vec<Option<&str>> = page
+            .step_images
+            .iter()
+            .map(|url| url.as_ref().map(Url::as_str))
+            .collect();
+        assert_eq!(images.len(), STEP_PICTURES_MAX + 3);
+        assert_eq!(
+            images[..4],
+            [
+                Some("https://example.com/a.jpg"),
+                None,
+                // Not somewhere a picture is fetched from.
+                None,
+                Some("https://example.com/recipes/b.jpg"),
+            ]
+        );
+        // Past as many as an import fetches, the steps go without.
+        let fetched = images.iter().flatten().count();
+        assert_eq!(fetched, STEP_PICTURES_MAX);
+        assert_eq!(images.last(), Some(&None));
+    }
+
+    #[test]
+    fn a_picture_cut_to_a_size_is_likely_whole_without_the_size() {
+        let whole = |url: &str| whole(&Url::parse(url).unwrap()).map(String::from);
+        assert_eq!(
+            whole("https://example.com/wp-content/uploads/2020/10/A-B-300x205.jpeg?v=2").as_deref(),
+            Some("https://example.com/wp-content/uploads/2020/10/A-B.jpeg?v=2")
+        );
+        for as_written in [
+            "https://example.com/img/toast.jpg",
+            "https://example.com/img/toast-large.jpg",
+            "https://example.com/img/toast-300x.jpg",
+            "https://example.com/img/-300x205.jpg",
+            "https://example.com/img-300x205/toast",
+            "https://example.com/v1.2/img-3x2/toast",
+        ] {
+            assert_eq!(whole(as_written), None, "{as_written}");
+        }
     }
 }

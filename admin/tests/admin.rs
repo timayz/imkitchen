@@ -732,6 +732,7 @@ fn step(text: &str, timer_minutes: Option<u32>) -> Instruction {
     Instruction {
         text: text.to_owned(),
         timer_minutes,
+        image: None,
     }
 }
 
@@ -1562,6 +1563,47 @@ async fn the_read_models_are_built_from_scratch_and_follow() {
 
     again.stop().await;
     api.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_picture_a_step_shows_is_known_by_its_recipe() {
+    let dir = dir();
+    let api = Api::start(dir.path()).await;
+    let alice = api.register("alice@example.com").await;
+    let toast = api.write_recipe(&alice, "Toast", "bread").await;
+    api.write_recipe(&alice, "Soup", "leek").await;
+    // Rewritten with a picture on its second step.
+    let shown = Instruction {
+        image: Some(shown("use-1").image),
+        ..step("Toast.", None)
+    };
+    let edited = recipe::Edited {
+        title: "Toast".to_owned(),
+        description: String::new(),
+        ingredients: Vec::new(),
+        instructions: vec![step("Slice.", None), shown],
+        prep_minutes: 0,
+        cook_minutes: 0,
+        servings: 2,
+    };
+    api.change_recipe(&toast, 1, &edited).await;
+    let admin = Admin::start(api.addr, &dir.path().join("admin.db")).await;
+
+    let showing = eventually("admin to follow the recipes", || async {
+        let showing = recipes::showing(&admin.db, PICTURE, 10).await.unwrap();
+        (!showing.is_empty()).then_some(showing)
+    })
+    .await;
+    let titles: Vec<_> = showing.iter().map(|recipe| recipe.title.as_str()).collect();
+    assert_eq!(titles, ["Toast"]);
+    let recipe = recipes::row(&admin.db, &toast).await.unwrap().unwrap();
+    let steps: Vec<_> = recipe
+        .instructions
+        .0
+        .iter()
+        .map(|step| (step.image_id.as_deref(), step.file_id.as_deref()))
+        .collect();
+    assert_eq!(steps, [(None, None), (Some(PICTURE), Some("file-1"))]);
 }
 
 #[tokio::test]
