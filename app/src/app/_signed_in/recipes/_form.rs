@@ -40,7 +40,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{Written, list, own, recipe_id, show};
+use super::{Written, all, own, recipe_id, show};
 use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 use crate::recipes::Recipe;
@@ -476,7 +476,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
         ),
         None => (
             href!(super::new::submit).resolve(cx).to_string(),
-            href!(list).resolve(cx).to_string(),
+            all(cx),
             t!(recipe_new_title),
         ),
     };

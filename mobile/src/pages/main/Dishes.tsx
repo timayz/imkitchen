@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button.js';
 import { EmptyState } from '../../ui/EmptyState.js';
 import { DishCard } from '../../ui/DishCard.js';
 import { TextField } from '../../ui/TextField.js';
+import { Apart } from './Apart.js';
 import { NEXT_PAGE_AT, type TabProps } from './tab.js';
 
 /** How long the search waits for the next keystroke before it asks. */
@@ -38,8 +39,9 @@ function shows(shown: Plat[] | null, next: string | undefined, page: PlatPage): 
 
 /**
  * The dishes of the user, the most recent first, a page at a time, and what
- * is typed searched in their names. A dish is opened and composed on a
- * screen of its own, pushed on top.
+ * is typed searched in their names. A dish is opened on a screen of its
+ * own, pushed on top. Above them, the recipes that are in no dish, each a
+ * tap from being one (`Apart.tsx`).
  *
  * They are a `<list>`, read a page at a time as it is scrolled, and read
  * again once when they come back in front changed or long after they were
@@ -50,7 +52,12 @@ function shows(shown: Plat[] | null, next: string | undefined, page: PlatPage): 
  * when the api cannot be reached. A dish deleted without a connection is
  * no longer listed, and the api told later (`lib/writes.ts`).
  */
-export function Dishes({ active = true, above }: TabProps) {
+export interface DishesProps extends TabProps {
+  /** Every recipe is asked for, in place of the dishes. */
+  onRecipes?: () => void;
+}
+
+export function Dishes({ active = true, above, onRecipes = () => {} }: DishesProps) {
   // `null` until the device or the api said them.
   const [read, setPlats] = useState<Plat[] | null>(null);
   // The dishes that wait to be deleted are already gone, and stay so once
@@ -72,6 +79,8 @@ export function Dishes({ active = true, above }: TabProps) {
   const [searched, setSearched] = useState('');
   // Only the last thing asked is shown: an answer that comes late is dropped.
   const turn = useRef(0);
+  // How many times the first page was read: what is read with it follows.
+  const [reads, setReads] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The marks the other screens left when the list was last read.
   const seen = useRef('');
@@ -101,6 +110,7 @@ export function Dishes({ active = true, above }: TabProps) {
         setLoadingMore(false);
         if (quietly && shows(shown.current.plats, shown.current.next, page)) return;
         setSearched(typed);
+        setReads((count) => count + 1);
         if (followed.current) {
           followed.current = false;
           deleted.current = [];
@@ -204,6 +214,16 @@ export function Dishes({ active = true, above }: TabProps) {
     });
   }, [deleting.join()]);
 
+  /**
+   * A dish was made of a recipe that was in none: it is listed at once,
+   * the most recent, and the list read again once the api's has followed.
+   */
+  const made = (plat: Plat) => {
+    setPlats((had) => [plat, ...(had ?? []).filter((one) => one.id !== plat.id)]);
+    void marks().then((mark) => (seen.current = mark.join('/')));
+    later(SETTLE_MS);
+  };
+
   const search = (typed: string) => {
     const asked = typed.trim();
     if (asked === q.current) return;
@@ -227,7 +247,6 @@ export function Dishes({ active = true, above }: TabProps) {
       <list-item key="head" item-key="head">
         <view className="listed listed--head">
           {above}
-          <Button id="dishes-new" label={t('dishes.new')} onTap={() => void push('dish-edit')} />
           <TextField
             id="dishes-search"
             label={t('dishes.search')}
@@ -262,6 +281,9 @@ export function Dishes({ active = true, above }: TabProps) {
               id="dishes-none"
               text={t(searched === '' ? 'dishes.empty' : 'dishes.none_found')}
             />
+          )}
+          {plats !== null && failure === null && (
+            <Apart q={searched} turn={reads} onMade={made} onAll={onRecipes} />
           )}
         </view>
       </list-item>

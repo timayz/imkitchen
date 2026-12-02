@@ -25,7 +25,12 @@ pub async fn help(cx: &Cx) -> Result<impl View> {
         (
             "dishes",
             t!(help_dishes_title),
-            vec![t!(help_dishes_1), t!(help_dishes_2), t!(help_dishes_3)],
+            vec![
+                t!(help_dishes_1),
+                t!(help_dishes_4),
+                t!(help_dishes_2),
+                t!(help_dishes_3),
+            ],
         ),
         (
             "list",

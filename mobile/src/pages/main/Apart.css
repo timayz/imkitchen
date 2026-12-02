@@ -1,0 +1,17 @@
+.apart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* A recipe that is in no dish: its title, then what makes a dish of it. */
+.apart__row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+
+.apart__name {
+  flex: 1;
+}

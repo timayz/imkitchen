@@ -91,6 +91,14 @@ export const fr: Record<MessageKey, string> = {
   'dishes.search': 'Nom d’un plat',
   'dishes.empty': 'Vous n’avez pas encore de plat. Composez le premier à partir de vos recettes.',
   'dishes.none_found': 'Aucun plat n’est trouvé.',
+  'library.add': 'Ajouter',
+  'library.show.dishes': 'Plats',
+  'library.show.recipes': 'Toutes les recettes',
+  'dishes.apart.title': 'Pas encore dans un plat',
+  'dishes.apart.text':
+    'Une liste générée est tirée de vos plats : ces recettes ne sortiront pas tant qu’elles ne font pas partie de l’un d’eux.',
+  'dishes.apart.more': '%{count} de plus',
+  'dishes.apart.all': 'Voir toutes les recettes',
   'dishes.more': 'Plus de plats',
 
   'dish.recipes_count': '%{count} recettes',

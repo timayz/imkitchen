@@ -19,7 +19,7 @@ use imkitchen_aggregates::recipe::{
     Created, Deleted, Edited, ImageRemoved, ImageSet, Ingredient, Recipe,
 };
 use serde::{Deserialize, Serialize};
-use timada_core::db::{FromRow, Json, params_from_iter, placeholders, search_key};
+use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders, search_key};
 use timada_core::like_contains;
 use timada_core::page::Cursor;
 
@@ -324,29 +324,50 @@ impl RecipeRow {
 /// The recipes of `owner_id`, the most recent first, `limit` at most: those
 /// after `after` in the list, and only those `q` is found in (their title or
 /// an ingredient, whatever the case and the accents) when there is one.
+/// With `among`, only those it names (`true`) or only the others (`false`).
 pub async fn recipes_of(
     db: &Db,
     owner_id: &str,
     q: Option<&str>,
     after: Option<&Cursor>,
+    among: Option<(&[String], bool)>,
     limit: i64,
 ) -> anyhow::Result<Vec<RecipeRow>> {
     let (at, id) = after.map_or((i64::MAX, ""), |cursor| (cursor.at, cursor.id.as_str()));
+    let q = q.map(|q| like_contains(&search_key(q)));
+    let mut params = vec![
+        Value::Text(owner_id.to_owned()),
+        Value::Integer(at),
+        Value::Text(id.to_owned()),
+        q.map_or(Value::Null, Value::Text),
+        Value::Integer(limit),
+    ];
+    let among = match among {
+        // None of none, and all but none.
+        Some(([], true)) => return Ok(Vec::new()),
+        Some(([], false)) | None => String::new(),
+        Some((ids, named)) => {
+            let first = params.len() + 1;
+            params.extend(ids.iter().cloned().map(Value::Text));
+            let places: Vec<String> = (first..first + ids.len())
+                .map(|place| format!("?{place}"))
+                .collect();
+            let not = if named { "" } else { "NOT " };
+            format!("AND id {not}IN ({})", places.join(", "))
+        }
+    };
     db.fetch_all(
-        "SELECT id, title, description, prep_minutes, cook_minutes, servings, created_at,
-            updated_at, image
-         FROM recipes INDEXED BY recipes_listed
-         WHERE owner_id = ?1
-            AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
-            AND (?4 IS NULL OR search LIKE ?4 ESCAPE '\\')
-         ORDER BY created_at DESC, id DESC LIMIT ?5",
-        (
-            owner_id,
-            at,
-            id,
-            q.map(|q| like_contains(&search_key(q))),
-            limit,
+        &format!(
+            "SELECT id, title, description, prep_minutes, cook_minutes, servings, created_at,
+                updated_at, image
+             FROM recipes INDEXED BY recipes_listed
+             WHERE owner_id = ?1
+                AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
+                AND (?4 IS NULL OR search LIKE ?4 ESCAPE '\\')
+                {among}
+             ORDER BY created_at DESC, id DESC LIMIT ?5"
         ),
+        params_from_iter(params),
     )
     .await
 }

@@ -15,7 +15,6 @@ import { Loading } from '../../ui/Loading.js';
 import { RecipeCard } from '../../ui/RecipeCard.js';
 import { TextField } from '../../ui/TextField.js';
 import { NEXT_PAGE_AT, type TabProps } from './tab.js';
-import './Recipes.css';
 
 /** How long the search waits for the next keystroke before it asks. */
 const SEARCH_DELAY_MS = 350;
@@ -30,7 +29,7 @@ function shows(shown: RecipeSummary[] | null, next: string | undefined, page: Re
 /**
  * The recipes of the user, the most recent first, a page at a time, and
  * what is typed searched in their titles and their ingredients. A recipe is
- * opened, written and imported on a screen of its own, pushed on top.
+ * opened on a screen of its own, pushed on top.
  *
  * They are a `<list>`: only the recipes on the screen are drawn, in the
  * same few cards whatever their number, and the page that follows is read
@@ -203,23 +202,6 @@ export function Recipes({ active = true, above }: TabProps) {
       <list-item key="head" item-key="head">
         <view className="listed listed--head">
           {above}
-          <view className="recipes__actions">
-            <view className="recipes__action">
-              <Button
-                id="recipes-new"
-                label={t('recipes.new')}
-                onTap={() => void push('recipe-edit')}
-              />
-            </view>
-            <view className="recipes__action">
-              <Button
-                id="recipes-import"
-                kind="quiet"
-                label={t('recipes.import')}
-                onTap={() => void push('recipe-import')}
-              />
-            </view>
-          </view>
           <TextField
             id="recipes-search"
             label={t('recipes.search')}

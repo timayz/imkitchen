@@ -95,9 +95,8 @@ const OFFLINE: &str = "/_app/offline";
 
 /// The screens, as their addresses, with their names in English and in
 /// French.
-const SCREENS: [(&str, &str, &str); 5] = [
+const SCREENS: [(&str, &str, &str); 4] = [
     ("/kitchen", "Kitchen", "Cuisine"),
-    ("/recipes", "Recipes", "Recettes"),
     ("/dishes", "Dishes", "Plats"),
     ("/groceries", "Groceries", "Courses"),
     ("/settings", "Settings", "Réglages"),
@@ -1879,7 +1878,7 @@ async fn a_visitor_registers_and_stays_signed_in() {
     // A session never goes without its marker: lost, it is written again.
     let mut unmarked = alice.clone();
     unmarked.cookies.retain(|(name, _)| name != MARKER);
-    let page = unmarked.get(&router, "/recipes").await;
+    let page = unmarked.get(&router, "/dishes").await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(unmarked.keeps(MARKER), "{:?}", page.set_cookies);
 
@@ -2287,7 +2286,7 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     let token = api.root_token().await;
     let soup = recipe_of(&api, &token, "Soup").await;
     app.counts(1).await;
-    let page = cook.get(&router, &format!("{RECIPES}/{soup}")).await;
+    let page = cook.get(&router, &format!("/recipes/{soup}")).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Soup"), "{}", page.body);
     assert!(!cook.keeps(CHANGED), "{:?}", page.set_cookies);
@@ -2296,7 +2295,7 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
     // not hold, it asked the api for.
     subscriptions::shutdown(std::mem::take(&mut app.subscriptions)).await;
     let toast = recipe_of(&api, &token, "Toast").await;
-    let toast = format!("{RECIPES}/{toast}");
+    let toast = format!("/recipes/{toast}");
     // Written elsewhere: the page is read from the rows, which do not hold
     // it yet.
     assert_eq!(
@@ -2335,7 +2334,7 @@ async fn a_page_that_follows_no_command_asks_the_api_nothing() {
         )
         .await;
     assert_eq!(status, 204, "{body}");
-    let page = cook.get(&router, &format!("{RECIPES}/{soup}")).await;
+    let page = cook.get(&router, &format!("/recipes/{soup}")).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Soup"), "{}", page.body);
     // Nothing is done though: the api is handed the token with a command,
@@ -2530,7 +2529,8 @@ async fn what_a_user_does_is_handed_to_the_api() {
 }
 
 /// Where a recipe is written, imported, and the list of them.
-const RECIPES: &str = "/recipes";
+/// Where every recipe is listed: on the screen of the dishes.
+const RECIPES: &str = "/dishes?show=recipes";
 const NEW_RECIPE: &str = "/recipes/new";
 const IMPORT: &str = "/recipes/import";
 
@@ -2630,8 +2630,9 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     assert!(page.contains("name=\"picture\""), "{page}");
     assert_eq!(count(&page, "name=\"ingredient_name\""), 6, "{page}");
     assert_eq!(count(&page, "name=\"instruction_text\""), 3, "{page}");
-    // The recipes screen is the one being read on the pages under it.
-    let screen = link(&page, RECIPES).unwrap();
+    // The recipes are on the screen of the dishes: it is the one being
+    // read on the pages of a recipe.
+    let screen = link(&page, DISHES).unwrap();
     assert!(screen.contains("aria-current=\"page\""), "{screen}");
 
     // Written with its picture: the browser is sent to it, and app shows
@@ -2686,13 +2687,16 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     // Searched by title or by ingredient, whatever the case and the
     // accents.
     for q in ["crepe", "MILK", "%C3%AApes"] {
-        let page = cook.get(&router, &format!("{RECIPES}?q={q}")).await.body;
+        let page = cook.get(&router, &format!("{RECIPES}&q={q}")).await.body;
         assert!(
             page.contains(&format!("data-recipe=\"{id}\"")),
             "{q}: {page}"
         );
     }
-    let page = cook.get(&router, "/recipes?q=butter").await.body;
+    let page = cook
+        .get(&router, "/dishes?show=recipes&q=butter")
+        .await
+        .body;
     assert!(!page.contains("data-recipe="), "{page}");
     assert!(page.contains("No recipe is found."), "{page}");
     assert!(page.contains("value=\"butter\""), "{page}");
@@ -2753,7 +2757,7 @@ async fn a_user_writes_a_recipe_with_its_picture_rewrites_it_and_deletes_it() {
     // Deleted for good: the list says so, and the recipe is nowhere, though
     // its row may still be there.
     let answer = cook.post(&router, &format!("{at}/delete"), &[]).await;
-    let gone = format!("/recipes?done=deleted&gone={id}");
+    let gone = format!("/dishes?show=recipes&done=deleted&gone={id}");
     assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, gone.as_str()));
     let page = cook.get(&router, &answer.location).await.body;
     assert!(page.contains("data-done=\"deleted\""), "{page}");
@@ -3078,7 +3082,7 @@ async fn a_recipe_is_its_owners_alone() {
     let edit = format!("{at}/edit");
 
     // Not in the list, searched for or not, and not found at its address.
-    for list in [RECIPES, "/recipes?q=soup"] {
+    for list in [RECIPES, "/dishes?show=recipes&q=soup"] {
         let page = cook.get(&router, list).await.body;
         assert!(!page.contains("Soup"), "{page}");
         assert!(page.contains("data-empty"), "{page}");
@@ -3149,7 +3153,7 @@ async fn the_list_of_the_recipes_is_read_a_page_at_a_time() {
     }
 
     // A search is read the same way.
-    let page = cook.get(&router, "/recipes?q=tart").await.body;
+    let page = cook.get(&router, "/dishes?show=recipes&q=tart").await.body;
     assert_eq!(count(&page, "data-recipe="), 13, "{page}");
     assert!(!page.contains("Soup"), "{page}");
     assert!(!page.contains("data-more"), "{page}");
@@ -3187,11 +3191,15 @@ async fn a_user_composes_a_dish_of_their_recipes_recomposes_it_and_deletes_it() 
     let router = app.router();
     let mut cook = Browser::signed_in(&router, "en").await;
 
-    // Nothing yet, and the way to a first dish.
+    // Nothing yet, not a recipe to make a dish of: the way to a first one,
+    // and to a first dish.
     let page = cook.get(&router, DISHES).await.body;
     assert!(page.contains("data-empty"), "{page}");
-    assert!(page.contains("You have no dish yet."), "{page}");
-    assert!(link(&page, NEW_DISH).is_some(), "{page}");
+    assert!(page.contains("A dish is made of your recipes"), "{page}");
+    assert!(!page.contains("role=\"search\""), "{page}");
+    for add in [NEW_DISH, NEW_RECIPE, IMPORT] {
+        assert!(link(&page, add).is_some(), "{add} in {page}");
+    }
 
     // A dish is composed of recipes: without any, the form leads to one.
     let Answer {
@@ -3520,6 +3528,98 @@ async fn a_recipe_becomes_a_dish_in_one_tap_and_joins_another() {
 }
 
 #[tokio::test]
+async fn the_dishes_screen_tells_apart_the_recipes_that_are_in_no_dish() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let mut cook = Browser::signed_in(&router, "en").await;
+    let token = api.root_token().await;
+    let soup = recipe_of(&api, &token, "Soup").await;
+    let roast = recipe_of(&api, &token, "Roast").await;
+    app.counts(2).await;
+    let apart = |id: &str| format!("data-apart-recipe=\"{id}\"");
+    let shown = |what: &str| format!("aria-current=\"page\" data-show=\"{what}\"");
+
+    // Where the recipes had their screen leads to where they are listed,
+    // searched the same.
+    let answer = cook.get(&router, "/recipes?q=so").await;
+    let all = "/dishes?show=recipes&q=so";
+    assert_eq!(answer.sent_to(), (StatusCode::SEE_OTHER, all));
+    let page = cook.get(&router, all).await.body;
+    assert!(page.contains(&shown("recipes")), "{page}");
+    assert!(page.contains("data-recipes-shown=\"1\""), "{page}");
+    assert!(!page.contains("data-apart"), "{page}");
+
+    // No dish yet: the recipes are all in none, each a tap from being one.
+    let page = cook.get(&router, DISHES).await.body;
+    assert!(page.contains(&shown("dishes")), "{page}");
+    assert!(page.contains("You have no dish yet."), "{page}");
+    assert!(page.contains("data-apart=\"2\""), "{page}");
+    assert!(page.contains(">Not in a dish yet</h2>"), "{page}");
+    for id in [&soup, &roast] {
+        assert!(page.contains(&apart(id)), "{page}");
+        assert!(
+            page.contains(&format!("action=\"/recipes/{id}/dish\"")),
+            "{page}"
+        );
+    }
+
+    // Made a dish of from here: the browser comes back here, where the dish
+    // is at once and the recipe no longer apart.
+    let from = [("from", "dishes")];
+    let answer = cook
+        .post(&router, &format!("/recipes/{soup}/dish"), &from)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let dish = answer
+        .location
+        .strip_prefix(&format!("/dishes?done=dishes&made={soup}&dish="))
+        .expect("sent back to the dishes")
+        .to_owned();
+    let listed = format!("data-dish=\"{dish}\"");
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(page.contains("data-done=\"dishes\""), "{page}");
+    assert!(page.contains("is a dish now."), "{page}");
+    assert!(page.contains(&listed), "{page}");
+    assert!(page.contains("data-apart=\"1\""), "{page}");
+    assert!(page.contains(&apart(&roast)), "{page}");
+    assert!(!page.contains(&apart(&soup)), "{page}");
+
+    // The tables say the same a moment later, whatever the address.
+    let page = cook
+        .read_once(&router, DISHES, "the dish to be listed", |page| {
+            page.contains(&listed) && !page.contains(&apart(&soup))
+        })
+        .await;
+    assert!(!page.contains("data-done"), "{page}");
+    assert!(page.contains(&apart(&roast)), "{page}");
+
+    // Searched, both by what is typed: the dishes by name, the recipes that
+    // are in none by title or ingredient.
+    let page = cook.get(&router, "/dishes?q=roast").await.body;
+    assert!(page.contains("No dish is found."), "{page}");
+    assert!(page.contains(&apart(&roast)), "{page}");
+    let page = cook.get(&router, "/dishes?q=SOUP").await.body;
+    assert!(page.contains(&listed), "{page}");
+    assert!(!page.contains("data-apart"), "{page}");
+
+    // Its dish deleted, a recipe is in none again.
+    let answer = cook
+        .post(&router, &format!("/dishes/{dish}/delete"), &[])
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let page = cook.get(&router, &answer.location).await.body;
+    assert!(!page.contains(&listed), "{page}");
+    assert!(page.contains("data-apart=\"2\""), "{page}");
+    assert!(page.contains(&apart(&soup)), "{page}");
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn what_the_api_refuses_of_a_dish_is_said_on_its_form() {
     let dir = dir();
     let mut api = Api::start(dir.path()).await;
@@ -3802,7 +3902,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     assert!(!tag(&page, "<option value=\"\"").contains("selected"));
     // Every page, the navigation with it, and what the api refuses.
     let page = cook.get(&router, RECIPES).await.body;
-    assert!(page.contains(">Recettes</h1>"), "{page}");
+    assert!(page.contains(">Plats</h1>"), "{page}");
     assert!(link(&page, DISHES).unwrap().ends_with(">Plats"), "{page}");
     let page = cook.post(&router, "/settings/list", &refused).await.body;
     assert!(
@@ -4703,7 +4803,7 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     assert!(tag(&page, "data-cook-finish").contains(&format!("href=\"{at}\"")));
     // Nothing but the recipe is on the page: the screens are a tap away
     // once the cooking is stopped.
-    assert!(link(&page, RECIPES).is_none(), "{page}");
+    assert!(link(&page, DISHES).is_none(), "{page}");
     assert!(!page.contains("data-tutorial-banner"), "{page}");
 
     // Cooked for more, or fewer, than it is written for: the quantities

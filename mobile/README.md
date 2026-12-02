@@ -85,6 +85,16 @@ SIMCTL_CHILD_IMKITCHEN_PAGE="gallery?section=buttons" xcrun simctl launch booted
 The `ios` job of the Mobile workflow screenshots every section that way, in
 light and in dark (`ios-smoke` artifact).
 
+### The Dishes tab
+
+There are four tabs: Kitchen, Dishes, Groceries, Settings. The recipes have
+none of their own, since a recipe is there to make a dish: the Dishes tab
+(`src/pages/main/Library.tsx`) holds the dishes (`Dishes.tsx`) and, behind a
+switch, every recipe (`Recipes.tsx`), both kept as they were left like the
+tabs are. One button adds a dish, a recipe or an import. Above the dishes,
+the recipes that are in no dish (`Apart.tsx`, `GET /v1/recipes?in_plat=false`)
+are each a tap from being one: a generated list draws from the dishes only.
+
 ### Adding a screen
 
 A tab is a component rendered by `src/pages/main/App.tsx`, which draws it the

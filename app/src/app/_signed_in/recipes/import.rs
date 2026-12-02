@@ -21,7 +21,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{Written, list, recipe_id, show};
+use super::{Written, all, recipe_id, show};
 use crate::app::_signed_in::{Failure, asking, failed, tutorial};
 use crate::app::{api, language, t};
 
@@ -168,7 +168,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
 
     Ok(view! {
         <main class="page">
-            <p class="text-sm"><a class="link" href=(href!(list))>(t!(recipes_title))</a></p>
+            <p class="text-sm"><a class="link" href=(all(cx))>(t!(recipes_all))</a></p>
             <h1 class="h1">(t!(import_title))</h1>
             <p class="lead mt-4">(t!(import_text))</p>
             <form

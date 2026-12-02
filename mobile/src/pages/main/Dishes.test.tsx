@@ -16,6 +16,9 @@ vi.mock('../../lib/secure-store.js', () => ({
   secretSet: vi.fn(async () => {}),
   secretRemove: vi.fn(async () => {}),
 }));
+// The recipes that are in no dish are tested on their own (Apart.test.tsx),
+// and with the dishes where the tab is (Library.test.tsx).
+vi.mock('./Apart.js', () => ({ Apart: () => null }));
 
 import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, comeBack, find, tap, type } from '../../test/screen.js';
@@ -130,17 +133,14 @@ describe('dishes', () => {
     expect(find('dishes-error')).toBeNull();
   });
 
-  it('opens a dish and the form on screens of their own', async () => {
+  it('opens a dish on a screen of its own', async () => {
     fetchMock.mockResolvedValue(answer(200, { plats: [supper] }));
     render(<Dishes />);
     await waitFor(() => expect(find('dish-p1')).not.toBeNull());
     tap('dish-p1');
-    tap('dishes-new');
     const schemes = open.mock.calls.map(([asked]) => asked.scheme as string);
     expect(schemes[0]).toContain('bundle=dish.lynx.bundle');
     expect(schemes[0]).toContain('id=p1');
-    expect(schemes[1]).toContain('bundle=dish-edit.lynx.bundle');
-    expect(schemes[1]).not.toContain('id=');
   });
 
   it('reads the list again once another screen wrote a dish or a recipe, and not otherwise', async () => {

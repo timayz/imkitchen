@@ -154,6 +154,7 @@ help_dishes_title = Composer un plat
 help_dishes_1 = Un plat réunit plusieurs de vos recettes, dans l’ordre où elles sont servies : une viande et son accompagnement, ou tout un menu de l’entrée au dessert.
 help_dishes_2 = Un plat se prévoit comme un tout : sur votre liste, c’est un seul repas, et les ingrédients de toutes ses recettes vont aux courses. Pour le cuisiner, choisissez laquelle de ses recettes vous faites.
 help_dishes_3 = Supprimer un plat garde ses recettes. Supprimer une recette la retire des plats et de la liste dont elle fait partie.
+help_dishes_4 = Une recette seule peut aussi être un plat : faites-en un en un geste, depuis sa page ou depuis l’écran Plats, où les recettes qui ne sont dans aucun plat sont listées à part. Toutes vos recettes sont aussi sur cet écran.
 
 help_list_title = Remplir votre liste
 help_list_1 = Votre liste contient les repas que vous prévoyez de cuisiner. Faites-la générer, et imkitchen les tire de vos plats ; ou ajoutez chaque repas vous-même, un plat ou une recette.

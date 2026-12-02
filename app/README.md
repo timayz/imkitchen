@@ -154,8 +154,9 @@ the two, or the gateway hands it to www.
 ## Screens and layout
 
 Each screen of the application has a module under `src/app/_signed_in/`
-and is at its address: `/kitchen`, `/recipes`, `/dishes`, `/groceries`,
-`/settings`. The kitchen holds the list: it is the screen opened most, so
+and is at its address: `/kitchen`, `/dishes`, `/groceries`, `/settings`.
+The recipes have no screen of their own: they are listed on the screen of
+the dishes, which is the current one on their pages (`/recipes/…`) too. The kitchen holds the list: it is the screen opened most, so
 it comes first, and it is where `/`, signing in and the name of app lead.
 
 One layout (`signed_in` in `src/app/_signed_in.rs`) serves the desktop and
@@ -277,10 +278,10 @@ page) are read once per request and together, before the page
 
 | Address | What it is |
 | --- | --- |
-| `/recipes` | The recipes of who reads it, the most recent first, 24 at a time; `q` searches their titles and their ingredients, whatever the case and the accents. |
+| `/dishes?show=recipes` | The recipes of who reads it, on the screen of the dishes: the most recent first, 24 at a time; `q` searches their titles and their ingredients, whatever the case and the accents. `/recipes`, where they had a screen of their own, leads there. |
 | `/recipes/new` | The form a recipe is written with. |
 | `/recipes/import` | Where the address of a page is pasted: the api fetches it and makes a recipe of it. A page the api cannot fetch (`page_unreachable`: a site that only answers the browsers of people) is then asked of the person, as its source pasted or the page saved as a file (4 MiB at most), and sent next to its address: the api reads the recipe on it. |
-| `/recipes/{id}` | A recipe, and the button that deletes it. |
+| `/recipes/{id}` | A recipe, the dishes it is part of, and the buttons that make a dish of it (`POST /recipes/{id}/dish`), add it to one (`POST /recipes/{id}/dishes`) and delete it. |
 | `/recipes/{id}/edit` | The same form, to rewrite it. |
 
 A recipe is its owner's alone: someone else's is one that does not exist,
@@ -425,7 +426,7 @@ order they are served.
 
 | Address | What it is |
 | --- | --- |
-| `/dishes` | The dishes of who reads it, the most recent first, 24 at a time; `q` searches their names, whatever the case and the accents. |
+| `/dishes` | The dishes of who reads it, the most recent first, 24 at a time; `q` searches their names, whatever the case and the accents. Under the first page, the recipes that are in no dish (12 at most, searched by `q` too), each with the button that makes a dish of it. A switch leads to every recipe (`show=recipes`), and the page holds everything that is added: a dish, a recipe, an import. |
 | `/dishes/new` | The form a dish is composed with. |
 | `/dishes/{id}` | A dish: its recipes, each leading to the recipe, and the button that deletes it. |
 | `/dishes/{id}/edit` | The same form, to recompose it. |
@@ -434,6 +435,12 @@ Like a recipe, a dish is its owner's alone. It names its recipes and keeps
 nothing of them: each is shown as it now stands. A recipe that is deleted
 leaves the dishes it was part of, and a dish left with none stays, to be
 recomposed or deleted. Deleting a dish deletes none of its recipes.
+
+A generated list draws from the dishes only, so a recipe that is in none is
+told apart on the screen. Making a dish of it there sends the browser back
+with the recipe and the dish in the address (`made`, `dish`): the dish is
+read as the command left it and the recipe left out, while the tables are a
+moment behind.
 
 The form works without a script. It shows the recipes of the dish, a ticked
 box each, then the user's other recipes: the 24 most recent, or those a

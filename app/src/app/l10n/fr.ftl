@@ -162,6 +162,12 @@ dishes_new = Nouveau plat
 dishes_search_label = Nom d’un plat
 dishes_none = Vous n’avez pas encore de plat. Composez le premier à partir de vos recettes.
 dishes_none_found = Aucun plat n’est trouvé.
+dishes_show = Ce qui est affiché
+dishes_nothing = Un plat est fait de vos recettes, et une liste est tirée de vos plats. Écrivez votre première recette, ou importez-la d’un site que vous aimez.
+dishes_made = { $name } est maintenant un plat.
+dishes_apart_title = Pas encore dans un plat
+dishes_apart_text = Une liste générée est tirée de vos plats : ces recettes ne sortiront pas tant qu’elles ne font pas partie de l’un d’eux.
+dishes_apart_more = Il y en a d’autres : voir toutes les recettes
 dishes_more = Plus de plats
 
 dish_recipes = Recettes

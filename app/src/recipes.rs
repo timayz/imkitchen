@@ -381,6 +381,45 @@ pub async fn list_of(
     .await
 }
 
+/// The recipes of `owner_id` that are none of `held`, the most recent
+/// first, `limit` at most: only those `q` is found in when there is one.
+pub async fn apart_of(
+    db: &Db,
+    owner_id: &str,
+    q: Option<&str>,
+    held: &[String],
+    limit: i64,
+) -> anyhow::Result<Vec<RecipeRow>> {
+    let q = q.map(|q| like_contains(&search_key(q)));
+    let mut params = vec![
+        Value::Text(owner_id.to_owned()),
+        q.map_or(Value::Null, Value::Text),
+        Value::Integer(limit),
+    ];
+    let first = params.len() + 1;
+    params.extend(held.iter().cloned().map(Value::Text));
+    let places: Vec<String> = (first..first + held.len())
+        .map(|place| format!("?{place}"))
+        .collect();
+    // All but none.
+    let apart = match places.is_empty() {
+        true => String::new(),
+        false => format!("AND id NOT IN ({})", places.join(", ")),
+    };
+    db.fetch_all(
+        &format!(
+            "SELECT id, title, prep_minutes, cook_minutes, servings, file_id, created_at
+             FROM recipes
+             WHERE owner_id = ?1
+                AND (?2 IS NULL OR search LIKE ?2 ESCAPE '\\')
+                {apart}
+             ORDER BY created_at DESC, id DESC LIMIT ?3"
+        ),
+        params_from_iter(params),
+    )
+    .await
+}
+
 /// The recipe `id`, when it is one of `owner_id`'s, as its row holds it: a
 /// moment behind the commands. Someone else's is one that does not exist.
 pub async fn row_own(db: &Db, owner_id: &str, id: &str) -> anyhow::Result<Option<Recipe>> {
