@@ -412,6 +412,16 @@ export function App() {
                         ×
                       </text>
                     </view>
+                    <TextField
+                      id={`edit-ingredient-${index}-note`}
+                      label={t('recipe.ingredient.note')}
+                      placeholder={t('recipe.ingredient.note')}
+                      bare={true}
+                      value={row.note}
+                      onChange={(value) => (row.note = value)}
+                      maxlength={200}
+                      confirmType="next"
+                    />
                     {refused !== undefined && <text className="field__error">{refused}</text>}
                   </view>
                 );

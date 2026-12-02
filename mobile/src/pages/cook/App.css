@@ -92,8 +92,13 @@
   color: var(--color-ink);
 }
 
-.cook__name {
+.cook__named {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cook__name {
   font-family: var(--font-text);
   font-size: var(--text-lg);
   line-height: var(--leading-lg);

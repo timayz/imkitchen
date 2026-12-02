@@ -234,6 +234,7 @@ impl Api {
                     name: "flour".to_owned(),
                     quantity: Some(250.0),
                     unit: Some("g".to_owned()),
+                    note: None,
                 }],
                 instructions: vec![Instruction {
                     text: "Mix everything.".to_owned(),

@@ -149,7 +149,8 @@ async fn a_recipe_is_imported_from_any_site_that_describes_one() {
             "ingredients": [
                 { "name": "ripe bananas", "quantity": 3.0 },
                 { "name": "flour", "quantity": 1.5, "unit": "cups" },
-                { "name": "A pinch of salt" },
+                // Without its article.
+                { "name": "pinch of salt" },
             ],
             "instructions": [
                 { "text": "Mash the bananas.", "ingredients": [0] },
@@ -202,7 +203,7 @@ async fn a_recipe_is_imported_from_an_article_that_only_shows_it() {
     };
     // The steps that say a time have it as their timer.
     let steps = [
-        step("Citronnez les morceaux de poulet.", None, &[1]),
+        step("Citronnez les morceaux de poulet.", None, &[]),
         step(
             "Préparez la mixture aromatique en la hachant grossièrement.",
             None,
@@ -221,7 +222,7 @@ async fn a_recipe_is_imported_from_an_article_that_only_shows_it() {
         step(
             "Une fois chaude, incorporez les morceaux de poulet.",
             None,
-            &[1],
+            &[],
         ),
         step(
             "Faites colorer les morceaux sur feu vif, en déglaçant régulièrement avec le vin blanc.",
@@ -267,7 +268,8 @@ async fn a_recipe_is_imported_from_an_article_that_only_shows_it() {
             // ("Finition :"), nor the link under the list.
             "ingredients": [
                 one("dombrés", Some(400.0), Some("g")),
-                one("cuisses, soit 680 g de poulet", Some(3.0), None),
+                // What follows the comma is said of it, beside its name.
+                json!({ "name": "cuisses", "quantity": 3.0, "note": "soit 680 g de poulet" }),
                 one("Jus d’1 citron", None, None),
                 one("dés de tomates", Some(342.0), Some("g")),
                 one("vin blanc", Some(70.0), Some("ml")),

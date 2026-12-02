@@ -159,7 +159,12 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                                 <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
                                     (ingredient.amount)
                                 </span>
-                                <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                                <span class="min-w-0 wrap-break-word">
+                                    (ingredient.name)
+                                    if let Some(note) = ingredient.note {
+                                        <span class="small block" data-note="">(note)</span>
+                                    }
+                                </span>
                             </li>
                         }
                     </ul>
@@ -252,7 +257,12 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                                     <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
                                         (ingredient.amount)
                                     </span>
-                                    <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                                    <span class="min-w-0 wrap-break-word">
+                                        (ingredient.name)
+                                        if let Some(note) = ingredient.note {
+                                            <span class="small block" data-note="">(note)</span>
+                                        }
+                                    </span>
                                 </li>
                             }
                         </ul>

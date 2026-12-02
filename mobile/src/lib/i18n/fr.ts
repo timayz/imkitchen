@@ -53,10 +53,11 @@ export const fr: Record<MessageKey, string> = {
   'recipe.prep_minutes': 'Prépa. (min)',
   'recipe.cook_minutes': 'Cuisson (min)',
   'recipe.ingredients.hint':
-    'Un ingrédient par ligne : combien, dans quelle unité, et ce que c’est. Une ligne laissée vide n’est pas gardée.',
+    'Un ingrédient par ligne : combien, dans quelle unité, ce que c’est et, si vous voulez, comment il est préparé. Une ligne laissée vide n’est pas gardée.',
   'recipe.ingredient.quantity': 'Qté',
   'recipe.ingredient.unit': 'Unité',
   'recipe.ingredient.name': 'Ingrédient',
+  'recipe.ingredient.note': 'Précision (haché, en dés…)',
   'recipe.ingredient.add': 'Ajouter un ingrédient',
   'recipe.instructions.hint':
     'Une étape par ligne, dans l’ordre où elles se font, chacune avec les minutes à attendre une fois faite quand il y a quelque chose à attendre.',

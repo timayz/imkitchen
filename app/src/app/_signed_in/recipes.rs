@@ -93,6 +93,9 @@ pub(crate) struct Taken {
     /// ("salt").
     pub(crate) amount: Option<String>,
     pub(crate) name: String,
+    /// What is said of it beside its name ("finely chopped"), when
+    /// something is.
+    pub(crate) note: Option<String>,
 }
 
 impl Taken {
@@ -131,6 +134,7 @@ pub(crate) fn taken(ingredients: &[Ingredient], written: i64, cooked: i64) -> Ve
             Taken {
                 amount: Some(amount.join(" ")).filter(|amount| !amount.is_empty()),
                 name: ingredient.name.clone(),
+                note: ingredient.note.clone(),
             }
         })
         .collect()
@@ -710,7 +714,12 @@ async fn page_of(
                                 <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
                                     (ingredient.amount)
                                 </span>
-                                <span class="min-w-0 wrap-break-word">(ingredient.name)</span>
+                                <span class="min-w-0 wrap-break-word">
+                                    (ingredient.name)
+                                    if let Some(note) = ingredient.note {
+                                        <span class="small block" data-note="">(note)</span>
+                                    }
+                                </span>
                             </li>
                         }
                     </ul>

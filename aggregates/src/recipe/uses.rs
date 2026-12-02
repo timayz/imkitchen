@@ -67,8 +67,10 @@ const MEASURES: [&str; 40] = [
     "juice",
 ];
 
-/// The words of the name of an ingredient that say what it is.
-fn naming(name: &str) -> Vec<String> {
+/// The words of the name of an ingredient that say what it is: "tomate",
+/// "mure" for "des tomates bien mûres" ("bien" says something too, to
+/// nobody's harm). None for a name that names nothing ("de la", "2").
+pub fn naming(name: &str) -> Vec<String> {
     words(name)
         .into_iter()
         .filter(|word| word.chars().count() >= SHORTEST)

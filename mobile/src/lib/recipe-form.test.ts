@@ -16,7 +16,10 @@ const soup: Recipe = {
   id: 'r1',
   title: 'Soup',
   description: 'Warm.',
-  ingredients: [{ name: 'water', quantity: 1.5, unit: 'l' }, { name: 'salt' }],
+  ingredients: [
+    { name: 'water', quantity: 1.5, unit: 'l' },
+    { name: 'salt', note: 'to taste' },
+  ],
   instructions: [{ text: 'Boil.', timer_minutes: 10 }, { text: 'Serve.' }],
   prep_minutes: 5,
   cook_minutes: 0,
@@ -105,8 +108,8 @@ describe('bodyOf', () => {
       title: 'Soup',
       description: 'Warm.',
       ingredients: [
-        { name: 'water', quantity: 1.5, unit: 'l' },
-        { name: 'salt', quantity: undefined, unit: '' },
+        { name: 'water', quantity: 1.5, unit: 'l', note: '' },
+        { name: 'salt', quantity: undefined, unit: '', note: 'to taste' },
       ],
       instructions: [
         { text: 'Boil.', timer_minutes: 10 },
@@ -146,7 +149,7 @@ describe('bodyOf', () => {
     form.ingredients = [blankIngredient(), flour, blankIngredient()];
     form.steps = [blankStep(), blankStep(), bake];
     const sent = bodyOf(form);
-    expect(sent.body.ingredients).toEqual([{ name: 'flour', quantity: 250, unit: 'g' }]);
+    expect(sent.body.ingredients).toEqual([{ name: 'flour', quantity: 250, unit: 'g', note: '' }]);
     expect(sent.body.instructions).toEqual([{ text: 'Bake.', timer_minutes: 25 }]);
     expect(sent.ingredientKeys).toEqual([flour.key]);
     expect(sent.stepKeys).toEqual([bake.key]);
@@ -155,7 +158,9 @@ describe('bodyOf', () => {
   it('sends a row that only holds a part of itself, for the api to refuse', () => {
     const form = emptyForm();
     form.ingredients = [{ ...blankIngredient(), quantity: 'two' }];
-    expect(bodyOf(form).body.ingredients).toEqual([{ name: '', quantity: 'two', unit: '' }]);
+    expect(bodyOf(form).body.ingredients).toEqual([
+      { name: '', quantity: 'two', unit: '', note: '' },
+    ]);
   });
 });
 

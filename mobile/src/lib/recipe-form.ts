@@ -22,6 +22,8 @@ export interface IngredientRow {
   quantity: string;
   unit: string;
   name: string;
+  /** What is said of it beside its name, empty for nothing. */
+  note: string;
 }
 
 export interface StepRow {
@@ -49,7 +51,7 @@ export interface RecipeForm {
 let lastKey = 0;
 
 export function blankIngredient(): IngredientRow {
-  return { key: ++lastKey, quantity: '', unit: '', name: '' };
+  return { key: ++lastKey, quantity: '', unit: '', name: '', note: '' };
 }
 
 export function blankStep(): StepRow {
@@ -86,6 +88,7 @@ export function formOf(recipe: Recipe): RecipeForm {
     quantity: typedQuantity(one.quantity),
     unit: one.unit ?? '',
     name: one.name,
+    note: one.note ?? '',
   }));
   const steps = recipe.instructions.map((one) => ({
     key: ++lastKey,
@@ -136,7 +139,9 @@ export interface Sent {
 
 /** The body of `POST /v1/recipes` and of `PUT /v1/recipes/{id}`. */
 export function bodyOf(form: RecipeForm): Sent {
-  const ingredients = form.ingredients.filter((row) => !blank(row.quantity, row.unit, row.name));
+  const ingredients = form.ingredients.filter(
+    (row) => !blank(row.quantity, row.unit, row.name, row.note)
+  );
   const steps = form.steps.filter((row) => !blank(row.text, row.timerMinutes));
   return {
     body: {
@@ -146,6 +151,7 @@ export function bodyOf(form: RecipeForm): Sent {
         name: row.name,
         quantity: real(row.quantity),
         unit: row.unit,
+        note: row.note,
       })),
       instructions: steps.map((row) => ({
         text: row.text,

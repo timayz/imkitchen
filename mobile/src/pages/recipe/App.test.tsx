@@ -32,7 +32,7 @@ const soup = {
   ingredients: [
     { name: 'water', quantity: 1.5, unit: 'l' },
     { name: 'eggs', quantity: 2 },
-    { name: 'salt' },
+    { name: 'salt', note: 'to taste' },
   ],
   // The api says which ingredients a step names, by their place.
   instructions: [
@@ -85,7 +85,8 @@ describe('recipe', () => {
     expect(rows('.recipe__ingredient')).toEqual([
       ['1,5 l', 'water'],
       ['2', 'eggs'],
-      ['', 'salt'],
+      // And what is said of it, under its name.
+      ['', 'salt', 'to taste'],
     ]);
     const steps = [...find('recipe-instructions')!.querySelectorAll('.recipe__step-body')].map(
       (step) => [...step.querySelectorAll('text')].map((text) => text.textContent)

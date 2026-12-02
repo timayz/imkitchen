@@ -15,7 +15,7 @@ fn pancakes() -> Value {
         "title": "Pancakes",
         "description": "Easy and quick.",
         "ingredients": [
-            { "name": "flour", "quantity": 250.0, "unit": "g" },
+            { "name": "flour", "quantity": 250.0, "unit": "g", "note": "sifted" },
             { "name": "eggs", "quantity": 4.0 },
             { "name": "salt" },
         ],
@@ -187,6 +187,33 @@ async fn a_user_writes_reads_rewrites_and_deletes_a_recipe() {
         (StatusCode::NOT_FOUND, refusal("recipe_not_found"))
     );
     listed(&api, &token, "/v1/recipes", &[]).await;
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_ingredient_written_by_hand_is_saved_as_written() {
+    let (api, outbox, _node, _dir) = start().await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+
+    // Only an import takes a name apart: what its user typed is theirs.
+    let ingredients = json!([
+        { "name": "des tomates bien mûres, coupées en dés", "quantity": 2.0 },
+        { "name": "ail (haché)", "note": " en dernier " },
+        { "name": "sel", "note": "  " },
+    ]);
+    let recipe = json!({ "title": "Salad", "servings": 2, "ingredients": ingredients });
+    let id = write(&api, &token, recipe).await;
+    let (_, read) = api.get(&format!("/v1/recipes/{id}"), Some(&token)).await;
+    assert_eq!(
+        read["ingredients"],
+        json!([
+            { "name": "des tomates bien mûres, coupées en dés", "quantity": 2.0 },
+            { "name": "ail (haché)", "note": "en dernier" },
+            { "name": "sel" },
+        ]),
+        "a note without the blanks around it, none for a blank one"
+    );
 
     api.shutdown().await;
 }

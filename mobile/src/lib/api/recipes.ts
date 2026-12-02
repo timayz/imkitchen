@@ -35,6 +35,11 @@ export interface Ingredient {
   quantity?: number;
   /** What `quantity` counts ("g"); left out for the thing itself ("2 eggs"). */
   unit?: string;
+  /**
+   * What is said of it beside its name ("finely chopped"): shown next to
+   * it, no part of what the groceries know it by. Left out when nothing is.
+   */
+  note?: string;
 }
 
 /** One step of a recipe. */

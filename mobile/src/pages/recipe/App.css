@@ -70,8 +70,13 @@
   color: var(--color-ink);
 }
 
-.recipe__name {
+.recipe__named {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.recipe__name {
   font-family: var(--font-text);
   font-size: var(--text-lg);
   line-height: var(--leading-lg);

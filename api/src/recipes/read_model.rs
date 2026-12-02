@@ -174,6 +174,8 @@ struct Taken {
     quantity: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 impl From<Taken> for Ingredient {
@@ -182,6 +184,7 @@ impl From<Taken> for Ingredient {
             name: taken.name,
             quantity: taken.quantity,
             unit: taken.unit,
+            note: taken.note,
         }
     }
 }
@@ -271,6 +274,7 @@ impl<E: Executor> Snapshot<E> for Listed {
                 name: one.name.to_owned(),
                 quantity: one.quantity,
                 unit: one.unit.to_owned(),
+                note: one.note.to_owned(),
             })
             .collect();
         let item_ids: Vec<String> = self.ingredients.iter().map(id_of).collect();
