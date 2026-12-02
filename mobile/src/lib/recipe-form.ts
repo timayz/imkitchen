@@ -1,4 +1,5 @@
-import type { Recipe, RecipeBody, Typed } from './api/recipes.js';
+import type { Recipe, RecipeBody, RecipeImage, Typed } from './api/recipes.js';
+import type { Picture } from './picture.js';
 
 /**
  * The form a recipe is written with, as it is typed: every field is text.
@@ -8,6 +9,11 @@ import type { Recipe, RecipeBody, Typed } from './api/recipes.js';
  * What was typed goes to the api as it was typed: a number it cannot read
  * as one is sent as the text it is, for the api to refuse. The app decides
  * nothing of what a recipe may hold.
+ *
+ * A step may show a picture. The row of a step that has one holds what the
+ * recipe knows it by, which is sent back so that the step keeps it wherever
+ * its row then stands. A picture chosen for a step is not part of the body:
+ * it is sent once the recipe is written, to the place the step then has.
  */
 
 export interface IngredientRow {
@@ -22,6 +28,12 @@ export interface StepRow {
   key: number;
   text: string;
   timerMinutes: string;
+  /** What the recipe knows the picture of the step by; empty without one. */
+  imageId: string;
+  /** That picture, to show it. */
+  image?: RecipeImage;
+  /** The picture chosen in its place, not sent yet. */
+  picture: Picture | null;
 }
 
 export interface RecipeForm {
@@ -41,7 +53,7 @@ export function blankIngredient(): IngredientRow {
 }
 
 export function blankStep(): StepRow {
-  return { key: ++lastKey, text: '', timerMinutes: '' };
+  return { key: ++lastKey, text: '', timerMinutes: '', imageId: '', picture: null };
 }
 
 /**
@@ -79,6 +91,9 @@ export function formOf(recipe: Recipe): RecipeForm {
     key: ++lastKey,
     text: one.text,
     timerMinutes: one.timer_minutes === undefined ? '' : String(one.timer_minutes),
+    imageId: one.image_id ?? '',
+    image: one.image,
+    picture: null,
   }));
   return {
     title: recipe.title,
@@ -135,6 +150,7 @@ export function bodyOf(form: RecipeForm): Sent {
       instructions: steps.map((row) => ({
         text: row.text,
         timer_minutes: whole(row.timerMinutes),
+        image_id: row.imageId === '' ? undefined : row.imageId,
       })),
       prep_minutes: whole(form.prepMinutes),
       cook_minutes: whole(form.cookMinutes),

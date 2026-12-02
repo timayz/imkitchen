@@ -118,6 +118,27 @@ describe('bodyOf', () => {
     });
   });
 
+  it('has a step keep its picture by what the recipe knows it by', () => {
+    const image = {
+      small: { url: '/v1/images/400/s.webp', width: 400, height: 300 },
+      large: { url: '/v1/images/1200/s.webp', width: 1200, height: 900 },
+    };
+    const pictured = { text: 'Serve.', image, image_id: 'use-1' };
+    const form = formOf({ ...soup, instructions: [soup.instructions[0]!, pictured] });
+    expect(form.steps.map(({ imageId, image, picture }) => [imageId, image, picture])).toEqual([
+      ['', undefined, null],
+      ['use-1', image, null],
+    ]);
+    // Wherever its row stands, and not once it was taken off.
+    form.steps.reverse();
+    expect(bodyOf(form).body.instructions).toEqual([
+      { text: 'Serve.', image_id: 'use-1' },
+      { text: 'Boil.', timer_minutes: 10 },
+    ]);
+    form.steps[0]!.imageId = '';
+    expect(bodyOf(form).body.instructions[0]).toEqual({ text: 'Serve.' });
+  });
+
   it('leaves the blank rows out and says which row each one sent is', () => {
     const form = emptyForm();
     const flour = { ...blankIngredient(), name: 'flour', quantity: '250', unit: 'g' };

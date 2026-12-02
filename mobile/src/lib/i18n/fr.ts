@@ -63,6 +63,7 @@ export const fr: Record<MessageKey, string> = {
   'recipe.instruction': 'Étape %{number}',
   'recipe.instruction.timer': 'Minuteur (min)',
   'recipe.instruction.add': 'Ajouter une étape',
+  'recipe.instruction.picture.choose': 'Ajouter une photo à cette étape',
   'recipe.row.remove': 'Retirer cette ligne',
   'recipe.picture': 'Photo',
   'recipe.picture.choose': 'Choisir une photo',

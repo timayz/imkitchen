@@ -96,6 +96,23 @@ describe('recipe', () => {
       ['Serve.'],
     ]);
     expect(find('recipe-step-1-uses')).toBeNull();
+    expect(find('recipe-step-0-image')).toBeNull();
+  });
+
+  it('shows the picture of a step with the step', async () => {
+    const image = {
+      small: { url: '/v1/images/400/s.webp', width: 400, height: 300 },
+      large: { url: '/v1/images/1200/s.webp', width: 1200, height: 900 },
+    };
+    const served = { text: 'Serve.', image, image_id: 'use-1' };
+    const pictured = { ...soup, instructions: [soup.instructions[0]!, served] };
+    fetchMock.mockResolvedValue(answer(200, pictured));
+    render(<App />);
+    await waitFor(() => expect(find('recipe-title')).not.toBeNull());
+    expect(find('recipe-step-0-image')).toBeNull();
+    expect(find('recipe-step-1-image')!.getAttribute('src')).toBe(
+      'http://api.test/v1/images/1200/s.webp'
+    );
   });
 
   it('shows the shape of the recipe until it is read', async () => {

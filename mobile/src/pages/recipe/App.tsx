@@ -289,6 +289,14 @@ export function App() {
                             {t('recipe.here')}
                           </text>
                         )}
+                        {step.image && (
+                          <image
+                            id={`recipe-step-${index}-image`}
+                            className="recipe__step-photo"
+                            src={imageUrl(step.image.large)}
+                            mode="aspectFill"
+                          />
+                        )}
                         <text className="recipe__text">{step.text}</text>
                         <Uses
                           id={`recipe-step-${index}-uses`}
