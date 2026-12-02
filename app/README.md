@@ -102,6 +102,7 @@ when topcoat moves its own.
 | `src/app/_signed_in/dishes.rs`, `src/app/_signed_in/dishes/` | The dishes: the list, a dish, and the form one is composed and recomposed with. |
 | `src/app/_signed_in/kitchen.rs`, `src/app/_signed_in/kitchen/` | The kitchen, the screen that holds the list: its meals, generating it, and where a meal is picked by hand. |
 | `src/app/_signed_in/groceries.rs`, `src/app/_signed_in/groceries.js` | The groceries: what the list takes, and the items checked in the shop, with the script that checks them without reloading. |
+| `src/app/_signed_in/groceries/aisles.rs`, `src/app/_signed_in/groceries/_place.rs` | The aisles a user sorts their groceries into, and the page an item is put in one from. |
 | `src/app/_signed_in/settings.rs` | The settings: how the list is generated, the language, the tutorial, and the account. |
 | `src/app/_signed_in/tutorial.rs` | The tutorial: its steps on its page, the one the reader is at above the other pages, and skipping it. |
 | `src/app/auth.rs`, `src/app/auth/` | What a visitor is shown, under `/auth`: signing in, registering, a forgotten password, and signing out. |
@@ -112,7 +113,7 @@ when topcoat moves its own.
 | `src/session.rs` | What a browser keeps of its session: the two cookies, and the one of a command just handed. |
 | `src/accounts.rs` | Who the sessions sign in, as the api last said: remembered a moment. |
 | `src/events.rs` | The connection to the api's events. |
-| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/settings.rs`, `src/tutorial.rs` | The read models: the subscription of each and what the pages read from it. |
+| `src/recipes.rs`, `src/dishes.rs`, `src/list.rs`, `src/groceries.rs`, `src/aisles.rs`, `src/settings.rs`, `src/tutorial.rs` | The read models: the subscription of each and what the pages read from it. |
 | `src/subscriptions.rs` | Every subscription app runs. |
 | `src/db.rs` | The store and the migrations of its tables. |
 | `Dockerfile`, `builder.Dockerfile`, `helm/` | The image and the chart app is deployed with. |
@@ -418,6 +419,24 @@ the page says so. An item the list no longer calls for, checked from a page
 read before, sends the browser to the groceries as they now stand
 (`?done=changed`). A page left open does not follow what another device
 says: it is read again for that.
+
+### Aisles
+
+A user sorts their groceries into aisles of their own, those of the store
+they shop at (`/groceries/aisles`): they make them, rename them, remove them
+and move each one place earlier or later, every one a form that posts a
+command of the api's (`/v1/groceries/aisles`) and sends the browser back to
+the aisles. app follows them into `aisles` (`src/aisles.rs`), one row per
+user: the aisles in order, and the aisle of what was put in one.
+
+Who has aisles reads the groceries aisle by aisle, in their order, each
+under its name, and last what is in no aisle; an aisle the list takes
+nothing of is not shown, and inside one the items come by name, checked or
+not. Each item then leads to `/groceries/{id}/aisle`, where every aisle is a
+button: the item is put in one once, for every list that calls for it,
+whatever it is counted in. With no aisle at all the groceries are the one
+list they were. None of it needs a script, and the script of the groceries
+checks an item wherever it is shown.
 
 ## Dishes
 

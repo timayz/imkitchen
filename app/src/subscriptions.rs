@@ -32,6 +32,11 @@ pub async fn start(executor: &Executor, db: &Db) -> Result<Vec<Subscription>> {
             .start(executor)
             .await
             .context("cannot start the groceries subscription")?,
+        crate::aisles::subscription(db.clone())
+            .supervised()
+            .start(executor)
+            .await
+            .context("cannot start the aisles subscription")?,
         crate::settings::subscription(db.clone())
             .supervised()
             .start(executor)
@@ -74,6 +79,12 @@ pub async fn run_once(executor: &Executor, db: &Db) -> Result<()> {
                 .run_once(executor)
                 .await
                 .context("cannot run the groceries subscription")
+        },
+        async {
+            crate::aisles::subscription(db.clone())
+                .run_once(executor)
+                .await
+                .context("cannot run the aisles subscription")
         },
         async {
             crate::settings::subscription(db.clone())

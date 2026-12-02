@@ -2,6 +2,7 @@
 
 use evento::Aggregate;
 
+use crate::aisles::Aisles;
 use crate::contact::ContactMessage;
 use crate::groceries::Groceries;
 use crate::identity::{AccountInvitation, Session, User};
@@ -67,12 +68,14 @@ impl Sidecar {
             ],
             // What a user reads in app: their recipes, the plats they
             // compose of them, their list, what they say of its groceries,
-            // their settings and how far they are through the tutorial.
+            // the aisles they sort them into, their settings and how far
+            // they are through the tutorial.
             Sidecar::App => vec![
                 Recipe::aggregate_type(),
                 Plat::aggregate_type(),
                 List::aggregate_type(),
                 Groceries::aggregate_type(),
+                Aisles::aggregate_type(),
                 Settings::aggregate_type(),
                 Tutorial::aggregate_type(),
             ],

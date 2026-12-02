@@ -18,6 +18,7 @@
 //! visitor, and `/_app`, what is not a page ([`assets`], the health).
 
 pub mod accounts;
+pub mod aisles;
 pub mod api;
 pub mod app;
 pub mod assets;
