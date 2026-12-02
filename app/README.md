@@ -97,13 +97,13 @@ when topcoat moves its own.
 | Path | Contents |
 | --- | --- |
 | `src/app.rs` | The router, the language of a page and the document every page is in. |
-| `src/app/_signed_in.rs`, `src/app/_signed_in/` | What a signed-in user reads: who is let through, the layout and its navigation, the home, each screen at the address of its module. |
+| `src/app/_signed_in.rs`, `src/app/_signed_in/` | What a signed-in user reads: who is let through, the layout and its navigation, each screen at the address of its module, `/` leading to the kitchen. |
 | `src/app/_signed_in/recipes.rs`, `src/app/_signed_in/recipes/` | The recipes: the list, a recipe, the form one is written and rewritten with, the import, and the cooking screen with its script (`cook.js`). |
 | `src/app/_signed_in/dishes.rs`, `src/app/_signed_in/dishes/` | The dishes: the list, a dish, and the form one is composed and recomposed with. |
-| `src/app/_signed_in/list.rs`, `src/app/_signed_in/list/` | The list: its meals, generating it, and where a meal is picked by hand. |
+| `src/app/_signed_in/kitchen.rs`, `src/app/_signed_in/kitchen/` | The kitchen, the screen that holds the list: its meals, generating it, and where a meal is picked by hand. |
 | `src/app/_signed_in/groceries.rs`, `src/app/_signed_in/groceries.js` | The groceries: what the list takes, and the items checked in the shop, with the script that checks them without reloading. |
 | `src/app/_signed_in/settings.rs` | The settings: how the list is generated, the language, the tutorial, and the account. |
-| `src/app/_signed_in/tutorial.rs` | The tutorial: its steps on the home, the one the reader is at above the other pages, and skipping it. |
+| `src/app/_signed_in/tutorial.rs` | The tutorial: its steps on its page, the one the reader is at above the other pages, and skipping it. |
 | `src/app/auth.rs`, `src/app/auth/` | What a visitor is shown, under `/auth`: signing in, registering, a forgotten password, and signing out. |
 | `src/app/_app.rs`, `src/app/_app/` | What is not a page, under `/_app`: the health, and what a browser installs app and reads it without network with (`_installed.rs`: the web manifest, the service worker `worker.js`, the page it shows without a copy, and `keep.js`, which registers it). |
 | `src/assets.rs` | The assets (the stylesheet, the scripts of the cooking screen, of the groceries and of what registers the service worker), served under `/_app/assets`. |
@@ -153,9 +153,10 @@ the two, or the gateway hands it to www.
 
 ## Screens and layout
 
-`/` is the home. Each screen of the application has a module under
-`src/app/_signed_in/` and is at its address: `/recipes`, `/dishes`, `/list`,
-`/groceries`, `/settings`.
+Each screen of the application has a module under `src/app/_signed_in/`
+and is at its address: `/kitchen`, `/recipes`, `/dishes`, `/groceries`,
+`/settings`. The kitchen holds the list: it is the screen opened most, so
+it comes first, and it is where `/`, signing in and the name of app lead.
 
 One layout (`signed_in` in `src/app/_signed_in.rs`) serves the desktop and
 the phone. The navigation between the screens is a bar that stays at the
@@ -163,7 +164,7 @@ bottom of a phone, and from Tailwind's `md` up a column that stays beside
 the page. It is the same links either way, and the screen being read says
 so (`aria-current`). Signing out is beside it. While the reader goes
 through the tutorial, the step they are at is above every page but the
-home (see [Tutorial](#tutorial)).
+tutorial's own (see [Tutorial](#tutorial)).
 
 A screen added under `src/app/_signed_in/` is also added to `screens` in
 `src/app/_signed_in.rs`, which is what the navigation lists.
@@ -181,7 +182,7 @@ A page is read in the language its reader set (`/settings`), on every
 device they sign in on. For who set none, and for a visitor, it is the
 language the browser prefers (`Accept-Language`) among those app speaks,
 English otherwise. The address of a page is the same in each. A page
-names a sentence by its key, `t!(home_title)`. A language is spoken once it
+names a sentence by its key, `t!(list_title)`. A language is spoken once it
 has a file in `src/app/l10n/`. `make l10n` tells a key a language lacks, a
 sentence no page uses and an argument a page does not give.
 
@@ -347,7 +348,7 @@ in: the script words nothing.
 app is installed from the browser, on a phone as on a desktop: every page
 names a web manifest (`/_app/manifest.webmanifest`) with the icons of the
 design (`imkitchen_design::web::INSTALLED`, drawn by `make icons`). Once
-installed it opens on the home, in a window of its own.
+installed it opens on the kitchen, in a window of its own.
 
 A recipe is cooked in a kitchen and the groceries are read in a shop, where
 the network comes and goes. The pages of a signed-in user register a
@@ -451,13 +452,13 @@ people; the same one may be on the list more than once.
 
 | Address | What it is |
 | --- | --- |
-| `/list` | The list: each meal leading to its recipe or its dish, with what replaces it and what takes it off, and the way to generating the list. |
-| `/list/generate` | Where the list is generated: how many meals and for how many people, and what is replaced. |
-| `/list/add` | Where a meal is picked by hand, to go after the others. |
-| `/list/{entry}/replace` | The same page, for a meal that takes the place of another. |
+| `/kitchen` | The list: each meal leading to its recipe or its dish, with what replaces it and what takes it off, and the way to generating the list. |
+| `/kitchen/generate` | Where the list is generated: how many meals and for how many people, and what is replaced. |
+| `/kitchen/add` | Where a meal is picked by hand, to go after the others. |
+| `/kitchen/{entry}/replace` | The same page, for a meal that takes the place of another. |
 
 Generating replaces what the list holds, so no tap on the list does it:
-`/list/generate` asks first. It takes how many meals and for how many
+`/kitchen/generate` asks first. It takes how many meals and for how many
 people, as the settings say until another number is typed, for this once
 (the settings stay as they are), and over a list that holds meals it says
 how many are replaced, and that the groceries follow. Its form posts to
@@ -500,8 +501,8 @@ own and saved as a whole by a command of the api's:
 
 Once a part is set the browser is sent back to `/settings?done=…`, which
 says so; what the api refuses is said in the form it was asked of. The
-tutorial started over is the exception: the browser is sent to the home,
-where its first step is.
+tutorial started over is the exception: the browser is sent to
+`/tutorial`, where its first step is.
 
 The settings are the user's on every device: app follows them into its
 store, and a user who set nothing has the defaults the api has
@@ -521,7 +522,7 @@ each done by what it asks, with their own recipes:
 | A recipe | writing one, or importing one | `/recipes/new`, `/recipes/import` |
 | A dish | composing one | `/dishes/new` |
 | The settings | changing how the list is generated, or the language | `/settings` |
-| The list | generating it, or adding a meal by hand | `/list`, `/list/add` |
+| The list | generating it, or adding a meal by hand | `/kitchen`, `/kitchen/add` |
 | The groceries | checking an item, or unchecking one | `/groceries` |
 
 How far a user is is the api's (`/v1/tutorial`, `api/README.md`), which
@@ -529,11 +530,11 @@ notes each step a moment after the command that does it, wherever it was
 made from. app follows it into its store (`src/tutorial.rs`): who leaves
 finds it where they left it, here or on another device.
 
-- The home shows every step, those done and the one the user is at (the
+- `/tutorial` shows every step, those done and the one the user is at (the
   first ahead, in the order above), each leading to where it is done. The
   steps are done in any order.
 - Every other page shows the step the user is at above it, with the way to
-  where it is done and to the home.
+  where it is done and to `/tutorial`.
 - A page that posts a command doing a step also waits for the api to have
   noted the step before it sends the browser on (`tutorial::noted`), so
   the next page leads to the next step. Only while the step is ahead of
@@ -543,9 +544,10 @@ finds it where they left it, here or on another device.
   a few times, further apart each time, for two seconds at most.
 - With the script of the groceries, the step shown above them goes away
   once an item is checked, the page not being read again.
-- The home skips it (`POST /tutorial/skip`), and the settings skip it and
-  start it over. Skipped, no page shows it; the steps done stay done. Once
-  every step is done the home says so, and closing it skips it.
+- Its page skips it (`POST /tutorial/skip`), and the settings skip it and
+  start it over. Skipped, no page shows it, and `/tutorial` leads to the
+  kitchen; the steps done stay done. Once every step is done its page says
+  so, and closing it skips it.
 - Started over, no step is done, whatever the user already has: each is
   done again by the next command that does it.
 

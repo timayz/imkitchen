@@ -62,7 +62,7 @@ pub struct Manifest {
     id: &'static str,
     name: &'static str,
     short_name: &'static str,
-    start_url: &'static str,
+    start_url: String,
     scope: &'static str,
     display: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,7 +81,7 @@ struct Icon {
     purpose: &'static str,
 }
 
-/// The web manifest. app opens on the home, in a window of its own, drawn
+/// The web manifest. app opens on the kitchen, in a window of its own, drawn
 /// on the paper while it does.
 #[route(GET "./manifest.webmanifest")]
 pub async fn manifest(cx: &Cx) -> Result<([(HeaderName, HeaderValue); 1], Json<Manifest>)> {
@@ -106,7 +106,7 @@ pub async fn manifest(cx: &Cx) -> Result<([(HeaderName, HeaderValue); 1], Json<M
             id: "/",
             name: "imkitchen",
             short_name: "imkitchen",
-            start_url: "/",
+            start_url: href!(_signed_in::kitchen::show).resolve(cx).to_string(),
             scope: "/",
             display: "standalone",
             background_color: paper.clone(),
@@ -181,7 +181,7 @@ pub async fn offline(cx: &Cx) -> Result<impl View> {
                 <p class="state-text">(t!(offline_text))</p>
                 <p class="mt-2 flex flex-wrap justify-center gap-3">
                     <a class="btn" href="">(t!(offline_again))</a>
-                    <a class="btn btn-quiet" href=(href!(_signed_in::home))>(t!(not_found_home))</a>
+                    <a class="btn btn-quiet" href=(href!(_signed_in::kitchen::show))>(t!(back_to_kitchen))</a>
                 </p>
             </div>
         </main>

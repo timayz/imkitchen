@@ -43,15 +43,10 @@ auth_failed = Ce n’est pas possible pour le moment. Réessayez dans un instant
 
 command_failed = Ce n’est pas possible pour le moment. Réessayez dans un instant.
 
-## The home
-
-home_title = Votre cuisine
-home_text = Vos recettes, les plats que vous composez avec, votre liste de la semaine et ses courses.
-home_latest = Vos dernières recettes
-home_all_recipes = Toutes les recettes
-
 ## The tutorial
 
+tutorial_meta_title = Tutoriel — imkitchen
+tutorial_heading = Tutoriel
 tutorial_title = Pour commencer
 tutorial_text = Cinq étapes à travers imkitchen, faites avec vos propres recettes, dans l’ordre que vous voulez. Partez quand vous voulez : imkitchen se souvient où vous en êtes, sur tous vos appareils.
 tutorial_done_title = Vous avez fait le tutoriel
@@ -322,7 +317,7 @@ cook_choose = Quelle recette cuisinez-vous ?
 
 not_found_title = Cette page n’existe pas
 not_found_text = Son adresse a peut-être changé, ou n’en a jamais été une.
-not_found_home = Retour à l’accueil
+back_to_kitchen = Retour à la cuisine
 
 ## Without network
 

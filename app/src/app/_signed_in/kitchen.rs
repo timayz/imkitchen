@@ -1,7 +1,7 @@
-//! `/list`: the meals who reads the page plans to cook, in the order they
-//! were planned. The list is generated at `/list/generate`, drawn by the
+//! `/kitchen`: the meals who reads the page plans to cook, in the order they
+//! were planned. The list is generated at `/kitchen/generate`, drawn by the
 //! api as the settings say, or filled by hand: a meal is added at
-//! `/list/add` and replaced at `/list/{entry_id}/replace` ([`_pick`]), put
+//! `/kitchen/add` and replaced at `/kitchen/{entry_id}/replace` ([`_pick`]), put
 //! on it from the page of its recipe or of its dish ([`onto`]), and taken
 //! off from here.
 //!

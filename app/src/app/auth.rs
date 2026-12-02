@@ -94,17 +94,17 @@ impl Filled {
     }
 }
 
-/// Sends a browser that is signed in already to the home: it has nothing
+/// Sends a browser that is signed in already to the kitchen: it has nothing
 /// to do on these pages. A session the api ended is found out there.
 pub(crate) fn visitors_only(cx: &Cx) -> Result<()> {
     if session::kept(cx).is_some() {
-        return Err(see_other(href!(_signed_in::home).resolve(cx)).into());
+        return Err(see_other(href!(_signed_in::kitchen::show).resolve(cx)).into());
     }
     Ok(())
 }
 
 /// Hands what a form posted to the api. A session opened is kept on the
-/// browser, which is sent to the home; anything else is the form again.
+/// browser, which is sent to the kitchen; anything else is the form again.
 pub(crate) async fn attempt(cx: &Cx, doing: Doing, posted: Posted) -> Result<Filled> {
     let email = posted.email.trim().to_owned();
     let code = Some(posted.code.trim()).filter(|code| match doing {
@@ -151,7 +151,7 @@ pub(crate) async fn attempt(cx: &Cx, doing: Doing, posted: Posted) -> Result<Fil
                     expires_at: opened.expires_at,
                 },
             )?;
-            return Err(see_other(href!(_signed_in::home).resolve(cx)).into());
+            return Err(see_other(href!(_signed_in::kitchen::show).resolve(cx)).into());
         }
         Ok(SignIn::CodeSent) => Outcome::CodeSent,
         Err(CommandError::Refused(refusal)) => Outcome::Refused(refusal),

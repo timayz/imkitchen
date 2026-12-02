@@ -30,7 +30,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{Failure, account, asking, failed, fresh, list, tutorial};
+use super::{Failure, account, asking, failed, fresh, kitchen, tutorial};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::groceries::Grocery;
@@ -266,7 +266,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     <h2 class="state-title">(t!(groceries_none_title))</h2>
                     <p class="state-text">(t!(groceries_none))</p>
                     <p class="mt-2">
-                        <a class="btn" href=(href!(list::show))>(t!(groceries_fill))</a>
+                        <a class="btn" href=(href!(kitchen::show))>(t!(groceries_fill))</a>
                     </p>
                 </div>
             } else {

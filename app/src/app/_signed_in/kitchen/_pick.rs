@@ -1,5 +1,5 @@
-//! Where a meal is picked by hand: `/list/add` puts one on the list, after
-//! the others, and `/list/{entry_id}/replace` puts one in the place of
+//! Where a meal is picked by hand: `/kitchen/add` puts one on the list, after
+//! the others, and `/kitchen/{entry_id}/replace` puts one in the place of
 //! another.
 //!
 //! A meal is one of the dishes or of the recipes of who picks it, cooked
