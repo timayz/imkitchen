@@ -42,6 +42,8 @@ errors:
   list_full: Votre liste est pleine. Retirez un repas avant d'en ajouter un autre.
   nothing_to_generate: Il n'y a encore aucun plat pour générer une liste. Composez-en un d'abord.
   grocery_item_not_found: Cet article n'est pas dans vos courses.
+  aisle_not_found: Ce rayon n'existe pas.
+  aisles_full: Vous avez autant de rayons que possible. Supprimez-en un avant d'en créer un autre.
   page_unreachable: Cette page n'a pas pu être lue. Vérifiez son adresse.
   no_recipe_on_page: Aucune recette n'a été trouvée sur cette page.
   unsupported_image: Ce n'est pas une image que l'api accepte. Envoyez un JPEG, un PNG, un WebP ou un GIF.

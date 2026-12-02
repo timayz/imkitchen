@@ -2,16 +2,16 @@
 //!
 //! Deleting a user is one event on their stream (`timada_identity`), which
 //! ends their sessions and says nothing of what they kept. A saga follows
-//! it: their tutorial, their settings, their groceries and their list are
-//! deleted, then each of their plats and each of their recipes, as when
-//! they delete one themself. So every read model drops its rows, here and
+//! it: their tutorial, their settings, their groceries with the aisles
+//! they sorted them into and their list are deleted, then each of their
+//! plats and each of their recipes, as when they delete one themself. So every read model drops its rows, here and
 //! in the sidecars, and the pictures of the recipes are let go of the way
 //! they always are (`crate::images`): one another user also shows stays
 //! for them.
 //!
-//! What is under the id of the user (tutorial, settings, groceries, list)
-//! is deleted whether it was ever written or not, and takes nothing once
-//! deleted: a command of the user that was on its way finds it closed.
+//! What is under the id of the user (tutorial, settings, groceries,
+//! aisles, list) is deleted whether it was ever written or not, and takes
+//! nothing once deleted: a command of the user that was on its way finds it closed.
 //!
 //! The recipes and the plats are found in the tables of `db`, by owner. A
 //! recipe written while the account was being deleted comes by later; so

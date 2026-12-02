@@ -216,7 +216,11 @@ is in the next answer.
   "items": [
     { "id": "5e0f…", "name": "eggs", "quantity": 6, "checked": true },
     { "id": "9b1c…", "name": "flour", "unit": "g", "quantity": 530, "adjusted_quantity": 1000, "checked": false },
-    { "id": "c47a…", "name": "salt", "checked": false }
+    { "id": "c47a…", "name": "salt", "checked": false, "aisle_id": "01JD…" }
+  ],
+  "aisles": [
+    { "id": "01JD…", "name": "Épicerie" },
+    { "id": "01JE…", "name": "Crèmerie" }
   ]
 }
 ```
@@ -255,6 +259,36 @@ is in the next answer.
   how much is needed has it to buy again, as the list calls for it.
 - An item the list does not call for is refused
   (`grocery_item_not_found`).
+
+### Aisles
+
+A user sorts their groceries into aisles of their own, those of the store
+they shop at, in the order they walk it. Nothing is guessed from what an
+item is: a user who made no aisle has none, and an item is in no aisle
+until they put it in one.
+
+- `aisles` of `GET /v1/groceries` are all of them, in the user's order,
+  those nothing of the list is in too. An item says its own by `aisle_id`,
+  left out for one in no aisle. Items still come by name: showing them
+  aisle by aisle, and those in no aisle last, is for who reads them.
+- `POST /v1/groceries/aisles` makes one (`{ "name": "Épicerie" }`, 40
+  characters at most), after those there are, and answers it with its
+  `id`. A user has 30 at most (`aisles_full`). `PUT
+  /v1/groceries/aisles/{id}` renames it, `DELETE` removes it: what was in
+  it is in no aisle, and still to buy.
+- `PUT /v1/groceries/aisles` puts them in order: `{ "ids": ["01JE…",
+  "01JD…"] }`, first to last. An aisle left out comes after those named,
+  and an id that is no aisle's counts for nothing, so an order said without
+  knowing of an aisle made elsewhere still stands.
+- `PUT /v1/groceries/items/{id}/aisle` puts an item in an aisle
+  (`{ "aisle_id": "01JD…" }`), `DELETE` takes it out of any. Unlike a
+  check, it is not said of one list: the item is there on every list that
+  calls for it, whatever the amount. It is said of the name of the item,
+  whatever it is counted in: flour by weight and flour by the cup are two
+  items in the same aisle, and placing one places the other.
+- Each may be sent again, the same as it stands writes nothing. An aisle
+  the user does not have is refused (`aisle_not_found`), but for removing
+  it.
 
 ## Contact messages
 
