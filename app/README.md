@@ -298,8 +298,10 @@ read or written. One that was imported says nothing of where it came from,
 and is read, rewritten and deleted as one that was written.
 
 The form works without a script. An ingredient and a step are a row each,
-the rows left blank are left out, and "More rows" posts the form to get it
-back longer. It posts as `multipart/form-data`, the picture with it: the
+an ingredient with a note beside its name when there is something to say
+of it ("finely chopped"), shown under the name where the recipe is read and
+cooked. The rows left blank are left out, and "More rows" posts the form to
+get it back longer. It posts as `multipart/form-data`, the picture with it: the
 recipe is written first (`POST /v1/recipes`, `PUT /v1/recipes/{id}`), then
 its picture (`PUT /v1/recipes/{id}/image`). A picture the api refuses leaves
 the recipe written without it, and the form says both. app checks nothing of
@@ -412,8 +414,9 @@ release.
 ## Groceries
 
 `/groceries` is what the list takes, to be read in the shop: the ingredients
-of every meal, for as many as it is cooked for, the same thing in the same
-unit added up, by name. Nothing of it is kept: it is worked out at every
+of every meal, for as many as it is cooked for, the same thing added up
+whatever the case, the accents and the plural of its name and across the
+units of one kind, by name. Nothing of it is kept: it is worked out at every
 read from the list, the dishes and the recipes as app knows them
 (`src/groceries.rs`), the way the api works its own out
 (`imkitchen_aggregates::groceries::items`, which both call). So the

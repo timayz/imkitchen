@@ -143,6 +143,20 @@ recipe it gave or the word the import was refused with (`page_unreachable`,
 the events, to tell which sites are imported from and which the api fails
 to read. An import whose try could not be noted went as it went.
 
+An ingredient is read from the line its page writes: how much, in what
+unit, and its name. The name is what the ingredient is, for the groceries
+to merge it with the same thing of another recipe: the article it starts
+with leaves it ("des œufs frais" is "œufs frais"), and how it is prepared
+leaves it for the `note` of the ingredient, which is shown next to it and
+is no part of what the groceries know it by. That is what the line writes
+in parentheses ("ail (haché)" is "ail", noted "haché") and, for a line that
+gives an amount, after its first comma ("2 tomates bien mûres, coupées en
+dés" is 2 of "tomates bien mûres", noted "coupées en dés"). Only what is
+read for sure is cut: "sel, poivre" stays whole, and so does a name that
+would be left empty or without a word that names something. An ingredient
+a user writes is saved as written, with the `note` they give it (200
+characters at most).
+
 The pictures a page gives its steps come with them: the `image` of a
 `HowToStep` where the page describes its recipe to machines, the picture
 that stands before the text of a step where it only shows it, which is a
@@ -249,9 +263,9 @@ is in the next answer.
 ```json
 {
   "items": [
-    { "id": "5e0f…", "name": "eggs", "quantity": 6, "checked": true },
-    { "id": "9b1c…", "name": "flour", "unit": "g", "quantity": 530, "adjusted_quantity": 1000, "checked": false },
-    { "id": "c47a…", "name": "salt", "checked": false, "aisle_id": "01JD…" }
+    { "id": "5e0f…", "name": "Eggs", "placed_as": "egg", "quantity": 6, "checked": true },
+    { "id": "9b1c…", "name": "flour", "placed_as": "flour", "unit": "g", "quantity": 530, "adjusted_quantity": 1000, "checked": false },
+    { "id": "c47a…", "name": "salt", "placed_as": "salt", "checked": false, "aisle_id": "01JD…" }
   ],
   "aisles": [
     { "id": "01JD…", "name": "Épicerie" },
@@ -263,11 +277,18 @@ is in the next answer.
 - Every ingredient of a meal is scaled to the people the meal is cooked for
   (`servings` of its entry over those of the recipe); a plat is each of its
   recipes. Amounts are rounded to the thousandth.
-- The same thing is one item, of the sum, across the units of one kind:
+- The same thing is one item, of the sum, however its recipes spell it:
+  a name is the same whatever its case, its accents, its punctuation and
+  its plural, so "Tomates", "tomate" and "TOMATE" are one item, and
+  "Échalote" and "echalote" too. It is compared the way a step finds the
+  ingredients it names (`imkitchen_aggregates::recipe::name`). The item
+  is named as most of the recipes of the list spell it, the first of them
+  when they tie, never as it is compared.
+- It is one item across the units of one kind too:
   "500 g" and "0.5 kg" of flour are one item, and so are "1 c. à s." and
   "2 tbsp" of oil. The kinds are those of the units the import reads
-  (weights, volumes, ounces and pounds, spoons, pinches, cloves…); names
-  and units are the same whatever their case and their spacing. No kind is
+  (weights, volumes, ounces and pounds, spoons, pinches, cloves…); units
+  are the same whatever their case and their spacing. No kind is
   turned into another: "200 g" and "1 cup" of flour are two items. A unit
   that is not a known one adds up with itself alone. An ingredient no
   recipe gives an amount of ("salt") has no `quantity`.
@@ -276,8 +297,11 @@ is in the next answer.
   ("pincée", "tbsp") keeps the unit the first recipe that takes it wrote.
   `adjusted_quantity` is in that `unit` too, and so is what
   `PUT …/quantity` takes.
-- Items come by name. An item's `id` says what it is of and in what kind
-  of unit: it is the same whatever the list holds.
+- Items come by name. An item's `id` says what it is of, as its name is
+  compared, and in what kind of unit: it is the same whatever the list
+  holds. `placed_as` is what it is sorted as: the same for the same thing
+  whatever it is counted in, so a client knows which items go to an aisle
+  together. It is compared, not shown.
 - `PUT /v1/groceries/items/{id}/check` puts an item in the basket, `DELETE`
   takes it out. `PUT /v1/groceries/items/{id}/quantity` sets how much of it
   the user buys (`adjusted_quantity`, next to what the list calls for),
@@ -318,9 +342,10 @@ until they put it in one.
 - `PUT /v1/groceries/items/{id}/aisle` puts an item in an aisle
   (`{ "aisle_id": "01JD…" }`), `DELETE` takes it out of any. Unlike a
   check, it is not said of one list: the item is there on every list that
-  calls for it, whatever the amount. It is said of the name of the item,
-  whatever it is counted in: flour by weight and flour by the cup are two
-  items in the same aisle, and placing one places the other.
+  calls for it, whatever the amount. It is said of what the item is
+  sorted as (`placed_as`), whatever it is counted in and however it is
+  spelled: flour by weight and flour by the cup are two items in the same
+  aisle, and placing one places the other.
 - Each may be sent again, the same as it stands writes nothing. An aisle
   the user does not have is refused (`aisle_not_found`), but for removing
   it.
