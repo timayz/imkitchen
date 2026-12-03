@@ -381,6 +381,18 @@
     @apply min-h-6;
   }
 
+  .dense .tabs {
+    @apply inline-flex;
+  }
+
+  .dense .tabs .tab {
+    @apply min-h-9 flex-none px-3;
+  }
+
+  .dense .table td {
+    @apply py-2 align-middle;
+  }
+
   .dense .page {
     @apply max-w-6xl py-6 md:py-8;
   }

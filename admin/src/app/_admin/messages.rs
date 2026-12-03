@@ -131,7 +131,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main class="page">
             <h1 class="h1">"Messages"</h1>
-            <nav class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Which messages">
+            <nav class="tabs mt-4" aria-label="Which messages">
                 for (word, name, current, address) in tabs {
                     <a
                         class=(class!("tab", "tab-current" if current))
@@ -143,7 +143,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                     </a>
                 }
             </nav>
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>
@@ -166,7 +166,11 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                                         (excerpt(&message.message))
                                     </a>
                                 </td>
-                                <td>(status(message).1)</td>
+                                <td>
+                                    <span class=(class!("chip", "chip-warning" if status(message).0 == "open", "chip-done" if status(message).0 != "open"))>
+                                        (status(message).1)
+                                    </span>
+                                </td>
                             </tr>
                         }
                     </tbody>

@@ -133,31 +133,33 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 label: "Address or name",
                 kept: kept,
             )
-            <nav class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Which accounts">
-                for (word, name, current, address) in states {
-                    <a
-                        class=(class!("tab", "tab-current" if current))
-                        aria-current=(current.then_some("true"))
-                        data-state-filter=(word)
-                        href=(address)
-                    >
-                        (name)
-                    </a>
-                }
-            </nav>
-            <nav class="mt-2 flex flex-wrap gap-2 text-sm" aria-label="Which roles">
-                for (word, name, current, address) in roles {
-                    <a
-                        class=(class!("tab", "tab-current" if current))
-                        aria-current=(current.then_some("true"))
-                        data-role-filter=(word)
-                        href=(address)
-                    >
-                        (name)
-                    </a>
-                }
-            </nav>
-            <div class="table-scroll mt-6">
+            <div class="mt-4 flex flex-wrap gap-2">
+                <nav class="tabs" aria-label="Which accounts">
+                    for (word, name, current, address) in states {
+                        <a
+                            class=(class!("tab", "tab-current" if current))
+                            aria-current=(current.then_some("true"))
+                            data-state-filter=(word)
+                            href=(address)
+                        >
+                            (name)
+                        </a>
+                    }
+                </nav>
+                <nav class="tabs" aria-label="Which roles">
+                    for (word, name, current, address) in roles {
+                        <a
+                            class=(class!("tab", "tab-current" if current))
+                            aria-current=(current.then_some("true"))
+                            data-role-filter=(word)
+                            href=(address)
+                        >
+                            (name)
+                        </a>
+                    }
+                </nav>
+            </div>
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>
@@ -182,8 +184,14 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                                     </a>
                                 </td>
                                 <td>(user.account.as_str())</td>
-                                <td>(role_name(user.is_admin))</td>
-                                <td>(state_name(user.state()))</td>
+                                <td>
+                                    if user.is_admin {
+                                        <span class="chip">(role_name(true))</span>
+                                    } else {
+                                        <span class="text-ink-muted">(role_name(false))</span>
+                                    }
+                                </td>
+                                <td><span class=(state_chip(user.state()))>(state_name(user.state()))</span></td>
                                 <td>(when(user.registered_at))</td>
                                 <td>(user.last_sign_in_at.map(when).unwrap_or_default())</td>
                             </tr>
@@ -202,6 +210,16 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
 /// A role as an address and the api name it.
 fn role_word(admin: bool) -> &'static str {
     if admin { "admin" } else { "user" }
+}
+
+/// The chip a state is told with: what goes on in the teal, what waits in
+/// the sun, what is gone in the crimson.
+fn state_chip(state: State) -> &'static str {
+    match state {
+        State::Active => "chip chip-done",
+        State::Suspended => "chip chip-warning",
+        State::Deleted => "chip chip-danger",
+    }
 }
 
 /// A role, said to a person.
@@ -375,7 +393,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
             if sessions.is_empty() {
                 <p class="mt-4 text-sm text-ink-muted">"None."</p>
             } else {
-                <div class="table-scroll mt-6">
+                <div class="table-scroll mt-4">
                     <table class="table">
                         <thead>
                             <tr>
