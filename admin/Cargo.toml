@@ -1,6 +1,6 @@
 [package]
 name = "imkitchen-admin"
-version = "1.13.0"
+version = "2.0.0-alpha.1"
 edition.workspace = true
 authors.workspace = true
 
@@ -13,26 +13,20 @@ tracing-subscriber.workspace = true
 clap.workspace = true
 config.workspace = true
 topcoat = { workspace = true, features = ["anyhow", "asset", "compression", "cookie", "discover", "metadata", "router", "serve", "tailwind", "view"] }
-# The store of the read models, and the client of the api's listener.
 evento = { workspace = true, features = ["turso", "turso-fts", "remote"] }
 imkitchen-aggregates.workspace = true
-# The fonts of the design, served as assets of admin.
 imkitchen-design = { workspace = true, features = ["web"] }
-# What a user is, read from its events.
 timada-identity.workspace = true
 timada-core.workspace = true
 tokio-rustls.workspace = true
-# The client of the api, for who signs in.
 reqwest = { workspace = true, features = ["json"] }
 
 [build-dependencies]
 topcoat = { workspace = true, features = ["tailwind"] }
 
 [dev-dependencies]
-# The listener admin follows, as the api serves it.
 imkitchen-api = { path = "../api" }
 tempfile.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
-# Named by the code `#[evento::aggregate]` generates.
 bitcode.workspace = true

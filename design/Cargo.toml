@@ -1,16 +1,13 @@
 [package]
 name = "imkitchen-design"
-version = "1.13.0"
+version = "2.0.0-alpha.1"
 edition.workspace = true
 authors.workspace = true
 
 [features]
-# The fonts as assets of a topcoat application, and what its pages load
-# them with: www, admin and app.
 web = ["dep:topcoat"]
 
 [dependencies]
 serde.workspace = true
-# The tokens are read in the order they are written in.
 toml = { workspace = true, features = ["preserve_order"] }
 topcoat = { workspace = true, optional = true, features = ["asset", "view"] }

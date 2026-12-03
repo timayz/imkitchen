@@ -1,6 +1,6 @@
 [package]
 name = "imkitchen-www"
-version = "1.13.0"
+version = "2.0.0-alpha.1"
 edition.workspace = true
 authors.workspace = true
 
@@ -13,20 +13,16 @@ tracing-subscriber.workspace = true
 clap.workspace = true
 config.workspace = true
 topcoat = { workspace = true, features = ["anyhow", "asset", "compression", "discover", "l10n-fluent", "metadata", "router", "serve", "sitemap", "tailwind", "view"] }
-# The store of the read models, and the client of the api's listener.
 evento = { workspace = true, features = ["turso", "remote"] }
 imkitchen-aggregates.workspace = true
-# The fonts of the design, served as assets of www.
 imkitchen-design = { workspace = true, features = ["web"] }
 timada-core.workspace = true
 tokio-rustls.workspace = true
-# The client of the api's commands.
 reqwest = { workspace = true, features = ["json"] }
 
 [build-dependencies]
 topcoat = { workspace = true, features = ["tailwind"] }
 
 [dev-dependencies]
-# The listener www follows, as the api serves it.
 imkitchen-api = { path = "../api" }
 tempfile.workspace = true

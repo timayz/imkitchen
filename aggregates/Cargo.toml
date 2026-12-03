@@ -1,6 +1,6 @@
 [package]
 name = "imkitchen-aggregates"
-version = "1.13.0"
+version = "2.0.0-alpha.1"
 edition.workspace = true
 authors.workspace = true
 
@@ -9,5 +9,4 @@ evento.workspace = true
 bitcode.workspace = true
 timada-identity.workspace = true
 timada-core.workspace = true
-# The id of a grocery item, the same to the api and to app.
 sha2.workspace = true

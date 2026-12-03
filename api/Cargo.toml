@@ -1,6 +1,6 @@
 [package]
 name = "imkitchen-api"
-version = "1.13.0"
+version = "2.0.0-alpha.1"
 edition.workspace = true
 authors.workspace = true
 
@@ -16,7 +16,6 @@ clap.workspace = true
 config.workspace = true
 evento = { workspace = true, features = ["turso", "turso-fts", "cluster", "remote"] }
 imkitchen-aggregates.workspace = true
-# The colours and the fonts of the mails.
 imkitchen-design.workspace = true
 timada-identity.workspace = true
 timada-core.workspace = true
@@ -43,7 +42,6 @@ webp.workspace = true
 imagesize.workspace = true
 object_store.workspace = true
 bytes.workspace = true
-# The snapshots of the states the commands load.
 bitcode.workspace = true
 
 [dev-dependencies]
