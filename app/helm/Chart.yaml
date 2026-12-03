@@ -4,6 +4,7 @@ description: imkitchen app, the application in a browser
 type: application
 version: 0.1.0
 # The version of app deployed when image.tag is left empty (app-<it>).
+# Moved by the release (.github/workflows/release.yaml), not by hand.
 appVersion: "2.0.0"
 home: https://imkitchen.app
 sources:
