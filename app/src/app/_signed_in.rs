@@ -524,8 +524,10 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         }
                     </nav>
                     // Who is signed in, and the way out, at the end of the
-                    // line: the address and the way to the public pages
-                    // only where the line holds them in every language. In the
+                    // line. The line is no wider on a wider screen: the
+                    // address is said, not shown (the settings show it),
+                    // and the way to the public pages shows only where
+                    // the line holds it in every language. In the
                     // ink, which is read over the shape a screen draws
                     // behind its title.
                     <form
@@ -533,7 +535,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         method="post"
                         action=(href!(auth::sign_out))
                     >
-                        <p class="hidden truncate 2xl:block" data-account=(email.as_str())>
+                        <p class="sr-only" data-account=(email.as_str())>
                             (email.as_str())
                         </p>
                         // The public pages: www's, where it answers a signed-in
