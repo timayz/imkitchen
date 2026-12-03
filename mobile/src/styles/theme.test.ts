@@ -68,7 +68,7 @@ const KINDS: [properties: RegExp, token: RegExp, words: string[]][] = [
 describe('the stylesheets', () => {
   it('are read', () => {
     expect(stylesheets.length).toBeGreaterThan(15);
-    expect(tokens.has('--color-paper')).toBe(true);
+    expect(tokens.has('--color-ground')).toBe(true);
   });
 
   it('take what they draw with from the design tokens', () => {

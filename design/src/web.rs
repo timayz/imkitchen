@@ -17,8 +17,8 @@ use crate::Tokens;
 /// The files of `design/fonts` a browser is served, under the name the
 /// tokens know each by (`web`).
 pub const FONTS: [(&str, Asset); 2] = [
-    ("Fraunces.woff2", asset!("../fonts/Fraunces.woff2")),
-    ("Inter.woff2", asset!("../fonts/Inter.woff2")),
+    ("YoungSerif.woff2", asset!("../fonts/YoungSerif.woff2")),
+    ("Figtree.woff2", asset!("../fonts/Figtree.woff2")),
 ];
 
 /// The files of `design/icons` a browser is served, under their name: the
@@ -78,10 +78,10 @@ pub fn files() -> impl Iterator<Item = (&'static str, &'static str, Asset)> {
 /// The tokens, read once.
 static TOKENS: LazyLock<Tokens> = LazyLock::new(Tokens::load);
 
-/// The paper of the tokens, in light: what an installed application is
+/// The ground of the tokens, in light: what an installed application is
 /// drawn on while it opens.
-pub fn paper() -> Option<String> {
-    TOKENS.color.light.get("paper").map(ToString::to_string)
+pub fn ground() -> Option<String> {
+    TOKENS.color.light.get("ground").map(ToString::to_string)
 }
 
 /// The file the tokens name `file`.
@@ -130,15 +130,15 @@ pub async fn fonts(cx: &Cx) -> Result<impl View> {
 }
 
 /// What the `<head>` of a page names the icons with, and the colour a
-/// browser draws around the page: the paper, in light and in dark. A
+/// browser draws around the page: the ground, in light and in dark. A
 /// browser takes the last icon it can draw: the drawing where it draws
 /// one.
 #[component]
 pub async fn icons(cx: &Cx) -> Result<impl View> {
     let tokens = &*TOKENS;
-    let paper =
-        |colors: &crate::Entries<crate::Color>| colors.get("paper").map(ToString::to_string);
-    let (light, dark) = (paper(&tokens.color.light), paper(&tokens.color.dark));
+    let ground =
+        |colors: &crate::Entries<crate::Color>| colors.get("ground").map(ToString::to_string);
+    let (light, dark) = (ground(&tokens.color.light), ground(&tokens.color.dark));
 
     Ok(view! {
         <link rel="icon" href=(ICON_32) type="image/png" sizes="32x32">

@@ -66,14 +66,14 @@ fn every_colour_is_held_to_a_contrast() {
 
 #[test]
 fn a_theme_that_lacks_a_colour_is_refused() {
-    let source = include_str!("../tokens.toml").replacen("sunken = \"#120d07\"\n", "", 1);
+    let source = include_str!("../tokens.toml").replacen("sunken = \"#1a1817\"\n", "", 1);
     let error = Tokens::parse(&source).unwrap_err();
     assert!(error.contains("color.light and color.dark"), "{error}");
 }
 
 #[test]
 fn a_colour_that_is_not_one_is_refused() {
-    let source = include_str!("../tokens.toml").replacen("#fbf5e9", "cream", 1);
+    let source = include_str!("../tokens.toml").replacen("#fdf6ec", "cream", 1);
     let error = Tokens::parse(&source).unwrap_err();
     assert!(error.contains("`cream` is not a colour"), "{error}");
 }
@@ -83,9 +83,15 @@ fn every_font_served_to_a_browser_is_in_the_repository_with_its_licence() {
     let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
     for (role, font) in Tokens::load().font.iter() {
         assert!(fonts.join(&font.web).is_file(), "font.{role}: {}", font.web);
-        let licence = fonts.join(format!("{}-OFL.txt", font.family));
+        let licence = fonts.join(licence_of(&font.family));
         assert!(licence.is_file(), "font.{role}: {}", licence.display());
     }
+}
+
+/// The file a font comes with its licence in: named after the family,
+/// without its spaces, as its other files are.
+fn licence_of(family: &str) -> String {
+    format!("{}-OFL.txt", family.replace(' ', ""))
 }
 
 #[test]
@@ -99,21 +105,21 @@ fn every_font_of_the_mobile_app_is_in_the_repository_with_its_licence() {
                 "font.{role}.lynx.{purpose}: {file}"
             );
         }
-        let licence = fonts.join(format!("{}-OFL.txt", font.family));
+        let licence = fonts.join(licence_of(&font.family));
         assert!(licence.is_file(), "font.{role}: {}", licence.display());
     }
 }
 
-/// The shells of the mobile app show the paper before a page has rendered,
+/// The shells of the mobile app show the ground before a page has rendered,
 /// and cannot read it from the tokens: each writes it, and is held to it
 /// here.
 #[test]
-fn the_shells_of_the_mobile_app_show_the_paper_of_the_tokens() {
+fn the_shells_of_the_mobile_app_show_the_ground_of_the_tokens() {
     let tokens = Tokens::load();
-    let paper = |colors: &imkitchen_design::Entries<imkitchen_design::Color>| {
-        colors.get("paper").expect("paper").to_string()
+    let ground = |colors: &imkitchen_design::Entries<imkitchen_design::Color>| {
+        colors.get("ground").expect("ground").to_string()
     };
-    let (light, dark) = (paper(&tokens.color.light), paper(&tokens.color.dark));
+    let (light, dark) = (ground(&tokens.color.light), ground(&tokens.color.dark));
     let mobile = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mobile");
     for (file, written) in [
         (
@@ -140,19 +146,27 @@ fn the_shells_of_the_mobile_app_show_the_paper_of_the_tokens() {
     }
 }
 
-/// The icons are drawn on the paper, and cannot read it from the tokens
-/// either.
+/// The icons are drawn on the ground, the pot in the tomato and its knob in
+/// the sun: they cannot read them from the tokens either.
 #[test]
-fn the_icons_are_drawn_on_the_paper_of_the_tokens() {
+fn the_icons_are_drawn_in_the_colours_of_the_tokens() {
     let tokens = Tokens::load();
-    let paper = tokens.color.light.get("paper").expect("paper").to_string();
-    let ink = tokens.color.light.get("ink").expect("ink").to_string();
+    let light = |name: &str| tokens.color.light.get(name).expect(name).to_string();
+    let (ground, ink) = (light("ground"), light("ink"));
+    let (tomato, sun) = (light("tomato"), light("sun"));
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
     for (file, written) in [
-        ("icon.svg", vec![format!("fill=\"{paper}\"")]),
+        (
+            "icon.svg",
+            vec![
+                format!("fill=\"{ground}\""),
+                format!("fill=\"{tomato}\""),
+                format!("fill=\"{sun}\""),
+            ],
+        ),
         (
             "render.sh",
-            vec![format!("PAPER='{paper}'"), format!("INK='{ink}'")],
+            vec![format!("PAPER='{ground}'"), format!("INK='{ink}'")],
         ),
     ] {
         let icon = std::fs::read_to_string(icons.join(file)).unwrap();

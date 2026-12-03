@@ -1,5 +1,5 @@
 //! The tokens as www, admin and app take them: a Tailwind theme, which the
-//! stylesheet of each imports. A token gives its utilities (`bg-paper`,
+//! stylesheet of each imports. A token gives its utilities (`bg-ground`,
 //! `text-ink-muted`, `font-serif`, `rounded-lg`, `shadow-md`) their value.
 
 use std::fmt::Write;

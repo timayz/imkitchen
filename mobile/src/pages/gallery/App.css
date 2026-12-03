@@ -45,7 +45,7 @@
 }
 
 .gallery__shape--xl {
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
 }
 
 .gallery__shape--full {
@@ -72,7 +72,7 @@
 /* The steps of the spacing, each as wide as it is. */
 .gallery__bar {
   height: 16px;
-  background-color: var(--color-accent);
+  background-color: var(--color-tomato);
   border-radius: var(--radius-sm);
 }
 

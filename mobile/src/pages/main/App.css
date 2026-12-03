@@ -50,7 +50,7 @@
   font-family: var(--font-title);
   font-size: var(--text-xl);
   line-height: var(--leading-xl);
-  color: var(--color-accent);
+  color: var(--color-tomato);
   letter-spacing: var(--tracking-tight);
 }
 

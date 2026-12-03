@@ -369,7 +369,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             (t!(groceries_in_basket))
                         </span>
                         <span
-                            class="text-sm font-semibold text-success"
+                            class="text-sm font-semibold text-done"
                             data-groceries-done=""
                             hidden=((checked < total).then_some(""))
                         >
@@ -417,7 +417,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                 aria-checked=(row.checked.to_string())
                             >
                                 <span
-                                    class="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-base font-semibold text-on-accent group-aria-checked:border-accent group-aria-checked:bg-accent"
+                                    class="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-base font-semibold text-on-tomato group-aria-checked:border-tomato group-aria-checked:bg-tomato"
                                     aria-hidden="true"
                                 >
                                     <span class="invisible group-aria-checked:visible">"✓"</span>

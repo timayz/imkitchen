@@ -47,7 +47,7 @@
 
 .cook__clock--rung {
   font-size: var(--text-3xl);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 /* The timer of another step: tapped, it goes back to its step. */
@@ -63,9 +63,9 @@
 }
 
 .cook__other--rung {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
+  border-color: var(--color-tomato);
+  background-color: var(--color-tomato);
+  color: var(--color-on-tomato);
 }
 
 /* Everything the recipe takes, under the step: how much first, heavier. */

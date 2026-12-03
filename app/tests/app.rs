@@ -1232,12 +1232,15 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     // from nowhere else: the font of the text at once.
     assert!(
         page.contains(
-            "<link rel=\"preload\" href=\"/_app/assets/Inter.woff2\" as=\"font\" \
+            "<link rel=\"preload\" href=\"/_app/assets/Figtree.woff2\" as=\"font\" \
              type=\"font/woff2\" crossorigin=\"\">"
         ),
         "{page}"
     );
-    for (font, family) in [("Inter.woff2", "Inter"), ("Fraunces.woff2", "Fraunces")] {
+    for (font, family) in [
+        ("Figtree.woff2", "Figtree"),
+        ("YoungSerif.woff2", "Young Serif"),
+    ] {
         assert!(
             page.contains(&format!(
                 "@font-face{{font-family:\"{family}\";src:url(\"/_app/assets/{font}\") \
@@ -1267,8 +1270,8 @@ async fn the_assets_are_at_addresses_of_app_alone() {
         "cook.js",
         "groceries.js",
         "keep.js",
-        "Inter.woff2",
-        "Fraunces.woff2",
+        "Figtree.woff2",
+        "YoungSerif.woff2",
         "icon.svg",
     ] {
         assert!(
@@ -1372,14 +1375,14 @@ async fn app_is_installed_from_any_page() {
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let manifest: serde_json::Value = serde_json::from_slice(&body).unwrap();
     // app opens on the kitchen, in a window of its own, over the whole
-    // main domain, on the paper of the design.
+    // main domain, on the ground of the design.
     assert_eq!(manifest["name"], "imkitchen");
     assert_eq!(manifest["start_url"], KITCHEN);
     assert_eq!(manifest["scope"], "/");
     assert_eq!(manifest["display"], "standalone");
-    let paper = imkitchen_design::web::paper().unwrap();
-    assert_eq!(manifest["background_color"], paper.as_str());
-    assert_eq!(manifest["theme_color"], paper.as_str());
+    let ground = imkitchen_design::web::ground().unwrap();
+    assert_eq!(manifest["background_color"], ground.as_str());
+    assert_eq!(manifest["theme_color"], ground.as_str());
     // With the icons a browser asks for before it offers to install: 192
     // and 512 pixels, and one a system cuts its own shape out of.
     assert_eq!(

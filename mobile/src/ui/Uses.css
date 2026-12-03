@@ -13,7 +13,7 @@
   gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
-  background-color: var(--color-accent-soft);
+  background-color: var(--color-tomato-soft);
 }
 
 .uses__chip--large {

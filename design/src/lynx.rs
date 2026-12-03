@@ -122,8 +122,8 @@ mod tests {
 
     #[test]
     fn a_name_is_a_property() {
-        assert_eq!(camel("paper"), "paper");
+        assert_eq!(camel("ground"), "ground");
         assert_eq!(camel("ink-muted"), "inkMuted");
-        assert_eq!(camel("on-accent"), "onAccent");
+        assert_eq!(camel("on-tomato"), "onTomato");
     }
 }

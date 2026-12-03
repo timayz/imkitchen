@@ -99,9 +99,9 @@
 }
 
 /* The step the user said they are at: lifted off the page, edged with the
-   accent, so that what it takes still reads on it. */
+   tomato, so that what it takes still reads on it. */
 .recipe__step--at {
-  border-color: var(--color-accent);
+  border-color: var(--color-tomato);
   background-color: var(--color-surface);
 }
 
@@ -111,7 +111,7 @@
   font-family: var(--font-title);
   font-size: var(--text-3xl);
   line-height: var(--leading-3xl);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 .recipe__step-body {

@@ -17,7 +17,7 @@
      taller than the screen, the scroll-view grows with it and nothing
      scrolls. */
   height: 100vh;
-  background-color: var(--color-paper);
+  background-color: var(--color-ground);
   display: flex;
   flex-direction: column;
 }
@@ -82,7 +82,7 @@
   font-family: var(--font-strong);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 .card {
@@ -113,7 +113,7 @@
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 /* What a screen says of what was just asked: refused, or done. */
@@ -131,8 +131,8 @@
 }
 
 .notice--done {
-  background-color: var(--color-success-soft);
-  color: var(--color-success);
+  background-color: var(--color-done-soft);
+  color: var(--color-done);
 }
 
 /* What is only good to know: shown as last read, waiting to be sent. */

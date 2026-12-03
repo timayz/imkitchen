@@ -70,15 +70,15 @@
 }
 
 .grocery__box--checked {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
+  border-color: var(--color-tomato);
+  background-color: var(--color-tomato);
 }
 
 .grocery__tick {
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
-  color: var(--color-on-accent);
+  color: var(--color-on-tomato);
 }
 
 .grocery__name {

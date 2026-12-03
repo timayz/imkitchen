@@ -11,8 +11,8 @@
 
     <!-- Main cooking pot illustration -->
     <g transform="translate(512, 512)">
-      <!-- Dark gray/charcoal color for the pot -->
-      <g fill="#555555" stroke="none">
+      <!-- The tomato of the design tokens for the pot, their sun for the knob of its lid -->
+      <g fill="#cf3812" stroke="none">
         <!-- Pot body (main container) -->
         <path d="M -180 -80 L -180 120 Q -180 180 -120 200 L 120 200 Q 180 180 180 120 L 180 -80 Q 180 -100 160 -100 L -160 -100 Q -180 -100 -180 -80 Z"/>
 
@@ -23,10 +23,10 @@
         <path d="M 200 -40 Q 240 -40 260 -60 L 260 -100 Q 260 -120 240 -120 L 220 -120 Q 200 -120 200 -100 Z"/>
 
         <!-- Pot lid (oval/elliptical) -->
-        <ellipse cx="0" cy="-100" rx="200" ry="28" fill="#555555"/>
+        <ellipse cx="0" cy="-100" rx="200" ry="28" fill="#cf3812"/>
 
         <!-- Lid knob/handle -->
-        <path d="M -25 -140 Q -25 -160 0 -160 Q 25 -160 25 -140 L 25 -120 Q 25 -110 15 -105 Q 0 -100 -15 -105 Q -25 -110 -25 -120 Z"/>
+        <path fill="#ffc533" d="M -25 -140 Q -25 -160 0 -160 Q 25 -160 25 -140 L 25 -120 Q 25 -110 15 -105 Q 0 -100 -15 -105 Q -25 -110 -25 -120 Z"/>
       </g>
 
       <!-- White/cream grater inside pot -->
@@ -35,32 +35,32 @@
         <rect x="-70" y="-60" width="140" height="140" rx="8" fill="#F5F0E8"/>
 
         <!-- Grater holes (3x4 grid of dots) -->
-        <circle cx="-40" cy="-30" r="6" fill="#555555"/>
-        <circle cx="0" cy="-30" r="6" fill="#555555"/>
-        <circle cx="40" cy="-30" r="6" fill="#555555"/>
+        <circle cx="-40" cy="-30" r="6" fill="#cf3812"/>
+        <circle cx="0" cy="-30" r="6" fill="#cf3812"/>
+        <circle cx="40" cy="-30" r="6" fill="#cf3812"/>
 
-        <circle cx="-40" cy="0" r="6" fill="#555555"/>
-        <circle cx="0" cy="0" r="6" fill="#555555"/>
-        <circle cx="40" cy="0" r="6" fill="#555555"/>
+        <circle cx="-40" cy="0" r="6" fill="#cf3812"/>
+        <circle cx="0" cy="0" r="6" fill="#cf3812"/>
+        <circle cx="40" cy="0" r="6" fill="#cf3812"/>
 
-        <circle cx="-40" cy="30" r="6" fill="#555555"/>
-        <circle cx="0" cy="30" r="6" fill="#555555"/>
-        <circle cx="40" cy="30" r="6" fill="#555555"/>
+        <circle cx="-40" cy="30" r="6" fill="#cf3812"/>
+        <circle cx="0" cy="30" r="6" fill="#cf3812"/>
+        <circle cx="40" cy="30" r="6" fill="#cf3812"/>
 
-        <circle cx="-40" cy="60" r="6" fill="#555555"/>
-        <circle cx="0" cy="60" r="6" fill="#555555"/>
-        <circle cx="40" cy="60" r="6" fill="#555555"/>
+        <circle cx="-40" cy="60" r="6" fill="#cf3812"/>
+        <circle cx="0" cy="60" r="6" fill="#cf3812"/>
+        <circle cx="40" cy="60" r="6" fill="#cf3812"/>
 
         <!-- Grater handle/top -->
         <path d="M -15 -80 Q -15 -90 0 -90 Q 15 -90 15 -80 L 15 -60 L -15 -60 Z"/>
 
         <!-- Side handles of grater -->
-        <rect x="-80" y="10" width="15" height="40" rx="3" fill="#555555"/>
-        <rect x="65" y="10" width="15" height="40" rx="3" fill="#555555"/>
+        <rect x="-80" y="10" width="15" height="40" rx="3" fill="#cf3812"/>
+        <rect x="65" y="10" width="15" height="40" rx="3" fill="#cf3812"/>
       </g>
 
       <!-- Steam rising from pot (curved lines) -->
-      <g fill="none" stroke="#555555" stroke-width="8" stroke-linecap="round" opacity="0.6">
+      <g fill="none" stroke="#cf3812" stroke-width="8" stroke-linecap="round" opacity="0.6">
         <path d="M 60 -170 Q 70 -200 60 -230">
           <animate attributeName="opacity" values="0.6;0.2;0.6" dur="2.5s" repeatCount="indefinite"/>
         </path>

@@ -118,7 +118,7 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                     <img class="size-12 shrink-0 rounded-sm object-cover" src=(picture) alt="">
                 }
                 <div class="min-w-0 flex-1">
-                    <h1 class="line-clamp-2 font-serif text-xl font-semibold tracking-tight wrap-break-word md:text-2xl">
+                    <h1 class="line-clamp-2 font-serif text-xl font-normal tracking-tight wrap-break-word md:text-2xl">
                         (recipe.title.as_str())
                     </h1>
                     <p class="small" data-servings=(servings)>
@@ -136,7 +136,7 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
                 <ol class="mt-4 flex gap-1" aria-hidden="true" data-cook-marks="">
                     for at in 0..total {
                         <li
-                            class="h-1 flex-1 rounded-full bg-line data-on:bg-accent"
+                            class="h-1 flex-1 rounded-full bg-line data-on:bg-tomato"
                             data-cook-mark=(at)
                         ></li>
                     }
@@ -274,7 +274,7 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
             // moves between the steps stays at the bottom of the screen,
             // under the thumb.
             <div
-                class="sticky bottom-0 -mx-4 mt-8 flex gap-3 border-t border-line bg-paper px-4 py-3 md:-mx-8 md:px-8 md:py-4"
+                class="sticky bottom-0 -mx-4 mt-8 flex gap-3 border-t border-line bg-ground px-4 py-3 md:-mx-8 md:px-8 md:py-4"
                 data-cook-controls=""
                 hidden=""
             >
@@ -307,12 +307,12 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
             // A timer that was started, as the script shows it.
             <template data-cook-timer-row="">
                 <div
-                    class="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 data-[state=over]:border-accent data-[state=over]:bg-accent-soft"
+                    class="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 data-[state=over]:border-tomato data-[state=over]:bg-tomato-soft"
                     data-cook-running=""
                 >
                     <button class="link text-left" type="button" data-cook-show=""></button>
-                    <span class="font-serif text-3xl font-semibold tabular-nums md:text-4xl" data-cook-left=""></span>
-                    <strong class="text-lg font-semibold text-accent-strong" data-cook-over="" hidden="">
+                    <span class="font-serif text-3xl font-normal tabular-nums md:text-4xl" data-cook-left=""></span>
+                    <strong class="text-lg font-semibold text-tomato-strong" data-cook-over="" hidden="">
                         (t!(cook_timer_over))
                     </strong>
                     <button

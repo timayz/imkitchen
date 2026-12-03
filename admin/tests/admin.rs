@@ -879,7 +879,7 @@ async fn the_dashboard_says_what_admin_followed() {
         "{page}"
     );
     // The fonts of the design are served by admin itself.
-    for font in ["Inter.woff2", "Fraunces.woff2"] {
+    for font in ["Figtree.woff2", "YoungSerif.woff2"] {
         assert!(
             page.contains(&format!("src:url(\"https://assets.test/{font}\")")),
             "{page}"

@@ -82,11 +82,11 @@ struct Icon {
 }
 
 /// The web manifest. app opens on the kitchen, in a window of its own, drawn
-/// on the paper while it does.
+/// on the ground while it does.
 #[route(GET "./manifest.webmanifest")]
 pub async fn manifest(cx: &Cx) -> Result<([(HeaderName, HeaderValue); 1], Json<Manifest>)> {
     let assets = asset_config(cx);
-    let paper = imkitchen_design::web::paper();
+    let ground = imkitchen_design::web::ground();
     let icons = imkitchen_design::web::INSTALLED
         .into_iter()
         .map(|(_, icon, size, purpose)| Icon {
@@ -109,8 +109,8 @@ pub async fn manifest(cx: &Cx) -> Result<([(HeaderName, HeaderValue); 1], Json<M
             start_url: href!(_signed_in::kitchen::show).resolve(cx).to_string(),
             scope: "/",
             display: "standalone",
-            background_color: paper.clone(),
-            theme_color: paper,
+            background_color: ground.clone(),
+            theme_color: ground,
             icons,
         }),
     ))

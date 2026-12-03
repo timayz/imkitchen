@@ -238,7 +238,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 (t!(nav_contact))
                             </a>
                             if let Some(sign_in) = sign_in {
-                                <a class="font-semibold text-accent hover:underline" href=(sign_in)>
+                                <a class="font-semibold text-tomato hover:underline" href=(sign_in)>
                                     (t!(nav_sign_in))
                                 </a>
                             }

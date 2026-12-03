@@ -39,7 +39,7 @@ export function BottomTabs<K extends string>({ tabs, active, onSelect }: BottomT
             <image
               className="tab__icon"
               src={tab.icon}
-              tint-color={isActive ? colors.accent : colors.inkMuted}
+              tint-color={isActive ? colors.tomato : colors.inkMuted}
             />
             <text className={isActive ? 'tab__label tab__label--active' : 'tab__label'}>
               {tab.label}

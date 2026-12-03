@@ -273,7 +273,7 @@ fn a_class_outside_the_tokens_is_refused() {
         "bg-[#fff]",
         "text-6xl",
         "text-[13px]",
-        "font-bold",
+        "font-black",
         "font-mono",
         "leading-relaxed",
         "tracking-wide",
@@ -297,15 +297,15 @@ fn a_class_outside_the_tokens_is_refused() {
 fn a_class_of_the_tokens_is_let_through() {
     let allowed = Allowed::of(&Tokens::load());
     for class in [
-        "bg-paper",
+        "bg-ground",
         "text-ink-muted",
-        "hover:text-accent-strong",
+        "hover:text-tomato-strong",
         "md:border-b-0",
         "border-t",
         "border-line-strong",
         "divide-y",
         "divide-line",
-        "bg-accent/40",
+        "bg-tomato/40",
         "bg-transparent",
         "text-5xl",
         "text-center",
