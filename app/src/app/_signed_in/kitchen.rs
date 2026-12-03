@@ -30,13 +30,15 @@ use topcoat::{
     l10n::Translation,
     metadata::Metadata,
     router::{content::Form, error::see_other, href, page, path_param, query_params},
-    view::{View, class, component, view},
+    view::{View, component, view},
 };
 
 use super::dishes::{self, dish_id};
 use super::recipes::_form::Number;
 use super::recipes::{self, recipe_id};
-use super::{Failure, account, asking, failed, fresh, read, settings, tutorial};
+use super::{
+    Failure, account, asking, backdrop, failed, fresh, photo, read, seed, settings, tutorial,
+};
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
 use crate::list::Entry;
@@ -251,7 +253,7 @@ pub(crate) async fn onto(
     let meal_refused = refused("recipe_id").or_else(|| refused("plat_id"));
 
     Ok(view! {
-        <form class="mt-6 grid gap-3" method="post" action=(action) data-action="list">
+        <form class="grid gap-3" method="post" action=(action) data-action="list">
             failed(failure: failure)
             if let Some(message) = meal_refused {
                 <p class="field-error" data-field="meal">(message)</p>
@@ -532,22 +534,30 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
         Some((done, said))
     });
     let count = cards.len();
-    let action = "btn btn-quiet btn-sm";
 
     Ok(view! {
-        <main class="page">
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class="h1">(t!(list_title))</h1>
-                <div class="flex gap-3">
-                    <a class="btn btn-quiet" href=(href!(_pick::add)) data-action="add">
+        <main class="page page-wide">
+            backdrop(colour: "blob-lilac")
+            <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                <div>
+                    <h1 class="h1">
+                        (t!(list_heading_lead))
+                        " "
+                        <span class="title-em">(t!(list_heading_em))</span>
+                    </h1>
+                    if count > 0 {
+                        <p class="mt-2 text-ink-muted">(t!(list_meals, count: count))</p>
+                    }
+                </div>
+                <div class="flex w-full gap-3 sm:w-auto">
+                    <a class="btn flex-1 px-4 sm:flex-none sm:px-6" href=(href!(_pick::add)) data-action="add">
                         (t!(list_add))
                     </a>
-                    <a class="btn" href=(href!(generate)) data-action="generate">
+                    <a class="btn btn-quiet flex-1 px-4 sm:flex-none sm:px-6" href=(href!(generate)) data-action="generate">
                         (t!(list_generate))
                     </a>
                 </div>
             </div>
-            <p class="small mt-3 max-w-2xl">(t!(list_generate_hint))</p>
             if let Some((done, said)) = done {
                 <p
                     class="notice notice-done mt-6"
@@ -557,77 +567,76 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     (said)
                 </p>
             }
-            <div class="mt-6">failed(failure: failure)</div>
+            <div class="mt-6 empty:hidden">failed(failure: failure)</div>
             if count == 0 {
                 <div class="state mt-8" data-empty="">
+                    <span class="blob blob-sun -top-8 -right-8 size-32" aria-hidden="true"></span>
                     <h2 class="state-title">(t!(list_none_title))</h2>
                     <p class="state-text">(t!(list_none))</p>
+                    <p class="small max-w-md">(t!(list_generate_hint))</p>
                 </div>
-            } else {
-                <p class="eyebrow mt-8">(t!(list_meals, count: count))</p>
             }
-            <ol class="mt-4 grid gap-4" data-entries=(count)>
+            // A card with its picture on top where there is room for
+            // several in a row; on a phone, a row with a small picture.
+            <ol
+                class="mt-8 grid gap-4 empty:hidden sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-6"
+                data-entries=(count)
+            >
                 for card in cards {
                     <li
-                        class="card flex overflow-hidden"
-                        data-entry=(card.id)
+                        class="card grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 p-3 sm:flex sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0"
+                        data-entry=(card.id.as_str())
                         data-kind=(card.kind)
                     >
-                        // As tall as the meal is told, whatever it says.
                         <a
-                            class="relative block min-h-28 w-28 shrink-0 self-stretch bg-sunken sm:w-40"
+                            class="relative block size-18 overflow-hidden rounded-sm sm:aspect-4/3 sm:size-auto sm:rounded-none"
                             href=(card.address.as_str())
                             tabindex="-1"
                             aria-hidden="true"
                         >
-                            if let Some(picture) = card.picture {
-                                <img
-                                    class="absolute inset-0 size-full object-cover"
-                                    src=(picture)
-                                    alt=""
-                                    loading="lazy"
-                                >
-                            }
+                            photo(picture: card.picture, seed: seed(card.id.as_str()))
                         </a>
-                        <div class="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                            <div class="min-w-0 flex-1">
+                        <div class="contents sm:flex sm:flex-1 sm:flex-col sm:gap-3 sm:p-4">
+                            <div class="min-w-0 self-center sm:self-auto">
                                 <h2 class="font-serif text-xl font-normal wrap-break-word">
                                     <a class="hover:text-tomato-strong" href=(card.address.as_str())>
                                         (card.title.as_str())
                                     </a>
                                 </h2>
                                 if let Some(made_of) = card.made_of {
-                                    <p class="small mt-1 line-clamp-2">(made_of)</p>
+                                    <p class="small line-clamp-2">(made_of)</p>
                                 }
-                                <p class="small mt-1" data-servings=(card.servings)>
+                                <p class="small" data-servings=(card.servings)>
                                     (t!(recipe_serves, count: card.servings))
                                 </p>
                             </div>
-                            <div class="flex shrink-0 flex-wrap items-center gap-2">
+                            <div class="col-span-2 flex flex-wrap items-center gap-2 sm:mt-auto sm:flex-col sm:items-stretch sm:gap-3">
                                 <a
-                                    class="btn btn-sm min-h-10 px-4"
+                                    class="btn btn-sun btn-sm min-h-11 px-6"
                                     href=(card.cook)
                                     aria-label=(t!(list_cook_of, title: card.title.as_str()))
                                     data-action="cook"
                                 >
                                     (t!(recipe_cook_it))
                                 </a>
-                                <a
-                                    class=(class!(action, "min-h-10"))
-                                    href=(card.replace)
-                                    aria-label=(t!(list_replace_of, title: card.title.as_str()))
-                                >
-                                    (t!(list_replace))
-                                </a>
-                                <form method="post" action=(card.remove)>
-                                    <button
-                                        class=(class!(action, "min-h-10 text-danger"))
-                                        type="submit"
-                                        aria-label=(t!(list_remove_of, title: card.title.as_str()))
+                                <div class="flex flex-1 items-center justify-between gap-2">
+                                    <a
+                                        class="btn btn-quiet btn-sm min-h-11"
+                                        href=(card.replace)
+                                        aria-label=(t!(list_replace_of, title: card.title.as_str()))
                                     >
-                                        (t!(list_remove))
-                                    </button>
-                                </form>
+                                        (t!(list_replace))
+                                    </a>
+                                    <form method="post" action=(card.remove)>
+                                        <button
+                                            class="min-h-11 cursor-pointer px-2 text-sm font-semibold text-danger hover:underline"
+                                            type="submit"
+                                            aria-label=(t!(list_remove_of, title: card.title.as_str()))
+                                        >
+                                            (t!(list_remove))
+                                        </button>
+                                    </form>
+                                </div>
                             </div>
                         </div>
                     </li>

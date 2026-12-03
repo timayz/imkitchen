@@ -36,7 +36,7 @@ use topcoat::{
 
 use super::kitchen::{self, EntryBody, Planned, listed, onto, planned};
 use super::recipes::{self, recipe_id};
-use super::{Failure, account, asking, failed, fresh, read};
+use super::{Failure, account, asking, backdrop, failed, fresh, photo, read, seed};
 use crate::app::{api, db, events, language, t};
 use crate::dishes::Dish;
 use crate::recipes::RecipeRow;
@@ -153,7 +153,6 @@ struct Apart {
     id: String,
     address: String,
     title: String,
-    picture: Option<String>,
     /// Where the button that makes a dish of it posts.
     make: String,
 }
@@ -170,23 +169,28 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
     let (recipes_tab, recipes_current) = current(all_recipes);
 
     Ok(view! {
-        <main class="page max-w-5xl">
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class="h1">(t!(dishes_title))</h1>
+        <main class="page page-wide">
+            backdrop(colour: "blob-lime")
+            <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                <h1 class="h1">
+                    (t!(dishes_heading_lead))
+                    " "
+                    <span class="title-em">(t!(dishes_heading_em))</span>
+                </h1>
                 // Everything that is added, in one place.
                 <p class="flex flex-wrap gap-3">
-                    <a class="btn btn-quiet" href=(href!(recipes::import::ask)) data-action="import">
-                        (t!(recipes_import))
+                    <a class="btn" href=(href!(new::blank)) data-action="new">
+                        (t!(dishes_new))
                     </a>
                     <a class="btn btn-quiet" href=(href!(recipes::new::blank)) data-action="new-recipe">
                         (t!(recipes_new))
                     </a>
-                    <a class="btn" href=(href!(new::blank)) data-action="new">
-                        (t!(dishes_new))
+                    <a class="btn btn-quiet" href=(href!(recipes::import::ask)) data-action="import">
+                        (t!(recipes_import))
                     </a>
                 </p>
             </div>
-            <nav class="mt-6 flex gap-2" aria-label=(t!(dishes_show))>
+            <nav class="tabs mt-6" aria-label=(t!(dishes_show))>
                 <a class=(dishes_tab) href=(href!(list)) aria-current=(dishes_current) data-show="dishes">
                     (t!(dishes_title))
                 </a>
@@ -292,10 +296,6 @@ async fn composed(cx: &Cx) -> Result<impl View> {
             make: href!(recipes::make_dish, recipe_id: recipe.id.as_str())
                 .resolve(cx)
                 .to_string(),
-            picture: recipe
-                .file_id
-                .as_deref()
-                .map(|file_id| api(cx).picture(file_id, Rendition::Listing)),
             id: recipe.id,
             title: recipe.title,
         })
@@ -361,15 +361,16 @@ async fn composed(cx: &Cx) -> Result<impl View> {
         }
         if nothing {
             <div class="state mt-8" data-empty="">
+                <span class="blob -top-10 -right-10 size-40" aria-hidden="true"></span>
                 <h2 class="state-title">(t!(recipes_none_title))</h2>
                 <p class="state-text">(t!(dishes_nothing))</p>
-                <p class="mt-2 flex flex-wrap justify-center gap-3">
+                <p class="mt-2 flex flex-wrap gap-3">
                     <a class="btn" href=(href!(recipes::new::blank))>(t!(recipes_new))</a>
                     <a class="btn btn-quiet" href=(href!(recipes::import::ask))>(t!(recipes_import))</a>
                 </p>
             </div>
         } else {
-            <form class="mt-6 flex gap-3" method="get" action=(href!(list)) role="search">
+            <form class="mt-6 flex max-w-xl gap-3" method="get" action=(href!(list)) role="search">
                 <label class="sr-only" for="dishes-q">(t!(dishes_search_label))</label>
                 <input
                     id="dishes-q"
@@ -381,42 +382,75 @@ async fn composed(cx: &Cx) -> Result<impl View> {
                 >
                 <button class="btn btn-quiet" type="submit">(t!(recipes_search))</button>
             </form>
-            if no_dish {
-                <p class="empty mt-8" data-empty="">
-                    if !whole {
-                        (t!(dishes_none_found))
-                    } else {
-                        (t!(dishes_none))
-                    }
-                </p>
-            }
         }
-        <ul class="mt-8 grid gap-4 empty:hidden sm:grid-cols-2 lg:grid-cols-3">
+        // A generated list draws from the dishes: the recipes that are in
+        // none are told apart, each a tap from being one.
+        if any_apart {
+            <section
+                class="mt-8 rounded-md bg-sun-soft p-5"
+                aria-labelledby="dishes-apart"
+                data-apart=(apart.len())
+            >
+                <h2 id="dishes-apart" class="h2">(t!(dishes_apart_title))</h2>
+                <p class="mt-1 max-w-2xl text-sm">(t!(dishes_apart_text))</p>
+                <ul class="mt-3 flex flex-wrap gap-3">
+                    for recipe in apart {
+                        <li
+                            class="flex max-w-full items-center gap-3 rounded-lg bg-surface py-2 pr-2 pl-5"
+                            data-apart-recipe=(recipe.id)
+                        >
+                            <a class="min-w-0 font-semibold wrap-break-word hover:underline" href=(recipe.address)>
+                                (recipe.title)
+                            </a>
+                            <form class="shrink-0" method="post" action=(recipe.make) data-action="dish">
+                                <input type="hidden" name="from" value=(LISTED)>
+                                <button class="btn btn-sm" type="submit">
+                                    (t!(recipe_make_dish))
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+                if more_apart {
+                    <p class="mt-3">
+                        <a
+                            class="text-sm font-semibold text-sun-ink underline underline-offset-2"
+                            href=(recipes::all(cx))
+                            data-more="apart"
+                        >
+                            (t!(dishes_apart_more))
+                        </a>
+                    </p>
+                }
+            </section>
+        }
+        if no_dish && !nothing {
+            <p class="empty mt-8" data-empty="">
+                if !whole {
+                    (t!(dishes_none_found))
+                } else {
+                    (t!(dishes_none))
+                }
+            </p>
+        }
+        <ul class="mt-8 grid grid-cols-2 gap-4 empty:hidden sm:grid-cols-[repeat(auto-fill,minmax(14.5rem,1fr))] sm:gap-6">
             for card in cards {
-                <li data-dish=(card.id)>
-                    <a
-                        class="block h-full overflow-hidden card hover:border-ink"
-                        href=(card.address)
-                    >
-                        if let Some(picture) = card.picture {
-                            <img
-                                class="aspect-4/3 w-full object-cover"
-                                src=(picture)
-                                alt=""
-                                loading="lazy"
-                            >
-                        } else {
-                            <div class="aspect-4/3 w-full bg-sunken" aria-hidden="true"></div>
-                        }
-                        <div class="p-4">
+                <li data-dish=(card.id.as_str())>
+                    <a class="group card flex h-full flex-col overflow-hidden" href=(card.address)>
+                        <div class="relative aspect-4/3 overflow-hidden">
+                            photo(picture: card.picture, seed: seed(card.id.as_str()))
+                        </div>
+                        <div class="px-4 pt-3 pb-4">
                             // A name someone typed: it may be one long
                             // word.
-                            <h2 class="font-serif text-lg font-normal wrap-break-word">(card.name)</h2>
-                            <p class="small mt-1" data-recipes=(card.count)>
+                            <h2 class="font-serif text-xl font-normal wrap-break-word group-hover:text-tomato-strong">
+                                (card.name)
+                            </h2>
+                            <p class="small" data-recipes=(card.count)>
                                 (t!(dish_recipes_count, count: card.count))
                             </p>
                             if card.count > 0 {
-                                <p class="small mt-1 line-clamp-2">
+                                <p class="small line-clamp-2 max-sm:hidden">
                                     (card.titles)
                                 </p>
                             }
@@ -429,44 +463,6 @@ async fn composed(cx: &Cx) -> Result<impl View> {
             <p class="mt-8 text-center">
                 <a class="btn btn-quiet" href=(next) rel="next" data-more="">(t!(dishes_more))</a>
             </p>
-        }
-        // A generated list draws from the dishes: the recipes that are in
-        // none are told apart, each a tap from being one.
-        if any_apart {
-            <section class="mt-12" aria-labelledby="dishes-apart" data-apart=(apart.len())>
-                <h2 id="dishes-apart" class="h2">(t!(dishes_apart_title))</h2>
-                <p class="small mt-1 max-w-2xl">(t!(dishes_apart_text))</p>
-                <ul class="mt-4 grid gap-3 sm:grid-cols-2">
-                    for recipe in apart {
-                        <li class="card flex items-center gap-3 overflow-hidden pr-3" data-apart-recipe=(recipe.id)>
-                            <a class="flex min-w-0 flex-1 items-center gap-3" href=(recipe.address)>
-                                if let Some(picture) = recipe.picture {
-                                    <img
-                                        class="size-16 shrink-0 object-cover"
-                                        src=(picture)
-                                        alt=""
-                                        loading="lazy"
-                                    >
-                                } else {
-                                    <div class="size-16 shrink-0 bg-sunken" aria-hidden="true"></div>
-                                }
-                                <span class="min-w-0 py-2 font-semibold wrap-break-word">(recipe.title)</span>
-                            </a>
-                            <form method="post" action=(recipe.make) data-action="dish">
-                                <input type="hidden" name="from" value=(LISTED)>
-                                <button class="btn btn-quiet btn-sm" type="submit">
-                                    (t!(recipe_make_dish))
-                                </button>
-                            </form>
-                        </li>
-                    }
-                </ul>
-                if more_apart {
-                    <p class="mt-4">
-                        <a class="link" href=(recipes::all(cx)) data-more="apart">(t!(dishes_apart_more))</a>
-                    </p>
-                }
-            </section>
         }
     })
 }
@@ -592,12 +588,14 @@ async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View
 
             if any_part {
                 <p class="mt-6">
-                    <a class="btn" href=(href!(cook, dish_id: id)) data-action="cook">
+                    <a class="btn btn-sun px-10" href=(href!(cook, dish_id: id)) data-action="cook">
                         (t!(recipe_cook_it))
                     </a>
                 </p>
                 // A dish made of nothing is no meal.
-                onto(action: href!(put_on_list, dish_id: id).resolve(cx).to_string(), again: again)
+                <div class="mt-6">
+                    onto(action: href!(put_on_list, dish_id: id).resolve(cx).to_string(), again: again)
+                </div>
             }
 
             <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6 text-sm">

@@ -109,7 +109,7 @@ recipe_delete_confirm = Delete the recipe
 recipe_deleted = The recipe is deleted.
 recipe_not_deleted = The recipe was not deleted
 recipe_back = Back
-recipe_dishes = In your dishes:
+recipe_dishes_title = In your dishes
 recipe_no_dish = This recipe is in no dish yet. A generated list draws from your dishes: make it one to see it come up.
 recipe_make_dish = Make it a dish
 recipe_make_dish_new = Make a new dish of it
@@ -160,6 +160,8 @@ import_page_too_large = This page is more than 4 MB: it cannot be imported.
 
 dishes_meta_title = Dishes — imkitchen
 dishes_title = Dishes
+dishes_heading_lead = Your
+dishes_heading_em = dishes
 dishes_new = New dish
 dishes_search_label = Name of a dish
 dishes_none = You have no dish yet. Compose your first one from your recipes.
@@ -208,6 +210,8 @@ dish_save = Save the dish
 
 list_meta_title = Kitchen — imkitchen
 list_title = Kitchen
+list_heading_lead = In your
+list_heading_em = kitchen
 list_generate = Generate my list
 list_generate_hint = Generating draws your meals at random from your dishes, as your settings say.
 list_generate_meta_title = Generate my list — imkitchen
@@ -252,6 +256,8 @@ pick_more = Only the most recent are shown here: search to find another.
 
 groceries_meta_title = Groceries — imkitchen
 groceries_title = Groceries
+groceries_heading_lead = Your
+groceries_heading_em = groceries
 groceries_text = The ingredients of your list, added up into what there is to buy.
 groceries_none = Your list is empty: there is nothing to buy.
 groceries_none_title = Nothing to buy

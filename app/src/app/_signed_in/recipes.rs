@@ -37,7 +37,7 @@ use topcoat::{
 
 use super::dishes::{self, Composed, dish_id};
 use super::kitchen::{EntryBody, LISTED, Planned, listed, onto, planned};
-use super::{Failure, account, asking, failed, fresh, read, tutorial};
+use super::{Failure, account, asking, failed, fresh, photo, read, seed, tutorial};
 use crate::app::{api, db, events, language, t};
 use crate::recipes::{Ingredient, Instruction, Recipe, RecipeRow};
 
@@ -196,36 +196,24 @@ impl Card {
 #[component]
 pub(crate) async fn cards(cx: &Cx, cards: Vec<Card>) -> Result<impl View> {
     Ok(view! {
-        <ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-recipes-shown=(cards.len())>
+        <ul
+            class="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(14.5rem,1fr))] sm:gap-6"
+            data-recipes-shown=(cards.len())
+        >
             for card in cards {
-                <li data-recipe=(card.id)>
-                    <a
-                        class="group card block h-full overflow-hidden transition-shadow hover:shadow-md"
-                        href=(card.address)
-                    >
-                        if let Some(picture) = card.picture {
-                            <img
-                                class="aspect-4/3 w-full object-cover"
-                                src=(picture)
-                                alt=""
-                                loading="lazy"
-                            >
-                        } else {
-                            // A recipe without a picture keeps its place
-                            // in the row: the first letter of its title.
-                            <div
-                                class="flex aspect-4/3 w-full items-center justify-center bg-sunken font-serif text-5xl font-normal text-line-strong"
-                                aria-hidden="true"
-                            >
-                                (card.title.chars().next().map(|first| first.to_uppercase().to_string()))
-                            </div>
-                        }
-                        <div class="p-4">
+                <li data-recipe=(card.id.as_str())>
+                    <a class="group card flex h-full flex-col overflow-hidden" href=(card.address)>
+                        // A recipe without a picture keeps its place in
+                        // the row.
+                        <div class="relative aspect-4/3 overflow-hidden">
+                            photo(picture: card.picture, seed: seed(card.id.as_str()))
+                        </div>
+                        <div class="px-4 pt-3 pb-4">
                             <h2 class="font-serif text-xl font-normal wrap-break-word group-hover:text-tomato-strong">
                                 (card.title)
                             </h2>
                             <p
-                                class="small mt-1"
+                                class="small"
                                 data-minutes=(card.minutes)
                                 data-servings=(card.servings)
                             >
@@ -319,7 +307,7 @@ pub(crate) async fn listing(cx: &Cx) -> Result<impl View> {
         }
         // Nothing to search in a kitchen that holds no recipe yet.
         if !(none && whole) {
-            <form class="mt-6 flex gap-3" method="get" action=(href!(dishes::list)) role="search">
+            <form class="mt-6 flex max-w-xl gap-3" method="get" action=(href!(dishes::list)) role="search">
                 <input type="hidden" name="show" value=(dishes::RECIPES)>
                 <label class="sr-only" for="recipes-q">(t!(recipes_search_label))</label>
                 <input
@@ -337,7 +325,7 @@ pub(crate) async fn listing(cx: &Cx) -> Result<impl View> {
             <div class="state mt-8" data-empty="">
                 <h2 class="state-title">(t!(recipes_none_title))</h2>
                 <p class="state-text">(t!(recipes_none))</p>
-                <p class="mt-2 flex flex-wrap justify-center gap-3">
+                <p class="mt-2 flex flex-wrap gap-3">
                     <a class="btn" href=(href!(new::blank))>(t!(recipes_new))</a>
                     <a class="btn btn-quiet" href=(href!(import::ask))>(t!(recipes_import))</a>
                 </p>
@@ -570,148 +558,51 @@ async fn page_of(
     let edit = href!(_form::edit, recipe_id: id).resolve(cx).to_string();
 
     Ok(view! {
-        <main class="mx-auto w-full max-w-5xl px-4 pb-12 md:px-8 md:pt-8" data-recipe=(recipe.id)>
-            <p class="py-4 text-sm md:pt-0">
-                <a class="link" href=(all(cx))>(t!(recipes_all))</a>
-            </p>
-            if on_list {
-                <div class="mb-4">listed()</div>
-            }
-            // The picture first, large: from edge to edge on a phone.
-            if let Some((picture, width, height)) = picture {
-                <img
-                    class="-mx-4 block aspect-4/3 w-[calc(100%+2rem)] max-w-none bg-sunken object-cover sm:mx-0 sm:w-full sm:rounded-lg md:aspect-2/1"
-                    src=(picture)
-                    width=(width)
-                    height=(height)
-                    alt=""
-                    data-picture=""
-                >
-            }
-            // A title someone typed, or a site wrote: it may be one long
-            // word.
-            <h1 class="mt-6 font-serif text-4xl font-normal tracking-tight wrap-break-word md:mt-8 md:text-5xl">
-                (recipe.title)
-            </h1>
-            if !recipe.description.is_empty() {
-                <p class="lead mt-4 max-w-2xl whitespace-pre-line">(recipe.description)</p>
-            }
-            <dl class="mt-6 flex flex-wrap gap-x-10 gap-y-3">
-                if recipe.prep_minutes > 0 {
-                    <div>
-                        <dt class="small">(t!(recipe_prep))</dt>
-                        <dd class="font-serif text-2xl font-normal" data-prep=(recipe.prep_minutes)>
-                            (t!(recipe_minutes, minutes: recipe.prep_minutes))
-                        </dd>
-                    </div>
-                }
-                if recipe.cook_minutes > 0 {
-                    <div>
-                        <dt class="small">(t!(recipe_cook))</dt>
-                        <dd class="font-serif text-2xl font-normal" data-cook=(recipe.cook_minutes)>
-                            (t!(recipe_minutes, minutes: recipe.cook_minutes))
-                        </dd>
-                    </div>
-                }
-                <div>
-                    <dt class="small">(t!(recipe_servings))</dt>
-                    <dd class="font-serif text-2xl font-normal" data-servings=(recipe.servings)>
-                        (recipe.servings)
-                    </dd>
+        // On a phone, one column: the picture, the title, what is done
+        // with the recipe, its ingredients, its steps, its dishes. Where
+        // there is room, the picture, the ingredients and the dishes stay
+        // in a column beside the rest.
+        <main
+            class="page page-wide flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-12"
+            data-recipe=(recipe.id.as_str())
+        >
+            <div class="lg:hidden">
+                <a class="link text-sm" href=(all(cx))>(t!(recipes_all))</a>
+            </div>
+            <aside class="max-lg:contents lg:flex lg:w-2/5 lg:shrink-0 lg:flex-col lg:gap-6">
+                // The picture first, large: from edge to edge on a phone.
+                <div class="relative aspect-4/3 overflow-hidden rounded-lg max-lg:order-1 max-sm:-mx-5 max-sm:rounded-none">
+                    if let Some((picture, width, height)) = picture {
+                        <img
+                            class="absolute inset-0 size-full bg-sunken object-cover"
+                            src=(picture)
+                            width=(width)
+                            height=(height)
+                            alt=""
+                            data-picture=""
+                        >
+                    } else {
+                        photo(picture: None, seed: seed(recipe.id.as_str()))
+                    }
                 </div>
-            </dl>
-            <p class="mt-6 flex flex-wrap gap-3">
-                <a
-                    class="btn min-h-14 px-8 text-lg"
-                    href=(href!(_cook::cook, recipe_id: id))
-                    data-action="cook"
-                    // Kept with this page for when the network is away.
-                    data-offline=""
-                >
-                    (t!(recipe_cook_it))
-                </a>
-            </p>
-            onto(action: href!(put_on_list, recipe_id: id).resolve(cx).to_string(), again: again)
-
-            // A generated list draws from the dishes: a recipe that is in
-            // none becomes one here, without anything to type.
-            <section class="mt-8 grid gap-3" aria-labelledby="recipe-dishes" data-dishes=(holding.len())>
-                <h2 id="recipe-dishes" class="sr-only">(t!(dishes_title))</h2>
-                if let Some((address, name)) = joined {
-                    <p class="notice notice-done" role="status" data-done=(IN_DISH)>
-                        (t!(recipe_in_dish_now, name: name.as_str()))
-                        " "
-                        <a class="link" href=(address)>(t!(recipe_dish_see))</a>
-                    </p>
-                }
-                failed(failure: refused)
-                if let Some(message) = dish_refused {
-                    <p class="field-error" data-field="recipe_id">(message)</p>
-                }
-                if in_no_dish {
-                    <p class="small max-w-2xl">(t!(recipe_no_dish))</p>
-                    <form method="post" action=(make.as_str()) data-action="dish">
-                        <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish))</button>
-                    </form>
-                } else {
-                    <p class="small">
-                        (t!(recipe_dishes))
-                        for (address, dish, name) in holding {
-                            " "
-                            <a class="link wrap-break-word" href=(address) data-dish=(dish)>(name)</a>
-                        }
-                    </p>
-                }
-                if !in_no_dish || any_other {
-                    <details class="disclosure">
-                        <summary>(t!(recipe_add_to_dish))</summary>
-                        if any_other {
-                            <form
-                                class="mt-3 flex flex-wrap items-end gap-3"
-                                method="post"
-                                action=(add)
-                                data-action="add-to-dish"
-                            >
-                                <div class="w-64 max-w-full">
-                                    <label class="label" for="recipe-dish">(t!(recipe_dish_pick))</label>
-                                    <select id="recipe-dish" class="input" name="dish_id" required="">
-                                        for (dish, name) in others {
-                                            <option value=(dish)>(name)</option>
-                                        }
-                                    </select>
-                                </div>
-                                <button class="btn btn-quiet" type="submit">(t!(recipe_dish_add))</button>
-                            </form>
-                        }
-                        if !in_no_dish {
-                            <form class="mt-3" method="post" action=(make.as_str()) data-action="dish">
-                                <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish_new))</button>
-                            </form>
-                        }
-                    </details>
-                }
-            </section>
-
-            // Read from a step away: the ingredients stay beside the steps
-            // where there is room, each amount again next to the step that
-            // uses it.
-            <div class="mt-10 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
-                <section class="lg:sticky lg:top-8 lg:self-start" aria-labelledby="recipe-ingredients">
-                    <h2 id="recipe-ingredients" class="h2">(t!(recipe_ingredients))</h2>
+                <section class="card px-4 pt-5 pb-2 max-lg:order-4" aria-labelledby="recipe-ingredients">
+                    <h2 id="recipe-ingredients" class="px-1 font-serif text-2xl font-normal">
+                        (t!(recipe_ingredients))
+                    </h2>
                     if !any_ingredient {
-                        <p class="small mt-4" data-empty="ingredients">
+                        <p class="small px-1 py-3" data-empty="ingredients">
                             (t!(recipe_no_ingredient))
                             " "
                             <a class="link" href=(edit.as_str())>(t!(recipe_edit))</a>
                         </p>
                     }
-                    <ul class="mt-4 text-lg empty:hidden" data-ingredients=(ingredients.len())>
+                    <ul class="mt-2 empty:hidden" data-ingredients=(ingredients.len())>
                         for ingredient in ingredients {
                             <li
-                                class="flex gap-4 border-b border-line py-3"
+                                class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 border-b border-line px-1 py-3 last:border-b-0"
                                 data-ingredient=(ingredient.line())
                             >
-                                <span class="w-24 shrink-0 font-semibold tabular-nums wrap-break-word">
+                                <span class="text-right font-semibold tabular-nums wrap-break-word">
                                     (ingredient.amount)
                                 </span>
                                 <span class="min-w-0 wrap-break-word">
@@ -724,28 +615,149 @@ async fn page_of(
                         }
                     </ul>
                 </section>
-                <section class="mt-10 lg:mt-0" aria-labelledby="recipe-steps">
-                    <h2 id="recipe-steps" class="h2">(t!(recipe_instructions))</h2>
+                // A generated list draws from the dishes: a recipe that is
+                // in none becomes one here, without anything to type.
+                <section
+                    class="grid gap-3 max-lg:order-6"
+                    aria-labelledby="recipe-dishes"
+                    data-dishes=(holding.len())
+                >
+                    <h2 id="recipe-dishes" class="font-serif text-2xl font-normal">(t!(recipe_dishes_title))</h2>
+                    if let Some((address, name)) = joined {
+                        <p class="notice notice-done" role="status" data-done=(IN_DISH)>
+                            (t!(recipe_in_dish_now, name: name.as_str()))
+                            " "
+                            <a class="link" href=(address)>(t!(recipe_dish_see))</a>
+                        </p>
+                    }
+                    failed(failure: refused)
+                    if let Some(message) = dish_refused {
+                        <p class="field-error" data-field="recipe_id">(message)</p>
+                    }
+                    if in_no_dish {
+                        <p class="small">(t!(recipe_no_dish))</p>
+                        <form method="post" action=(make.as_str()) data-action="dish">
+                            <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish))</button>
+                        </form>
+                    } else {
+                        <ul class="grid gap-3">
+                            for (address, dish, name) in holding {
+                                <li>
+                                    <a
+                                        class="card flex min-h-13 items-center rounded-lg px-5 py-2 font-semibold wrap-break-word hover:text-tomato-strong"
+                                        href=(address)
+                                        data-dish=(dish)
+                                    >
+                                        (name)
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    if !in_no_dish || any_other {
+                        <details class="disclosure">
+                            <summary class="text-ink">(t!(recipe_add_to_dish))</summary>
+                            if any_other {
+                                <form
+                                    class="mt-3 flex flex-wrap items-end gap-3"
+                                    method="post"
+                                    action=(add)
+                                    data-action="add-to-dish"
+                                >
+                                    <div class="w-64 max-w-full">
+                                        <label class="label" for="recipe-dish">(t!(recipe_dish_pick))</label>
+                                        <select id="recipe-dish" class="input" name="dish_id" required="">
+                                            for (dish, name) in others {
+                                                <option value=(dish)>(name)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <button class="btn btn-quiet" type="submit">(t!(recipe_dish_add))</button>
+                                </form>
+                            }
+                            if !in_no_dish {
+                                <form class="mt-3" method="post" action=(make.as_str()) data-action="dish">
+                                    <button class="btn btn-quiet" type="submit">(t!(recipe_make_dish_new))</button>
+                                </form>
+                            }
+                        </details>
+                    }
+                </section>
+            </aside>
+            <article class="max-lg:contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-8">
+                <div class="grid gap-3 max-lg:order-2">
+                    <p class="max-lg:hidden">
+                        <a class="link text-sm" href=(all(cx))>(t!(recipes_all))</a>
+                    </p>
+                    if on_list {
+                        listed()
+                    }
+                    <ul class="flex flex-wrap gap-2">
+                        if recipe.prep_minutes > 0 {
+                            <li class="chip chip-quiet" data-prep=(recipe.prep_minutes)>
+                                (t!(recipe_prep))
+                                " "
+                                (t!(recipe_minutes, minutes: recipe.prep_minutes))
+                            </li>
+                        }
+                        if recipe.cook_minutes > 0 {
+                            <li class="chip chip-quiet" data-cook=(recipe.cook_minutes)>
+                                (t!(recipe_cook))
+                                " "
+                                (t!(recipe_minutes, minutes: recipe.cook_minutes))
+                            </li>
+                        }
+                        <li class="chip chip-quiet" data-servings=(recipe.servings)>
+                            (t!(recipe_serves, count: recipe.servings))
+                        </li>
+                    </ul>
+                    // A title someone typed, or a site wrote: it may be one
+                    // long word.
+                    <h1 class="h1 wrap-break-word">(recipe.title)</h1>
+                    if !recipe.description.is_empty() {
+                        <p class="max-w-xl whitespace-pre-line text-ink-muted">(recipe.description)</p>
+                    }
+                </div>
+                <div class="grid gap-4 max-lg:order-3">
+                    <p class="flex flex-wrap items-center gap-3">
+                        <a
+                            class="btn btn-sun px-10 max-sm:flex-1"
+                            href=(href!(_cook::cook, recipe_id: id))
+                            data-action="cook"
+                            // Kept with this page for when the network is away.
+                            data-offline=""
+                        >
+                            (t!(recipe_cook_it))
+                        </a>
+                        <a class="btn btn-quiet max-sm:flex-1" href=(edit.as_str()) data-action="edit">
+                            (t!(recipe_edit))
+                        </a>
+                    </p>
+                    onto(action: href!(put_on_list, recipe_id: id).resolve(cx).to_string(), again: again)
+                </div>
+                <section class="grid max-w-xl gap-6 max-lg:order-5" aria-labelledby="recipe-steps">
+                    <h2 id="recipe-steps" class="font-serif text-2xl font-normal">(t!(recipe_instructions))</h2>
                     if !any_step {
-                        <p class="small mt-4" data-empty="instructions">
+                        <p class="small" data-empty="instructions">
                             (t!(cook_no_step))
                             " "
                             <a class="link" href=(edit.as_str())>(t!(recipe_edit))</a>
                         </p>
                     }
-                    <ol class="mt-4 grid gap-8 empty:hidden" data-instructions=(steps.len())>
+                    <ol class="grid gap-6 empty:hidden" data-instructions=(steps.len())>
                         for (number, step, uses) in steps {
-                            <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3" data-step=(number)>
+                            <li class="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4" data-step=(number)>
                                 <span
-                                    class="font-serif text-3xl font-normal text-tomato tabular-nums"
+                                    class="size-9 rounded-full bg-tomato-soft text-center font-serif text-lg font-normal text-tomato-strong tabular-nums"
                                     aria-hidden="true"
                                 >
                                     (number)
                                 </span>
-                                <div class="min-w-0">
+                                <div class="grid min-w-0 justify-items-start gap-3 pt-1">
+                                    <p class="whitespace-pre-line wrap-break-word">(step.text)</p>
                                     if let Some(picture) = &step.picture {
                                         <img
-                                            class="mb-3 block w-full rounded-lg bg-sunken"
+                                            class="block w-full max-w-md rounded-md bg-sunken"
                                             src=(api(cx).picture(&picture.file_id, Rendition::Page))
                                             width=(picture.width)
                                             height=(picture.height)
@@ -754,10 +766,9 @@ async fn page_of(
                                             data-step-picture=""
                                         >
                                     }
-                                    <p class="whitespace-pre-line text-xl wrap-break-word">(step.text)</p>
                                     if !uses.is_empty() {
                                         <ul
-                                            class="mt-3 flex flex-wrap gap-2"
+                                            class="flex flex-wrap gap-2"
                                             aria-label=(t!(recipe_step_uses))
                                             data-uses=(uses.len())
                                         >
@@ -773,7 +784,7 @@ async fn page_of(
                                         </ul>
                                     }
                                     if let Some(minutes) = step.timer_minutes {
-                                        <p class="small mt-3" data-timer=(minutes)>
+                                        <p class="chip chip-warning" data-timer=(minutes)>
                                             (t!(cook_timer, minutes: minutes))
                                         </p>
                                     }
@@ -782,17 +793,7 @@ async fn page_of(
                         }
                     </ol>
                 </section>
-            </div>
-
-            <div class="mt-12 flex flex-wrap items-start gap-3 border-t border-line pt-6">
-                <a
-                    class="btn btn-quiet"
-                    href=(edit.as_str())
-                    data-action="edit"
-                >
-                    (t!(recipe_edit))
-                </a>
-                <details class="disclosure">
+                <details class="disclosure self-start max-lg:order-7">
                     <summary>
                         (t!(recipe_delete))
                     </summary>
@@ -811,7 +812,7 @@ async fn page_of(
                         </button>
                     </form>
                 </details>
-            </div>
+            </article>
         </main>
     })
 }

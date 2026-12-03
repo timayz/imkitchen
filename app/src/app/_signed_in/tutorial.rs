@@ -372,7 +372,7 @@ pub(crate) async fn banner(cx: &Cx) -> Result<impl View> {
             >
                 // The links beside what the step asks where there is room,
                 // under it where there is not.
-                <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 text-sm md:px-8">
+                <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-sm sm:px-10">
                     <p class="grow basis-64">
                         <span class="font-semibold">(t!(tutorial_step_of, number: position, total: total))</span>
                         " · "
