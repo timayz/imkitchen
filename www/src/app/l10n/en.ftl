@@ -15,7 +15,14 @@ footer_tagline = Your own cookbook, from the recipe to the groceries.
 
 ## The home
 
-home_title = Your own cookbook
+home_title_lead = Your own
+home_title_em = cookbook
+home_art_lead = In your
+home_art_em = kitchen
+home_art_cook = Cook
+home_art_kitchen = Kitchen
+home_art_dishes = Dishes
+home_art_groceries = Groceries
 home_text = Keep the recipes you cook, written by hand or imported from the sites you like, compose your dishes, plan your week and leave with the groceries it takes.
 home_features_title = Everything starts from your recipes
 home_recipes_title = Your recipes

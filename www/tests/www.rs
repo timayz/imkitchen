@@ -847,7 +847,7 @@ async fn every_page_is_there_in_every_language() {
         ] {
             assert!(
                 read[1].contains(&format!("href=\"#{part}\""))
-                    && read[1].contains(&format!("<h2 id=\"{part}\" class=\"h2\">")),
+                    && read[1].contains(&format!("<h2 id=\"{part}\"")),
                 "{part}: {}",
                 read[1]
             );

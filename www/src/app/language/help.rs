@@ -9,7 +9,7 @@ use topcoat::{
     view::{View, view},
 };
 
-use super::{contact, language};
+use super::{ARTICLE, READING, contact, language};
 use crate::app::t;
 
 #[page(with(Metadata::new().title(t!(help_meta_title)).description(t!(help_description))))]
@@ -63,29 +63,25 @@ pub async fn help(cx: &Cx) -> Result<impl View> {
         .collect();
 
     Ok(view! {
-        <main class="page">
-            <h1 class="h1">(t!(help_title))</h1>
-            <p class="lead mt-4">(t!(help_intro))</p>
-            <nav class="mt-6" aria-label=(t!(help_contents))>
-                <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                    for (address, title) in contents {
-                        <li><a class="link" href=(address)>(title)</a></li>
-                    }
-                </ul>
-            </nav>
-            for (id, title, paragraphs) in parts {
-                <section class="mt-10" aria-labelledby=(id)>
-                    <h2 id=(id) class="h2">(title)</h2>
-                    for paragraph in paragraphs {
-                        <p class="mt-3">(paragraph)</p>
-                    }
-                </section>
-            }
-            <p class="mt-10 text-sm">
-                <a class="link" href=(href!(contact::contact, language: language(cx)?))>
-                    (t!(help_more))
-                </a>
-            </p>
+        <main class=(READING)>
+            super::contents(contents: contents)
+            <article class=(ARTICLE)>
+                <h1 class="h1">(t!(help_title))</h1>
+                <p class="mt-4 text-lg">(t!(help_intro))</p>
+                for (id, title, paragraphs) in parts {
+                    <section class="mt-8" aria-labelledby=(id)>
+                        <h2 id=(id) class="font-serif text-2xl font-normal">(title)</h2>
+                        for paragraph in paragraphs {
+                            <p class="mt-3">(paragraph)</p>
+                        }
+                    </section>
+                }
+                <p class="mt-10 text-sm">
+                    <a class="link" href=(href!(contact::contact, language: language(cx)?))>
+                        (t!(help_more))
+                    </a>
+                </p>
+            </article>
         </main>
     })
 }

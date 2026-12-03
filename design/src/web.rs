@@ -153,6 +153,17 @@ pub async fn icons(cx: &Cx) -> Result<impl View> {
     })
 }
 
+/// The pot of imkitchen beside its name, in the colours of the tokens: the
+/// drawing of `icons/icon.svg` without its tile, so it sits on any ground.
+/// It says nothing the name beside it does not.
+const POT: &str = r#"<svg aria-hidden="true" viewBox="-290 -260 580 480" width="48" height="40"><g fill="var(--color-tomato)"><path d="M -180 -80 L -180 120 Q -180 180 -120 200 L 120 200 Q 180 180 180 120 L 180 -80 Q 180 -100 160 -100 L -160 -100 Q -180 -100 -180 -80 Z"/><path d="M -200 -40 Q -240 -40 -260 -60 L -260 -100 Q -260 -120 -240 -120 L -220 -120 Q -200 -120 -200 -100 Z"/><path d="M 200 -40 Q 240 -40 260 -60 L 260 -100 Q 260 -120 240 -120 L 220 -120 Q 200 -120 200 -100 Z"/><ellipse cx="0" cy="-100" rx="200" ry="28"/></g><path fill="var(--color-sun)" d="M -25 -140 Q -25 -160 0 -160 Q 25 -160 25 -140 L 25 -120 Q 25 -110 15 -105 Q 0 -100 -15 -105 Q -25 -110 -25 -120 Z"/><rect fill="var(--color-ground)" x="-70" y="-60" width="140" height="140" rx="8"/></svg>"#;
+
+/// The pot, where a page starts with the name of imkitchen.
+#[component]
+pub async fn pot(cx: &Cx) -> Result<impl View> {
+    Ok(view! { (Unescaped::new_unchecked(POT)) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

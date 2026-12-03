@@ -108,12 +108,30 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
 
     Ok(view! {
         (status)
-        <main class="page">
-            <h1 class="h1">(t!(contact_title))</h1>
-            <p class="lead mt-4">(t!(contact_text))</p>
+        // What is said of writing beside the form where there is room,
+        // above it where there is not.
+        <main class="relative mx-auto flex w-full max-w-6xl flex-wrap items-start gap-x-16 gap-y-8 px-5 pt-6 sm:px-10 sm:pt-16">
+            <div class="blob blob-lilac top-10 -right-24 -z-10 size-80 max-sm:hidden" aria-hidden="true"></div>
+            <div class="min-w-0 flex-[1_1_20rem]">
+                <h1 class="h1">(t!(contact_title))</h1>
+                <p class="mt-4 max-w-md">(t!(contact_text))</p>
+                <p class="mt-8">
+                    <span class="block text-sm font-semibold">(t!(contact_email_label))</span>
+                    <a class="link text-lg" href=(format!("mailto:{email}"))>
+                        (email)
+                    </a>
+                </p>
+                <p class="mt-3 max-w-md text-sm text-ink-muted">
+                    (t!(contact_data_text))
+                    " "
+                    <a class="link" href=(href!(privacy::privacy, language: language(cx)?))>
+                        (t!(contact_privacy_link))
+                    </a>
+                </p>
+            </div>
             if matches!(outcome, Outcome::Sent) {
                 <p
-                    class="notice notice-done mt-8"
+                    class="notice notice-done max-w-xl min-w-0 flex-[1_1_25rem]"
                     role="status"
                     data-contact="sent"
                 >
@@ -121,7 +139,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                 </p>
             } else {
                 <form
-                    class="mt-8 grid gap-5"
+                    class="grid max-w-xl min-w-0 flex-[1_1_25rem] gap-4 rounded-lg bg-surface p-6 shadow-lg"
                     method="post"
                     action=(href!(send, language: language(cx)?))
                 >
@@ -192,7 +210,7 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                             id="contact-message"
                             class="input"
                             name="message"
-                            rows="8"
+                            rows="6"
                             maxlength="4000"
                             required=""
                             aria-invalid=(message.is_some().then_some("true"))
@@ -226,19 +244,6 @@ async fn content(cx: &Cx, written: ContactMessage, outcome: Outcome) -> Result<i
                     </div>
                 </form>
             }
-            <p class="mt-10">
-                <span class="small block">(t!(contact_email_label))</span>
-                <a class="link text-xl" href=(format!("mailto:{email}"))>
-                    (email)
-                </a>
-            </p>
-            <p class="mt-8 text-ink-muted">
-                (t!(contact_data_text))
-                " "
-                <a class="link" href=(href!(privacy::privacy, language: language(cx)?))>
-                    (t!(contact_privacy_link))
-                </a>
-            </p>
         </main>
     })
 }
