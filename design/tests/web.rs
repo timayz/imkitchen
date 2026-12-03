@@ -242,8 +242,12 @@ fn the_shared_parts_use_no_colour_font_or_spacing_outside_the_tokens() {
         if !line.ends_with(';') || !held.iter().any(|name| property.contains(name)) {
             continue;
         }
-        // The width of an outline and how far it stands off are sizes of
-        // a thing.
+        // The width of an outline or of an edge and how far an outline
+        // stands off are sizes of a thing, and so is the shape of a blob,
+        // which no corner of the tokens draws.
+        if property.ends_with("-width") || (property == "border-radius" && value.contains('%')) {
+            continue;
+        }
         let literal = value
             .split_whitespace()
             .map(|word| word.trim_end_matches(';'))

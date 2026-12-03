@@ -29,8 +29,8 @@
 //! tutorial are read once, before the page ([`Standing`]).
 //!
 //! One layout serves the desktop and the phone: the navigation between the
-//! screens is a column beside the page where there is room for one, and a
-//! bar under it where there is not. While the reader goes through the
+//! screens is on a line above the page where there is room for one, and a
+//! bar that floats over its bottom where there is not. While the reader goes through the
 //! tutorial, the step they are at is above every page but the tutorial's
 //! own, where every step is ([`tutorial`]).
 //!
@@ -60,7 +60,7 @@ use topcoat::{
         request::{method, uri},
         response::{Response, response_headers},
     },
-    view::{View, class, component, error_boundary, view},
+    view::{View, component, error_boundary, view},
 };
 
 use super::_app::_installed::{self, KEEP, READER};
@@ -441,32 +441,24 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         .is_some_and(|rest| rest.starts_with('/') && rest.ends_with("/cook"));
 
     Ok(view! {
-        // A phone: the name on top, the page, the screens in a bar that
-        // stays at the bottom. From `md` up: the name and the screens in
-        // a column that stays beside the page.
-        <div class="min-h-dvh md:flex">
+        // The name, the screens and the way out on a line above the page.
+        // Below `sm`, a phone: the screens leave the line for a bar that
+        // floats over the bottom of the page.
+        <div class="min-h-dvh">
             if !cooking {
                 <header
-                    class="flex items-center justify-between border-b border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0"
+                    class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3 sm:px-10 sm:py-5"
                 >
-                    <a
-                        class="brand block px-4 py-3 md:px-5 md:py-6"
-                        href=(brand)
-                        aria-label=(t!(nav_home))
-                    >
+                    <a class="brand" href=(brand) aria-label=(t!(nav_home))>
                         "imkitchen"
                     </a>
                     <nav
-                        class="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface md:static md:flex-col md:gap-1 md:border-t-0 md:px-3"
+                        class="nav fixed inset-x-5 bottom-5 z-10 sm:static"
                         aria-label=(t!(nav_screens))
                     >
                         for screen in screens {
                             <a
-                                class=(class!(
-                                    "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-sm md:px-3 md:py-2 md:text-left md:text-sm",
-                                    "font-semibold text-tomato md:bg-tomato-soft md:text-tomato-strong" if screen.current,
-                                    "text-ink-muted hover:text-ink" if !screen.current,
-                                ))
+                                class="nav-item truncate"
                                 href=(screen.address)
                                 aria-current=(screen.current.then_some("page"))
                             >
@@ -474,39 +466,34 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             </a>
                         }
                     </nav>
-                    // Who is signed in, and the way out: beside the name on a
-                    // phone, under the screens from `md` up.
+                    // Who is signed in, and the way out, at the end of the
+                    // line: the address where there is room for it.
                     <form
-                        class="flex items-center gap-4 px-4 text-sm md:mt-auto md:block md:px-5 md:py-6"
+                        class="ml-auto flex min-w-0 items-center gap-4 text-sm"
                         method="post"
                         action=(href!(auth::sign_out))
                     >
-                        <p class="hidden truncate text-ink-muted md:block" data-account=(email.as_str())>
+                        <p class="hidden truncate text-ink-muted lg:block" data-account=(email.as_str())>
                             (email.as_str())
                         </p>
-                        <button class="link md:mt-1" type="submit">
-                            (t!(nav_sign_out))
-                        </button>
                         // The public pages: www's, where it answers a signed-in
                         // user too. The help is a tap away on a phone as well.
-                        <a
-                            class="text-ink-muted hover:text-ink hover:underline md:mt-4 md:block"
-                            href=(public(cx, "/help"))
-                        >
+                        <a class="text-ink-muted hover:text-ink hover:underline" href=(public(cx, "/help"))>
                             (t!(public_help))
                         </a>
                         <a
-                            class="hidden text-ink-muted hover:text-ink hover:underline md:mt-1 md:block"
+                            class="hidden text-ink-muted hover:text-ink hover:underline lg:block"
                             href=(public(cx, ""))
                         >
                             (t!(public_about))
                         </a>
+                        <button class="link" type="submit">
+                            (t!(nav_sign_out))
+                        </button>
                     </form>
                 </header>
             }
-            // The bar of a phone covers the bottom of the page: the page
-            // ends above it.
-            <div class=(class!("min-w-0 flex-1", "pb-16 md:pb-0" if !cooking))>
+            <div class="min-w-0">
                 if !whole_tutorial && !cooking {
                     tutorial::banner()
                 }
@@ -534,6 +521,11 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     (slot)
                 )
             </div>
+            // The bar of a phone covers the bottom of the page: the page
+            // ends above it.
+            if !cooking {
+                <div class="h-28 sm:hidden" aria-hidden="true"></div>
+            }
         </div>
         <script src=(KEEP) defer="" data-worker=(href!(_installed::worker))></script>
     })

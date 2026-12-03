@@ -74,11 +74,13 @@ the four read as one product:
 
 | Part | Classes |
 | --- | --- |
-| text | `brand`, `h1`, `h2`, `lead`, `small`, `eyebrow`, `link` |
-| what acts | `btn`, with `btn-quiet`, `btn-danger`, `btn-sm` |
+| text | `brand`, `h1` (with `title-em` around the words that matter), `h2`, `lead`, `small`, `eyebrow`, `link` |
+| what acts | `btn`, a pill with no edge, in the ink; with `btn-quiet`, `btn-sun` (cooking), `btn-danger`, `btn-sm` |
 | a field | `label`, `input`, `field-error` |
-| what a page says of what was asked | `notice`, with `notice-done`, `notice-warning`, `notice-error` |
-| surfaces | `page`, `card`, `empty`, `state` (with `state-title`, `state-text`), `disclosure` |
+| what a page says of what was asked | `notice`, with `notice-done`, `notice-warning`, `notice-error`, and `notice-word` around its first word |
+| surfaces | `page`, `card` (lifted by its shadow), `empty`, `state` (with `state-title`, `state-text`), `disclosure`, `blob` (with `blob-lilac`, `blob-lime`, `blob-sun`) |
+| a word beside a thing | `chip`, with `chip-quiet`, `chip-sun`, `chip-done`, `chip-warning`, `chip-danger` |
+| the screens of an application | `nav` around `nav-item`s: a floating pill, the current one (`aria-current="page"`) in the tomato |
 | a recipe | `amount` (how much a step takes of what it names), `meter` (a `<progress>`) |
 | lists | `facts`, `tab` and `tab-current`, `table` inside a `table-scroll` |
 
