@@ -655,6 +655,12 @@ impl App {
                 content_type: "text/javascript".to_owned(),
             },
             ManifestEntry {
+                id: app::_signed_in::kitchen::SCRIPT.id(),
+                file: "kitchen.js".to_owned(),
+                hash: String::new(),
+                content_type: "text/javascript".to_owned(),
+            },
+            ManifestEntry {
                 id: KEEP.id(),
                 file: "keep.js".to_owned(),
                 hash: String::new(),
@@ -1167,6 +1173,7 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     std::fs::write(bundle.join("tailwind.css"), "body{}").unwrap();
     std::fs::write(bundle.join("cook.js"), "cook()").unwrap();
     std::fs::write(bundle.join("groceries.js"), "groceries()").unwrap();
+    std::fs::write(bundle.join("kitchen.js"), "kitchen()").unwrap();
     std::fs::write(bundle.join("keep.js"), "keep()").unwrap();
     for (file, _, _) in imkitchen_design::web::files() {
         std::fs::write(bundle.join(file), file).unwrap();
@@ -1215,6 +1222,7 @@ async fn the_assets_are_at_addresses_of_app_alone() {
     for (script, holds) in [
         ("cook.js", "cook()"),
         ("groceries.js", "groceries()"),
+        ("kitchen.js", "kitchen()"),
         ("keep.js", "keep()"),
     ] {
         let request = Request::builder()
@@ -1269,6 +1277,7 @@ async fn the_assets_are_at_addresses_of_app_alone() {
         "tailwind.css",
         "cook.js",
         "groceries.js",
+        "kitchen.js",
         "keep.js",
         "Figtree.woff2",
         "YoungSerif.woff2",
@@ -4905,6 +4914,18 @@ async fn a_user_generates_their_list_and_picks_meals_by_hand() {
     let generated = entries(&page);
     assert_eq!(generated.len(), 2, "{page}");
     let recipe = entry(&page, &generated[1]);
+    // The way back to its cooking is on the page, for the script to show
+    // when the cooking screen keeps it in the browser: hidden until then.
+    let back = format!("data-kitchen-cooked=\"{soup}\"");
+    assert!(recipe.contains(&back), "{recipe}");
+    assert!(
+        recipe.contains(&format!("href=\"/recipes/{soup}/cook?servings=4\"")),
+        "{recipe}"
+    );
+    assert!(
+        page.contains("<script src=\"https://assets.test/kitchen.js\" defer"),
+        "{page}"
+    );
     assert!(recipe.contains("data-kind=\"recipe\""), "{recipe}");
     assert!(recipe.contains("Soup"), "{recipe}");
     assert!(

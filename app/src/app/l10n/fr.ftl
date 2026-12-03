@@ -241,6 +241,8 @@ list_replace = Remplacer
 list_replace_of = Remplacer { $title }
 list_remove = Retirer
 list_remove_of = Retirer { $title }
+list_cooking = En cours
+list_back_to_step = Reprendre à l’étape { $number }
 
 pick_add_meta_title = Ajouter un repas — imkitchen
 pick_add_title = Ajouter un repas

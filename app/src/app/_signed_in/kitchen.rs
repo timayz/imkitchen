@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use timada_core::Rendition;
 use topcoat::{
     Result,
+    asset::{Asset, asset},
     context::Cx,
     l10n::Translation,
     metadata::Metadata,
@@ -44,6 +45,10 @@ use crate::app::{api, db, events, language, t};
 use crate::list::Entry;
 
 path_param!(pub entry_id);
+
+/// What tells a meal that is being cooked from the others: it reads what
+/// the cooking screen keeps in the browser.
+pub const SCRIPT: Asset = asset!("./kitchen.js");
 
 /// What the address of the list says of what was just done to it.
 const GENERATED: &str = "generated";
@@ -99,6 +104,8 @@ pub(crate) struct Meal {
     pub(crate) picture: Option<String>,
     /// Where it is read.
     pub(crate) address: String,
+    /// The recipes it is cooked from: itself, or those of the dish.
+    pub(crate) recipe_ids: Vec<String>,
 }
 
 /// The recipes and the dishes of who reads the page among `recipe_ids` and
@@ -145,6 +152,7 @@ pub(crate) async fn meals(
                 address: href!(dishes::show, dish_id: dish.id.as_str())
                     .resolve(cx)
                     .to_string(),
+                recipe_ids: parts.iter().map(|recipe| recipe.id.clone()).collect(),
                 title: dish.name,
             };
             (dish.id, meal)
@@ -161,6 +169,7 @@ pub(crate) async fn meals(
                 address: href!(recipes::show, recipe_id: recipe.id.as_str())
                     .resolve(cx)
                     .to_string(),
+                recipe_ids: vec![recipe.id.clone()],
             };
             (recipe.id.clone(), meal)
         })
@@ -460,6 +469,9 @@ struct Card {
     servings: u32,
     /// Where it is cooked, for as many as the list says.
     cook: String,
+    /// The recipes it is cooked from, each with where it is cooked: the
+    /// script shows the way back to one that is being cooked.
+    cooked: Vec<(String, String)>,
     replace: String,
     remove: String,
 }
@@ -498,6 +510,17 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             };
             Some(Card {
                 cook,
+                cooked: meal
+                    .recipe_ids
+                    .iter()
+                    .map(|id| {
+                        let address = href!(recipes::_cook::cook, recipe_id: id.as_str())
+                            .query([("servings", servings.as_str())])
+                            .resolve(cx)
+                            .to_string();
+                        (id.clone(), address)
+                    })
+                    .collect(),
                 kind: if entry.dish_id.is_some() {
                     "dish"
                 } else {
@@ -584,7 +607,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             >
                 for card in cards {
                     <li
-                        class="card grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 p-3 sm:flex sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0"
+                        class="card grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 p-3 data-cooking:order-first sm:flex sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0"
                         data-entry=(card.id.as_str())
                         data-kind=(card.kind)
                     >
@@ -598,6 +621,11 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                         </a>
                         <div class="contents sm:flex sm:flex-1 sm:flex-col sm:gap-3 sm:p-4">
                             <div class="min-w-0 self-center sm:self-auto">
+                                // Shown by the script, on a meal that is
+                                // being cooked.
+                                <p class="chip chip-sun mb-1" data-kitchen-cooking="" hidden="">
+                                    (t!(list_cooking))
+                                </p>
                                 <h2 class="font-serif text-xl font-normal wrap-break-word">
                                     <a class="hover:text-tomato-strong" href=(card.address.as_str())>
                                         (card.title.as_str())
@@ -611,6 +639,31 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                 </p>
                             </div>
                             <div class="col-span-2 flex flex-wrap items-center gap-2 sm:mt-auto sm:flex-col sm:items-stretch sm:gap-3">
+                                // The timer that ends next, in the sun
+                                // while it runs and in the ink once over,
+                                // and the way back to the step: both the
+                                // script's, which reads what the cooking
+                                // screen keeps in this browser.
+                                <p
+                                    class="inline-flex min-h-11 items-center gap-2 self-start rounded-full bg-sun px-5 text-on-sun data-[state=over]:bg-ink data-[state=over]:text-ground"
+                                    role="timer"
+                                    data-kitchen-timer=""
+                                    hidden=""
+                                >
+                                    <span class="text-2xl font-bold tabular-nums" data-kitchen-left=""></span>
+                                    <span class="text-sm font-semibold" data-kitchen-over="" hidden="">
+                                        (t!(cook_timer_over))
+                                    </span>
+                                </p>
+                                for (recipe, address) in card.cooked {
+                                    <a
+                                        class="link inline-flex min-h-11 items-center self-start text-sm"
+                                        href=(address)
+                                        data-kitchen-cooked=(recipe)
+                                        data-label=(t!(list_back_to_step, number: "{n}"))
+                                        hidden=""
+                                    ></a>
+                                }
                                 <a
                                     class="btn btn-sun btn-sm min-h-11 px-6"
                                     href=(card.cook)
@@ -643,5 +696,6 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                 }
             </ol>
         </main>
+        <script src=(SCRIPT) defer=""></script>
     })
 }
