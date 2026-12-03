@@ -143,6 +143,7 @@ pub async fn worker(cx: &Cx) -> Result<([(HeaderName, HeaderValue); 2], Js<Strin
         KEEP,
         _signed_in::recipes::_cook::SCRIPT,
         _signed_in::groceries::SCRIPT,
+        _signed_in::kitchen::SCRIPT,
     ]
     .into_iter()
     .chain(design)
