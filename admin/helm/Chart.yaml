@@ -4,7 +4,7 @@ description: imkitchen admin, the administration
 type: application
 version: 0.1.0
 # The version of admin deployed when image.tag is left empty (admin-<it>).
-appVersion: "1.13.0"
+appVersion: "2.0.0"
 home: https://imkitchen.app
 sources:
   - https://github.com/timayz/imkitchen
