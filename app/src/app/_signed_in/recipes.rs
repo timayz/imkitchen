@@ -214,14 +214,14 @@ pub(crate) async fn cards(cx: &Cx, cards: Vec<Card>) -> Result<impl View> {
                             // A recipe without a picture keeps its place
                             // in the row: the first letter of its title.
                             <div
-                                class="flex aspect-4/3 w-full items-center justify-center bg-sunken font-serif text-5xl font-semibold text-line-strong"
+                                class="flex aspect-4/3 w-full items-center justify-center bg-sunken font-serif text-5xl font-normal text-line-strong"
                                 aria-hidden="true"
                             >
                                 (card.title.chars().next().map(|first| first.to_uppercase().to_string()))
                             </div>
                         }
                         <div class="p-4">
-                            <h2 class="font-serif text-xl font-semibold wrap-break-word group-hover:text-accent-strong">
+                            <h2 class="font-serif text-xl font-normal wrap-break-word group-hover:text-tomato-strong">
                                 (card.title)
                             </h2>
                             <p
@@ -580,7 +580,7 @@ async fn page_of(
             // The picture first, large: from edge to edge on a phone.
             if let Some((picture, width, height)) = picture {
                 <img
-                    class="-mx-4 block aspect-4/3 w-[calc(100%+2rem)] max-w-none bg-sunken object-cover sm:mx-0 sm:w-full sm:rounded-xl md:aspect-2/1"
+                    class="-mx-4 block aspect-4/3 w-[calc(100%+2rem)] max-w-none bg-sunken object-cover sm:mx-0 sm:w-full sm:rounded-lg md:aspect-2/1"
                     src=(picture)
                     width=(width)
                     height=(height)
@@ -590,7 +590,7 @@ async fn page_of(
             }
             // A title someone typed, or a site wrote: it may be one long
             // word.
-            <h1 class="mt-6 font-serif text-4xl font-semibold tracking-tight wrap-break-word md:mt-8 md:text-5xl">
+            <h1 class="mt-6 font-serif text-4xl font-normal tracking-tight wrap-break-word md:mt-8 md:text-5xl">
                 (recipe.title)
             </h1>
             if !recipe.description.is_empty() {
@@ -600,7 +600,7 @@ async fn page_of(
                 if recipe.prep_minutes > 0 {
                     <div>
                         <dt class="small">(t!(recipe_prep))</dt>
-                        <dd class="font-serif text-2xl font-semibold" data-prep=(recipe.prep_minutes)>
+                        <dd class="font-serif text-2xl font-normal" data-prep=(recipe.prep_minutes)>
                             (t!(recipe_minutes, minutes: recipe.prep_minutes))
                         </dd>
                     </div>
@@ -608,14 +608,14 @@ async fn page_of(
                 if recipe.cook_minutes > 0 {
                     <div>
                         <dt class="small">(t!(recipe_cook))</dt>
-                        <dd class="font-serif text-2xl font-semibold" data-cook=(recipe.cook_minutes)>
+                        <dd class="font-serif text-2xl font-normal" data-cook=(recipe.cook_minutes)>
                             (t!(recipe_minutes, minutes: recipe.cook_minutes))
                         </dd>
                     </div>
                 }
                 <div>
                     <dt class="small">(t!(recipe_servings))</dt>
-                    <dd class="font-serif text-2xl font-semibold" data-servings=(recipe.servings)>
+                    <dd class="font-serif text-2xl font-normal" data-servings=(recipe.servings)>
                         (recipe.servings)
                     </dd>
                 </div>
@@ -737,7 +737,7 @@ async fn page_of(
                         for (number, step, uses) in steps {
                             <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3" data-step=(number)>
                                 <span
-                                    class="font-serif text-3xl font-semibold text-accent tabular-nums"
+                                    class="font-serif text-3xl font-normal text-tomato tabular-nums"
                                     aria-hidden="true"
                                 >
                                     (number)

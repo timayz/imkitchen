@@ -46,7 +46,7 @@
 
 /* What a meal is on the list for. */
 .meal__action--cook {
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 .meal__action--remove {

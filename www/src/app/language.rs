@@ -96,7 +96,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main>
             <section class="mx-auto max-w-5xl px-4 pt-12 pb-16 md:px-8 md:pt-16">
-                <h1 class="max-w-2xl font-serif text-4xl font-semibold tracking-tight sm:text-5xl">
+                <h1 class="max-w-2xl font-serif text-4xl font-normal tracking-tight sm:text-5xl">
                     (t!(home_title))
                 </h1>
                 <p class="lead mt-6 max-w-2xl">
@@ -114,13 +114,13 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
                 aria-labelledby="features"
             >
                 <div class="mx-auto max-w-5xl px-4 py-16 md:px-8">
-                    <h2 id="features" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+                    <h2 id="features" class="font-serif text-2xl font-normal tracking-tight sm:text-3xl">
                         (t!(home_features_title))
                     </h2>
                     <ul class="mt-8 grid gap-8 sm:grid-cols-2">
                         for (title, text) in features {
                             <li>
-                                <h3 class="font-serif text-xl font-semibold">(title)</h3>
+                                <h3 class="font-serif text-xl font-normal">(title)</h3>
                                 <p class="mt-2 text-ink-muted">(text)</p>
                             </li>
                         }
@@ -128,7 +128,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
                 </div>
             </section>
             <section class="mx-auto max-w-5xl px-4 py-16 md:px-8" aria-labelledby="start">
-                <h2 id="start" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+                <h2 id="start" class="font-serif text-2xl font-normal tracking-tight sm:text-3xl">
                     (t!(home_start_title))
                 </h2>
                 <p class="mt-4 max-w-2xl text-ink-muted">
@@ -141,7 +141,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
                 aria-labelledby="get-title"
             >
                 <div class="mx-auto max-w-5xl px-4 py-16 md:px-8">
-                    <h2 id="get-title" class="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+                    <h2 id="get-title" class="font-serif text-2xl font-normal tracking-tight sm:text-3xl">
                         (t!(get_title))
                     </h2>
                     <p class="mt-4 max-w-2xl text-ink-muted">(t!(get_text))</p>

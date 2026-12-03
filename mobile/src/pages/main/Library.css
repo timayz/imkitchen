@@ -27,7 +27,7 @@
 }
 
 .switch__option--on {
-  background-color: var(--color-accent-soft);
+  background-color: var(--color-tomato-soft);
 }
 
 .switch__label {
@@ -38,7 +38,7 @@
 }
 
 .switch__label--on {
-  color: var(--color-accent-strong);
+  color: var(--color-tomato-strong);
 }
 
 .library__add {

@@ -8,17 +8,17 @@
 #   preview.png     the picture of a link to www (1200 × 630)
 #   icon-192.png    the icon of app once installed (192 and 512 px), and the
 #   icon-512.png    same for a system that cuts its own shape out of it
-#   icon-maskable.png  (512 px: the pot within the middle, paper to the edges)
+#   icon-maskable.png  (512 px: the pot within the middle, the ground to the edges)
 #
 # Needs ImageMagick 7 (`magick`), which the Nix shell provides.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# `paper` and `ink` of design/tokens.toml, light.
-PAPER='#fbf5e9'
-INK='#1b140c'
+# `ground` and `ink` of design/tokens.toml, light.
+PAPER='#fdf6ec'
+INK='#1f1611'
 # The font of the titles, as the mobile app is given it.
-TITLE=../../mobile/src/assets/fonts/Fraunces-SemiBold.ttf
+TITLE=../../mobile/src/assets/fonts/YoungSerif-Regular.ttf
 
 magick -background none icon.svg -resize 32x32 -strip -depth 8 icon-32.png
 magick -background "$PAPER" icon.svg -resize 180x180 -flatten -strip -depth 8 touch-icon.png

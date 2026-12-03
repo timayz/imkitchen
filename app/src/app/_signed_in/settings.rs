@@ -684,7 +684,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-serif text-lg font-semibold">(t!(settings_password))</h3>
+                <h3 class="mt-10 font-serif text-lg font-normal">(t!(settings_password))</h3>
                 <p class="small mt-1">(t!(settings_password_hint))</p>
                 <form class="mt-4 grid gap-5" method="post" action=(href!(set_password))>
                     if password_done {
@@ -732,7 +732,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-serif text-lg font-semibold">(t!(settings_sessions))</h3>
+                <h3 class="mt-10 font-serif text-lg font-normal">(t!(settings_sessions))</h3>
                 <p class="small mt-1">(t!(settings_sessions_hint))</p>
                 <div class="mt-4 grid gap-5">
                     if device_done {

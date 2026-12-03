@@ -95,7 +95,7 @@ fn variables(tokens: &Tokens) -> String {
 /// How the page itself looks: with the tokens, and nothing else.
 const STYLE: &str = r#"
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--color-paper); color: var(--color-ink);
+body { margin: 0; background: var(--color-ground); color: var(--color-ink);
   font: 16px/24px var(--font-sans); -webkit-font-smoothing: antialiased; }
 main { max-width: 1120px; margin: 0 auto; padding: 48px 24px 96px; }
 h1, h2, h3 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
@@ -110,7 +110,7 @@ code, .value { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 .value { color: var(--color-ink-muted); }
 .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;
   margin-top: 24px; }
-.theme { background: var(--color-paper); color: var(--color-ink); padding: 24px;
+.theme { background: var(--color-ground); color: var(--color-ink); padding: 24px;
   border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
 .theme > h3 { margin-top: 0; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px; }
@@ -122,21 +122,21 @@ th { color: var(--color-ink-muted); font-weight: 500; }
 .sample { display: inline-block; min-width: 132px; padding: 6px 12px; font-weight: 500;
   border-radius: var(--radius-sm); }
 .sample.edge { background-clip: padding-box; border: 2px solid; }
-.pass { color: var(--color-success); font-weight: 600; }
+.pass { color: var(--color-done); font-weight: 600; }
 .fail { color: var(--color-danger); font-weight: 600; }
 .specimen { display: grid; grid-template-columns: 148px 1fr; gap: 8px 24px; align-items: baseline;
   padding: 16px 0; border-bottom: 1px solid var(--color-line); }
 .specimen p { margin: 0; overflow-wrap: anywhere; }
 .serif { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.02em; }
 .row { display: grid; grid-template-columns: 148px 1fr; gap: 24px; align-items: center; padding: 8px 0; }
-.bar { height: 16px; background: var(--color-accent); border-radius: 4px; }
+.bar { height: 16px; background: var(--color-tomato); border-radius: 4px; }
 .shapes { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 24px; }
 .shape { width: 132px; }
 .shape .box { height: 96px; background: var(--color-surface); border: 1px solid var(--color-line-strong); }
 .shape .lifted { height: 96px; background: var(--color-surface); border-radius: var(--radius-lg); }
 .shape .name { display: block; margin-top: 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
 .track { background: var(--color-sunken); border-radius: var(--radius-full); padding: 4px; }
-.runner { width: 32px; height: 32px; background: var(--color-accent); border-radius: var(--radius-full);
+.runner { width: 32px; height: 32px; background: var(--color-tomato); border-radius: var(--radius-full);
   transition-property: transform; }
 .track:hover .runner, .track:focus .runner { transform: translateX(240px); }
 @media (prefers-reduced-motion: reduce) { .runner { transition-duration: 0s !important; } }

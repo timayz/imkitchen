@@ -1,19 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-360 -375 720 720">
   <!-- The pot of the mobile app (mobile/resource/icon.svg), drawn closer: a
-       tab shows it at 16 pixels. The tile is the paper of the tokens. -->
-  <rect x="-360" y="-375" width="720" height="720" rx="160" fill="#fbf5e9"/>
-  <g fill="#555555">
+       tab shows it at 16 pixels. The tile is the ground of the tokens, the
+       pot their tomato and the knob of its lid their sun. -->
+  <rect x="-360" y="-375" width="720" height="720" rx="160" fill="#fdf6ec"/>
+  <g fill="#cf3812">
     <path d="M -180 -80 L -180 120 Q -180 180 -120 200 L 120 200 Q 180 180 180 120 L 180 -80 Q 180 -100 160 -100 L -160 -100 Q -180 -100 -180 -80 Z"/>
     <path d="M -200 -40 Q -240 -40 -260 -60 L -260 -100 Q -260 -120 -240 -120 L -220 -120 Q -200 -120 -200 -100 Z"/>
     <path d="M 200 -40 Q 240 -40 260 -60 L 260 -100 Q 260 -120 240 -120 L 220 -120 Q 200 -120 200 -100 Z"/>
     <ellipse cx="0" cy="-100" rx="200" ry="28"/>
-    <path d="M -25 -140 Q -25 -160 0 -160 Q 25 -160 25 -140 L 25 -120 Q 25 -110 15 -105 Q 0 -100 -15 -105 Q -25 -110 -25 -120 Z"/>
   </g>
-  <g fill="#fbf5e9">
+  <path fill="#ffc533" d="M -25 -140 Q -25 -160 0 -160 Q 25 -160 25 -140 L 25 -120 Q 25 -110 15 -105 Q 0 -100 -15 -105 Q -25 -110 -25 -120 Z"/>
+  <g fill="#fdf6ec">
     <rect x="-70" y="-60" width="140" height="140" rx="8"/>
     <path d="M -15 -80 Q -15 -90 0 -90 Q 15 -90 15 -80 L 15 -60 L -15 -60 Z"/>
   </g>
-  <g fill="#555555">
+  <g fill="#cf3812">
     <circle cx="-40" cy="-30" r="6"/>
     <circle cx="0" cy="-30" r="6"/>
     <circle cx="40" cy="-30" r="6"/>
@@ -29,5 +30,5 @@
     <rect x="-80" y="10" width="15" height="40" rx="3"/>
     <rect x="65" y="10" width="15" height="40" rx="3"/>
   </g>
-  <path d="M 60 -170 Q 70 -200 60 -230" fill="none" stroke="#555555" stroke-width="8" stroke-linecap="round" opacity="0.6"/>
+  <path d="M 60 -170 Q 70 -200 60 -230" fill="none" stroke="#cf3812" stroke-width="8" stroke-linecap="round" opacity="0.6"/>
 </svg>

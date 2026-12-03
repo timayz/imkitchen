@@ -411,7 +411,7 @@ async fn composed(cx: &Cx) -> Result<impl View> {
                         <div class="p-4">
                             // A name someone typed: it may be one long
                             // word.
-                            <h2 class="font-serif text-lg font-semibold wrap-break-word">(card.name)</h2>
+                            <h2 class="font-serif text-lg font-normal wrap-break-word">(card.name)</h2>
                             <p class="small mt-1" data-recipes=(card.count)>
                                 (t!(dish_recipes_count, count: card.count))
                             </p>
@@ -572,7 +572,7 @@ async fn page_of(cx: &Cx, again: Option<(Planned, Failure)>) -> Result<impl View
                                 <div class="size-20 shrink-0 bg-sunken" aria-hidden="true"></div>
                             }
                             <div class="min-w-0 py-2 pr-4">
-                                <h3 class="font-serif text-lg font-semibold wrap-break-word">(part.title)</h3>
+                                <h3 class="font-serif text-lg font-normal wrap-break-word">(part.title)</h3>
                                 <p
                                     class="small mt-1"
                                     data-minutes=(part.minutes)

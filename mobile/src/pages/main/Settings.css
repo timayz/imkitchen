@@ -8,7 +8,7 @@
   font-family: var(--font-strong);
   font-size: var(--text-lg);
   line-height: var(--leading-lg);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 /* What a device is, in its line: its name over when it was used. */

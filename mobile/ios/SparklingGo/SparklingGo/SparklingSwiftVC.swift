@@ -32,11 +32,11 @@ enum HostPage {
         return context
     }
 
-    /// The page the app opens on. The colours are `--color-paper` in
+    /// The page the app opens on. The colours are `--color-ground` in
     /// src/styles/tokens.css: what shows until the page has rendered. Pushed pages get theirs from src/lib/nav.ts.
     static var mainURL: String {
         let dark = UITraitCollection.current.userInterfaceStyle == .dark
-        let paper = dark ? "%231b140c" : "%23fbf5e9"
+        let ground = dark ? "%23100f0e" : "%23fdf6ec"
         var bundle = "main"
         var params = ""
         #if DEBUG
@@ -52,7 +52,7 @@ enum HostPage {
         }
         #endif
         return "hybrid://lynxview_page?bundle=\(bundle).lynx.bundle&hide_nav_bar=1&hide_loading=1\(params)"
-            + "&container_bg_color=\(paper)&loading_bg_color=\(paper)"
+            + "&container_bg_color=\(ground)&loading_bg_color=\(ground)"
             + "&status_font_mode=\(dark ? "light" : "dark")"
     }
 }

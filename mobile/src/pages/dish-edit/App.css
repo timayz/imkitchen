@@ -32,7 +32,7 @@
   font-family: var(--font-strong);
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 /* What writes or imports a recipe the dish lacks. */

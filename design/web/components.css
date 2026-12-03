@@ -5,7 +5,7 @@
 
    A rule takes its colours, its fonts, its sizes of text, its distances and
    its corners from the design tokens, as the utilities they give
-   (`bg-paper`, `text-sm`, `px-4`, `rounded-md`): design/tests/web.rs refuses
+   (`bg-ground`, `text-sm`, `px-4`, `rounded-md`): design/tests/web.rs refuses
    anything else, here as in the pages. The size of a thing (the height of a
    control, the width of a line) stays a number. */
 
@@ -17,23 +17,23 @@
   }
 
   body {
-    @apply bg-paper font-sans text-base text-ink antialiased;
+    @apply bg-ground font-sans text-base text-ink antialiased;
   }
 
   /* What the keyboard is on has to be seen, on any surface. */
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-tomato);
     outline-offset: 2px;
   }
 
   ::selection {
-    @apply bg-accent-soft text-ink;
+    @apply bg-tomato-soft text-ink;
   }
 
   /* A box to tick, a choice among several, a file to pick. */
   input[type="checkbox"],
   input[type="radio"] {
-    accent-color: var(--color-accent);
+    accent-color: var(--color-tomato);
   }
 
   ::file-selector-button {
@@ -44,7 +44,7 @@
 @layer components {
   /* The name of the product, where a page starts. */
   .brand {
-    @apply font-serif text-xl font-semibold tracking-tight text-ink;
+    @apply font-serif text-xl font-normal tracking-tight text-ink;
   }
 
   /* The body of a page: a column that keeps a line of text readable. */
@@ -54,12 +54,12 @@
 
   /* Titles are set in the serif, tight. */
   .h1 {
-    @apply font-serif text-3xl font-semibold tracking-tight text-ink md:text-4xl;
+    @apply font-serif text-3xl font-normal tracking-tight text-ink md:text-4xl;
   }
 
   /* The title of a part of a page. */
   .h2 {
-    @apply font-serif text-xl font-semibold tracking-tight text-ink;
+    @apply font-serif text-xl font-normal tracking-tight text-ink;
   }
 
   /* What a page says of itself, under its title. */
@@ -75,18 +75,18 @@
   /* What names what follows, above it: a part of a card, the step being
      read. */
   .eyebrow {
-    @apply text-sm font-semibold text-accent;
+    @apply text-sm font-semibold text-tomato;
   }
 
   /* A link within a text is told by more than its colour. */
   .link {
-    @apply cursor-pointer font-medium text-accent underline underline-offset-2 hover:text-accent-strong;
+    @apply cursor-pointer font-medium text-tomato underline underline-offset-2 hover:text-tomato-strong;
   }
 
-  /* What acts: the accent. `btn-quiet` for what a page offers beside it,
+  /* What acts: the tomato. `btn-quiet` for what a page offers beside it,
      `btn-danger` for what cannot be taken back. */
   .btn {
-    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md bg-accent px-5 py-2 text-center text-base font-semibold text-on-accent transition-colors hover:bg-accent-strong disabled:cursor-default disabled:opacity-50;
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md bg-tomato px-5 py-2 text-center text-base font-semibold text-on-tomato transition-colors hover:bg-tomato-strong disabled:cursor-default disabled:opacity-50;
   }
 
   .btn-quiet {
@@ -94,7 +94,7 @@
   }
 
   .btn-danger {
-    @apply bg-danger text-paper hover:bg-danger hover:opacity-90;
+    @apply bg-danger text-ground hover:bg-danger hover:opacity-90;
   }
 
   .btn-sm {
@@ -125,11 +125,11 @@
   }
 
   .notice-done {
-    @apply bg-success-soft text-success;
+    @apply bg-done-soft text-done;
   }
 
   .notice-warning {
-    @apply bg-warning-soft text-warning;
+    @apply bg-sun-soft text-sun-ink;
   }
 
   .notice-error {
@@ -153,7 +153,7 @@
   }
 
   .state-title {
-    @apply font-serif text-xl font-semibold text-ink;
+    @apply font-serif text-xl font-normal text-ink;
   }
 
   .state-text {
@@ -162,7 +162,7 @@
 
   /* How much of what, beside the step that uses it. */
   .amount {
-    @apply rounded-full bg-accent-soft px-3 py-1 text-sm text-ink;
+    @apply rounded-full bg-tomato-soft px-3 py-1 text-sm text-ink;
   }
 
   /* How far along: `<progress>`, drawn the same by every browser. */
@@ -175,11 +175,11 @@
   }
 
   .meter::-webkit-progress-value {
-    @apply rounded-full bg-accent;
+    @apply rounded-full bg-tomato;
   }
 
   .meter::-moz-progress-bar {
-    @apply rounded-full bg-accent;
+    @apply rounded-full bg-tomato;
   }
 
   /* What can be opened to do what cannot be taken back. */
@@ -198,7 +198,7 @@
   }
 
   .tab-current {
-    @apply border-accent bg-accent-soft font-semibold text-accent-strong;
+    @apply border-tomato bg-tomato-soft font-semibold text-tomato-strong;
   }
 
   /* Facts, each under its name. */

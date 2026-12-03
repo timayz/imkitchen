@@ -8,7 +8,7 @@
 .meter__fill {
   height: 8px;
   border-radius: var(--radius-full);
-  background-color: var(--color-accent);
+  background-color: var(--color-tomato);
 }
 
 /* A mark a step, side by side: lit up to the one being read. */
@@ -28,5 +28,5 @@
 }
 
 .meter__mark--on {
-  background-color: var(--color-accent);
+  background-color: var(--color-tomato);
 }

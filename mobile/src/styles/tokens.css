@@ -7,48 +7,54 @@
  * take a variable reads the same colours from src/lib/tokens.ts.
  */
 :root {
-  --color-paper: #fbf5e9;
+  --color-ground: #fdf6ec;
   --color-surface: #ffffff;
-  --color-sunken: #f3ead6;
-  --color-line: #e8dfc8;
-  --color-line-strong: #8d7e62;
-  --color-ink: #1b140c;
-  --color-ink-muted: #665a4b;
-  --color-accent: #b03d14;
-  --color-accent-strong: #8f3010;
-  --color-accent-soft: #fde3cf;
-  --color-on-accent: #ffffff;
-  --color-success: #2a6335;
-  --color-success-soft: #e3f1e2;
-  --color-warning: #7d5200;
-  --color-warning-soft: #fbefc9;
-  --color-danger: #a1241c;
-  --color-danger-soft: #fbe6e2;
+  --color-sunken: #f5e9d8;
+  --color-quiet: #f5e9d8;
+  --color-line: #eeddc6;
+  --color-line-strong: #8a7660;
+  --color-ink: #1f1611;
+  --color-ink-muted: #6a5a4c;
+  --color-tomato: #cf3812;
+  --color-tomato-strong: #a82c0c;
+  --color-tomato-soft: #ffe3d6;
+  --color-on-tomato: #ffffff;
+  --color-sun: #ffc533;
+  --color-on-sun: #1f1611;
+  --color-sun-soft: #fff0c2;
+  --color-sun-ink: #7a5200;
+  --color-done: #0b6870;
+  --color-done-soft: #dcf1f1;
+  --color-danger: #a3123a;
+  --color-danger-soft: #fbe1e7;
+  --color-blob-peach: #ffc9a3;
+  --color-blob-lilac: #cdb8f5;
+  --color-blob-lime: #c9e88a;
 
-  --font-title: 'Fraunces-SemiBold';
-  --font-text: 'Inter-Regular';
-  --font-strong: 'Inter-SemiBold';
+  --font-title: 'YoungSerif-Regular';
+  --font-text: 'Figtree-Regular';
+  --font-strong: 'Figtree-SemiBold';
 
-  --text-xs: 12px;
-  --leading-xs: 16px;
-  --text-sm: 14px;
-  --leading-sm: 20px;
-  --text-base: 16px;
-  --leading-base: 24px;
-  --text-lg: 18px;
-  --leading-lg: 28px;
+  --text-xs: 13px;
+  --leading-xs: 18px;
+  --text-sm: 15px;
+  --leading-sm: 22px;
+  --text-base: 17px;
+  --leading-base: 26px;
+  --text-lg: 20px;
+  --leading-lg: 30px;
   --text-xl: 20px;
-  --leading-xl: 28px;
+  --leading-xl: 26px;
   --text-2xl: 24px;
-  --leading-2xl: 32px;
-  --text-3xl: 30px;
-  --leading-3xl: 36px;
-  --text-4xl: 36px;
-  --leading-4xl: 40px;
-  --text-5xl: 48px;
-  --leading-5xl: 52px;
+  --leading-2xl: 30px;
+  --text-3xl: 32px;
+  --leading-3xl: 38px;
+  --text-4xl: 44px;
+  --leading-4xl: 48px;
+  --text-5xl: 64px;
+  --leading-5xl: 66px;
 
-  --tracking-tight: -0.02em;
+  --tracking-tight: -0.01em;
   --tracking-normal: 0;
 
   --space-1: 4px;
@@ -60,20 +66,20 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
+  --space-13: 52px;
   --space-16: 64px;
 
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
   --radius-full: 9999px;
 
-  --shadow-sm: 0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04);
-  --shadow-md: 0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06);
-  --shadow-lg: 0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08);
+  --shadow-sm: 0 1px 3px rgba(90, 55, 20, 0.08);
+  --shadow-md: 0 1px 3px rgba(90, 55, 20, 0.06), 0 10px 28px rgba(90, 55, 20, 0.09);
+  --shadow-lg: 0 4px 12px rgba(90, 55, 20, 0.1), 0 18px 40px rgba(90, 55, 20, 0.16);
 
   --duration-fast: 120ms;
-  --duration-base: 200ms;
+  --duration-base: 240ms;
   --duration-slow: 320ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0, 1);
@@ -81,25 +87,31 @@
 }
 
 .theme--dark {
-  --color-paper: #1b140c;
-  --color-surface: #2a2016;
-  --color-sunken: #120d07;
-  --color-line: #3a2e21;
-  --color-line-strong: #857560;
-  --color-ink: #fbf5e9;
-  --color-ink-muted: #b5a894;
-  --color-accent: #f58a47;
-  --color-accent-strong: #f9a86a;
-  --color-accent-soft: #4a2713;
-  --color-on-accent: #1b140c;
-  --color-success: #9bd3a2;
-  --color-success-soft: #1f3523;
-  --color-warning: #f0c36a;
-  --color-warning-soft: #3d2f0f;
-  --color-danger: #ff9d8f;
-  --color-danger-soft: #45201b;
+  --color-ground: #100f0e;
+  --color-surface: #1d1b1a;
+  --color-sunken: #1a1817;
+  --color-quiet: #2b2826;
+  --color-line: #2e2b28;
+  --color-line-strong: #8f8983;
+  --color-ink: #fdf6ec;
+  --color-ink-muted: #b8b0a6;
+  --color-tomato: #ff8a5c;
+  --color-tomato-strong: #ffab87;
+  --color-tomato-soft: #4a2114;
+  --color-on-tomato: #1f1611;
+  --color-sun: #ffd15c;
+  --color-on-sun: #1f1611;
+  --color-sun-soft: #3d2f0a;
+  --color-sun-ink: #ffd15c;
+  --color-done: #7fd4d9;
+  --color-done-soft: #0f2f32;
+  --color-danger: #ff9db0;
+  --color-danger-soft: #45141f;
+  --color-blob-peach: #8a4f2c;
+  --color-blob-lilac: #5b4a8a;
+  --color-blob-lime: #55702a;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.5), 0 18px 40px rgba(0, 0, 0, 0.6);
 }

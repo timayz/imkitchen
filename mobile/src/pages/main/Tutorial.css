@@ -20,12 +20,12 @@
 }
 
 .tutorial__badge--at {
-  border-color: var(--color-accent);
+  border-color: var(--color-tomato);
 }
 
 .tutorial__badge--done {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
+  border-color: var(--color-tomato);
+  background-color: var(--color-tomato);
 }
 
 .tutorial__number {
@@ -36,7 +36,7 @@
 }
 
 .tutorial__number--done {
-  color: var(--color-on-accent);
+  color: var(--color-on-tomato);
 }
 
 .tutorial__body {
@@ -78,7 +78,7 @@
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }
 
 .tutorial__link--quiet {

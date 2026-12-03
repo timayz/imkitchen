@@ -575,7 +575,7 @@ async fn the_pages_are_read_in_the_language_of_their_address() {
         "{page}"
     );
     // The fonts of the design are served by www itself.
-    for font in ["Inter.woff2", "Fraunces.woff2"] {
+    for font in ["Figtree.woff2", "YoungSerif.woff2"] {
         assert!(
             page.contains(&format!("src:url(\"https://assets.test/{font}\")")),
             "{page}"
@@ -758,13 +758,13 @@ async fn every_page_is_there_in_every_language() {
             );
 
             // The tab shows the icon of the design, and the browser draws
-            // the paper around the page.
+            // the ground around the page.
             for icon in [
                 "<link rel=\"icon\" href=\"https://assets.test/icon-32.png\" type=\"image/png\" sizes=\"32x32\">",
                 "<link rel=\"icon\" href=\"https://assets.test/icon.svg\" type=\"image/svg+xml\">",
                 "<link rel=\"apple-touch-icon\" href=\"https://assets.test/touch-icon.png\">",
-                "<meta name=\"theme-color\" content=\"#fbf5e9\" media=\"(prefers-color-scheme: light)\">",
-                "<meta name=\"theme-color\" content=\"#1b140c\" media=\"(prefers-color-scheme: dark)\">",
+                "<meta name=\"theme-color\" content=\"#fdf6ec\" media=\"(prefers-color-scheme: light)\">",
+                "<meta name=\"theme-color\" content=\"#100f0e\" media=\"(prefers-color-scheme: dark)\">",
             ] {
                 assert!(html.contains(icon), "{path} lacks {icon}: {html}");
             }

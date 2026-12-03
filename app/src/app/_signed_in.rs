@@ -464,7 +464,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             <a
                                 class=(class!(
                                     "min-w-0 flex-1 truncate px-1 py-3 text-center text-xs md:flex-none md:rounded-sm md:px-3 md:py-2 md:text-left md:text-sm",
-                                    "font-semibold text-accent md:bg-accent-soft md:text-accent-strong" if screen.current,
+                                    "font-semibold text-tomato md:bg-tomato-soft md:text-tomato-strong" if screen.current,
                                     "text-ink-muted hover:text-ink" if !screen.current,
                                 ))
                                 href=(screen.address)

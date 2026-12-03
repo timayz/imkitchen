@@ -28,5 +28,5 @@
 
 .tab__label--active {
   font-family: var(--font-strong);
-  color: var(--color-accent);
+  color: var(--color-tomato);
 }

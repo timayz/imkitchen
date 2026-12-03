@@ -17,31 +17,51 @@ pub struct Pair {
     pub min: f64,
 }
 
-/// The surfaces a text is read on.
-const SURFACES: [&str; 3] = ["paper", "surface", "sunken"];
+/// What a text is read on anywhere: the page, what is lifted off it, what
+/// is set into it, and a quiet button.
+const SURFACES: [&str; 4] = ["ground", "surface", "sunken", "quiet"];
 
-/// The colours a text is written in on any surface.
-const TEXTS: [&str; 7] = [
-    "ink",
-    "ink-muted",
-    "accent",
-    "accent-strong",
-    "success",
-    "warning",
-    "danger",
+/// The colours a text is written in on any of them. The tomato is not one:
+/// on what is sunken or quiet it is not dark enough, and the strong one is
+/// written there.
+const TEXTS: [&str; 4] = ["ink", "ink-muted", "tomato-strong", "danger"];
+
+/// The page and what is lifted off it: where a title, a link and the word
+/// of a state are written, and where a field is drawn.
+const PAGES: [&str; 2] = ["ground", "surface"];
+
+/// The colours a text is written in on a page only.
+const ON_PAGES: [&str; 3] = ["tomato", "sun-ink", "done"];
+
+/// The tints and the blobs: the ink is read on every one of them.
+const TINTS: [&str; 7] = [
+    "tomato-soft",
+    "sun-soft",
+    "done-soft",
+    "danger-soft",
+    "blob-peach",
+    "blob-lilac",
+    "blob-lime",
 ];
 
-/// Every pair the design draws: the texts and the edge of a control on each
-/// surface, what is written on the accent, and what is written on a tint.
+/// Every pair the design draws: the texts on each surface, the edge of a
+/// field on a page, what is written on a fill, and what is written on a
+/// tint.
 pub fn pairs() -> Vec<Pair> {
+    let text = |foreground, background| Pair {
+        foreground,
+        background,
+        min: TEXT,
+    };
     let mut pairs = Vec::new();
     for background in SURFACES {
         for foreground in TEXTS {
-            pairs.push(Pair {
-                foreground,
-                background,
-                min: TEXT,
-            });
+            pairs.push(text(foreground, background));
+        }
+    }
+    for background in PAGES {
+        for foreground in ON_PAGES {
+            pairs.push(text(foreground, background));
         }
         pairs.push(Pair {
             foreground: "line-strong",
@@ -49,21 +69,22 @@ pub fn pairs() -> Vec<Pair> {
             min: CONTROL,
         });
     }
+    for background in TINTS {
+        pairs.push(text("ink", background));
+    }
     for (foreground, background) in [
-        ("on-accent", "accent"),
-        ("on-accent", "accent-strong"),
-        ("ink", "accent-soft"),
-        ("accent", "accent-soft"),
-        ("accent-strong", "accent-soft"),
-        ("success", "success-soft"),
-        ("warning", "warning-soft"),
+        // The main button, and what is written on a fill.
+        ("ground", "ink"),
+        ("on-tomato", "tomato"),
+        ("on-tomato", "tomato-strong"),
+        ("on-sun", "sun"),
+        // The word of a state on its tint.
+        ("tomato-strong", "tomato-soft"),
+        ("sun-ink", "sun-soft"),
+        ("done", "done-soft"),
         ("danger", "danger-soft"),
     ] {
-        pairs.push(Pair {
-            foreground,
-            background,
-            min: TEXT,
-        });
+        pairs.push(text(foreground, background));
     }
     pairs
 }
@@ -108,13 +129,13 @@ mod tests {
 
     #[test]
     fn a_colour_on_itself_is_1() {
-        let ratio = ratio(Color([176, 61, 20]), Color([176, 61, 20]));
+        let ratio = ratio(Color([207, 56, 18]), Color([207, 56, 18]));
         assert!((ratio - 1.0).abs() < 1e-9, "{ratio}");
     }
 
     #[test]
     fn the_order_does_not_matter() {
-        let (a, b) = (Color([27, 20, 12]), Color([251, 245, 233]));
+        let (a, b) = (Color([31, 22, 17]), Color([253, 246, 236]));
         assert_eq!(ratio(a, b), ratio(b, a));
     }
 }

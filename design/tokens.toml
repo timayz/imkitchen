@@ -1,5 +1,5 @@
 # The design tokens of imkitchen: the one place a colour, a font, a size or a
-# shape of the personal cookbook design (#781) is decided. The stylesheets of
+# shape of the warm kitchen design (#954) is decided. The stylesheets of
 # www, admin and app, the ones of the mobile app and the reference page are
 # all written from this file:
 #
@@ -11,126 +11,153 @@
 
 # Colours, light then dark: the same names in both.
 [color.light]
-# Surfaces: the page, what is laid on it (a card, a field), what is set
-# into it (a well, a pressed control).
-paper = "#fbf5e9"
+# Surfaces: the page, a warm cream; what is lifted off it (a card, a field,
+# a bar); what is set into it (a well, the place of a missing photo); and
+# the fill of a button that is not the main one.
+ground = "#fdf6ec"
 surface = "#ffffff"
-sunken = "#f3ead6"
-# Lines: what separates, and the edge of a control, which has to be seen.
-line = "#e8dfc8"
-line-strong = "#8d7e62"
-# Text.
-ink = "#1b140c"
-ink-muted = "#665a4b"
-# The one warm accent: what acts, its pressed state, its tint and what is
-# written on it.
-accent = "#b03d14"
-accent-strong = "#8f3010"
-accent-soft = "#fde3cf"
-on-accent = "#ffffff"
-# What went through, what deserves attention, what was refused: each with
-# the tint it is written on.
-success = "#2a6335"
-success-soft = "#e3f1e2"
-warning = "#7d5200"
-warning-soft = "#fbefc9"
-danger = "#a1241c"
-danger-soft = "#fbe6e2"
+sunken = "#f5e9d8"
+quiet = "#f5e9d8"
+# Lines: what separates two rows, and the edge of a field, which has to be
+# seen.
+line = "#eeddc6"
+line-strong = "#8a7660"
+# Text. The ink is the fill of the main button too, written on in ground.
+ink = "#1f1611"
+ink-muted = "#6a5a4c"
+# The tomato of the brand: the words of a title that matter, the current
+# tab, a link. Small text on its tint is written in the strong one.
+tomato = "#cf3812"
+tomato-strong = "#a82c0c"
+tomato-soft = "#ffe3d6"
+on-tomato = "#ffffff"
+# The sun: what is cooking, always a fill. As text it is the ink of the sun,
+# which is the word of a warning too.
+sun = "#ffc533"
+on-sun = "#1f1611"
+sun-soft = "#fff0c2"
+sun-ink = "#7a5200"
+# What went through, a teal, and what was refused or deletes, a crimson kept
+# away from the tomato: each with the tint it is written on.
+done = "#0b6870"
+done-soft = "#dcf1f1"
+danger = "#a3123a"
+danger-soft = "#fbe1e7"
+# Decoration only: the blobs behind a title or in place of a photo. They
+# say nothing.
+blob-peach = "#ffc9a3"
+blob-lilac = "#cdb8f5"
+blob-lime = "#c9e88a"
 
+# Dark is near black, barely warm and never brown: nothing can be set
+# darker than the page, so what is sunken sits between the page and a card,
+# and a quiet button is lighter than a card.
 [color.dark]
-paper = "#1b140c"
-surface = "#2a2016"
-sunken = "#120d07"
-line = "#3a2e21"
-line-strong = "#857560"
-ink = "#fbf5e9"
-ink-muted = "#b5a894"
-accent = "#f58a47"
-accent-strong = "#f9a86a"
-accent-soft = "#4a2713"
-on-accent = "#1b140c"
-success = "#9bd3a2"
-success-soft = "#1f3523"
-warning = "#f0c36a"
-warning-soft = "#3d2f0f"
-danger = "#ff9d8f"
-danger-soft = "#45201b"
+ground = "#100f0e"
+surface = "#1d1b1a"
+sunken = "#1a1817"
+quiet = "#2b2826"
+line = "#2e2b28"
+line-strong = "#8f8983"
+ink = "#fdf6ec"
+ink-muted = "#b8b0a6"
+tomato = "#ff8a5c"
+tomato-strong = "#ffab87"
+tomato-soft = "#4a2114"
+on-tomato = "#1f1611"
+sun = "#ffd15c"
+on-sun = "#1f1611"
+sun-soft = "#3d2f0a"
+sun-ink = "#ffd15c"
+done = "#7fd4d9"
+done-soft = "#0f2f32"
+danger = "#ff9db0"
+danger-soft = "#45141f"
+blob-peach = "#8a4f2c"
+blob-lilac = "#5b4a8a"
+blob-lime = "#55702a"
 
 # Fonts: a serif for the titles, a sans-serif for the text. Both are under
 # the SIL Open Font License 1.1 (design/fonts), which allows embedding them
 # in an application and serving them on the web. `web` is the file of
 # design/fonts a browser is served, `weight` the range of weights it holds.
 #
+# The serif has one weight: a title is never made heavier.
+#
 # The mobile app is given one file a weight (Lynx takes no variable font):
 # `lynx` names the files of mobile/src/assets/fonts by what each is for,
 # `--font-title`, `--font-text` and `--font-strong` to a screen. A text is
 # made heavier by its font, never by a `font-weight`.
 [font.serif]
-family = "Fraunces"
+family = "Young Serif"
 fallback = ["Georgia", "Times New Roman", "serif"]
-web = "Fraunces.woff2"
-weight = [100, 900]
-lynx = { title = "Fraunces-SemiBold.ttf" }
+web = "YoungSerif.woff2"
+weight = [400, 400]
+lynx = { title = "YoungSerif-Regular.ttf" }
 
 [font.sans]
-family = "Inter"
+family = "Figtree"
 fallback = ["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"]
-web = "Inter.woff2"
-weight = [100, 900]
-lynx = { text = "Inter-Regular.ttf", strong = "Inter-SemiBold.ttf" }
+web = "Figtree.woff2"
+weight = [300, 900]
+lynx = { text = "Figtree-Regular.ttf", strong = "Figtree-SemiBold.ttf" }
 
 # The type scale: the size of a text and the height of its line, in pixels
-# at the default text size (a browser is given them in rem).
+# at the default text size (a browser is given them in rem). `lg` is a lead
+# paragraph and `xl` the title of a card: the same size, set closer.
 [text]
-xs = [12, 16]
-sm = [14, 20]
-base = [16, 24]
-lg = [18, 28]
-xl = [20, 28]
-2xl = [24, 32]
-3xl = [30, 36]
-4xl = [36, 40]
-5xl = [48, 52]
+xs = [13, 18]
+sm = [15, 22]
+base = [17, 26]
+lg = [20, 30]
+xl = [20, 26]
+2xl = [24, 30]
+3xl = [32, 38]
+4xl = [44, 48]
+5xl = [64, 66]
 
 [weight]
 normal = 400
 medium = 500
 semibold = 600
+bold = 700
 
-# The spacing of the letters, in em: titles are set tight.
+# The spacing of the letters, in em: titles are set a little tight.
 [tracking]
-tight = -0.02
+tight = -0.01
 normal = 0
 
 # Spacing: every distance is a number of units, in pixels; the steps are the
-# ones the mobile app is given by name (`--space-4`).
+# ones the mobile app is given by name (`--space-4`). 13 units is the height
+# of what a finger meets.
 [space]
 unit = 4
-steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]
+steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 16]
 
-# Corners, in pixels: a control, a notice, a card, a sheet or a photo.
+# Corners, in pixels: a thumbnail, a card or a field, a sheet or a large
+# photo, and everything that is pressed, which is a pill.
 [radius]
-sm = 8
-md = 14
-lg = 20
-xl = 28
+sm = 12
+md = 20
+lg = 28
 full = 9999
 
-# Elevation: the shadow of what is lifted off the page, warm in light.
+# Elevation: the shadow of what is lifted off the page, soft and warm in
+# light. A row, a card, and what floats over the page.
 [elevation.light]
-sm = "0 1px 2px rgba(62, 40, 10, 0.06), 0 1px 0 rgba(62, 40, 10, 0.04)"
-md = "0 2px 4px rgba(62, 40, 10, 0.05), 0 8px 24px rgba(62, 40, 10, 0.06)"
-lg = "0 8px 24px rgba(62, 40, 10, 0.08), 0 24px 48px rgba(62, 40, 10, 0.08)"
+sm = "0 1px 3px rgba(90, 55, 20, 0.08)"
+md = "0 1px 3px rgba(90, 55, 20, 0.06), 0 10px 28px rgba(90, 55, 20, 0.09)"
+lg = "0 4px 12px rgba(90, 55, 20, 0.1), 0 18px 40px rgba(90, 55, 20, 0.16)"
 
 [elevation.dark]
-sm = "0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(0, 0, 0, 0.3)"
-md = "0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4)"
-lg = "0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 48px rgba(0, 0, 0, 0.5)"
+sm = "0 1px 3px rgba(0, 0, 0, 0.4)"
+md = "0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45)"
+lg = "0 4px 12px rgba(0, 0, 0, 0.5), 0 18px 40px rgba(0, 0, 0, 0.6)"
 
 # Motion: how long a change takes, in milliseconds, and how it moves.
 [motion.duration]
 fast = 120
-base = 200
+base = 240
 slow = 320
 
 [motion.easing]

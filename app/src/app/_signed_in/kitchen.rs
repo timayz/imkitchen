@@ -591,8 +591,8 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                         </a>
                         <div class="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:flex-row sm:items-center">
                             <div class="min-w-0 flex-1">
-                                <h2 class="font-serif text-xl font-semibold wrap-break-word">
-                                    <a class="hover:text-accent-strong" href=(card.address.as_str())>
+                                <h2 class="font-serif text-xl font-normal wrap-break-word">
+                                    <a class="hover:text-tomato-strong" href=(card.address.as_str())>
                                         (card.title.as_str())
                                     </a>
                                 </h2>

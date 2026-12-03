@@ -28,7 +28,7 @@ export { pageParams };
 export function scheme(bundle: Bundle, params: Record<string, string> = {}): string {
   const dark = theme() === 'dark';
   // What the container shows before the page has rendered.
-  const paper = palette[dark ? 'dark' : 'light'].paper;
+  const ground = palette[dark ? 'dark' : 'light'].ground;
   const lang = chosenLocale();
   const query = new URLSearchParams({
     bundle: `${bundle}.lynx.bundle`,
@@ -36,8 +36,8 @@ export function scheme(bundle: Bundle, params: Record<string, string> = {}): str
     // Screens render their own loading states.
     hide_loading: '1',
     screen_orientation: 'portrait',
-    container_bg_color: paper,
-    loading_bg_color: paper,
+    container_bg_color: ground,
+    loading_bg_color: ground,
     status_font_mode: dark ? 'light' : 'dark',
     ...(lang ? { lang } : {}),
     ...params,

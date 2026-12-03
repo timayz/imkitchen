@@ -21,8 +21,8 @@ const SOURCE = join(mobile, 'resource/icon.svg')
 const RES = join(mobile, 'android/app/src/main/res')
 const IOS_ICONSET = join(mobile, 'ios/SparklingGo/SparklingGo/Assets.xcassets/AppIcon.appiconset')
 
-// `--color-paper` in src/styles/tokens.css: the adaptive background and the tile behind the pot.
-const BACKGROUND = '#fbf5e9'
+// `--color-ground` in src/styles/tokens.css: the adaptive background and the tile behind the pot.
+const BACKGROUND = '#fdf6ec'
 // The SVG draws a 1024 content box inside a 1280 canvas (20% maskable safe margin).
 const SVG_CANVAS = 1280
 const SVG_CONTENT = 1024

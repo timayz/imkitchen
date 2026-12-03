@@ -293,8 +293,8 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                             <span
                                 class=(class!(
                                     "flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums",
-                                    "border-accent bg-accent text-on-accent" if row.done,
-                                    "border-accent" if row.current,
+                                    "border-tomato bg-tomato text-on-tomato" if row.done,
+                                    "border-tomato" if row.current,
                                     "border-line-strong text-ink-muted" if !row.done && !row.current,
                                 ))
                                 aria-hidden="true"
@@ -307,7 +307,7 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
                             </span>
                             // Its title on the line of the number.
                             <div class="min-w-0 flex-1">
-                                <h3 class=(class!("font-serif text-lg font-semibold", "text-ink-muted" if row.done))>
+                                <h3 class=(class!("font-serif text-lg font-normal", "text-ink-muted" if row.done))>
                                     (row.guide.title)
                                     if row.done {
                                         <span class="sr-only">" — " (t!(tutorial_step_done))</span>

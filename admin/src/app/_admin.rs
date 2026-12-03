@@ -444,7 +444,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             <nav class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-4 pb-3 text-sm md:px-8" aria-label="Sections">
                 for (current, address, name) in sections {
                     <a
-                        class=(class!("hover:underline", "font-semibold text-accent" if current, "text-ink-muted" if !current))
+                        class=(class!("hover:underline", "font-semibold text-tomato" if current, "text-ink-muted" if !current))
                         aria-current=(current.then_some("page"))
                         href=(address)
                     >
@@ -552,7 +552,7 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
                         <dt class="text-sm text-ink-muted">
                             <a class="hover:underline" href=(address)>(name)</a>
                         </dt>
-                        <dd class="mt-2 font-serif text-3xl font-semibold" data-number=(key) data-value=(number)>
+                        <dd class="mt-2 font-serif text-3xl font-normal" data-number=(key) data-value=(number)>
                             (number)
                         </dd>
                     </div>

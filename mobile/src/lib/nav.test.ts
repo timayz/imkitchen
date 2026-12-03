@@ -34,7 +34,7 @@ describe('scheme', () => {
   it('opens the container in the colours of the theme', () => {
     vi.stubGlobal('lynx', { __globalProps: { theme: 'dark' } });
     const url = new URL(scheme('about'));
-    expect(url.searchParams.get('container_bg_color')).toBe('#1b140c');
+    expect(url.searchParams.get('container_bg_color')).toBe('#100f0e');
     expect(url.searchParams.get('status_font_mode')).toBe('light');
   });
 });
