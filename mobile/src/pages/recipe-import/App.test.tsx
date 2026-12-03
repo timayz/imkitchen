@@ -240,15 +240,25 @@ describe('recipe import', () => {
     expect(find('import-error')).toBeNull();
   });
 
-  it('asks the web view for no picture of a page the api read', async () => {
+  it('fetches here the pictures of a page the api read without them', async () => {
     render(<App />);
     type('import-url', 'https://example.com/pancakes');
-    fetchMock.mockResolvedValue(
-      answer(201, { id: 'r9', pictures_left: [{ url: 'https://example.com/a.jpg' }] })
+    picture.mockImplementation((_one: unknown, done: (res: unknown) => void) =>
+      done({ code: 1, msg: 'ok', picture: { base64: 'AAEC', mimeType: 'image/png' } })
+    );
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST'
+        ? answer(201, { id: 'r9', pictures_left: [{ url: 'https://example.com/a.png' }] })
+        : answer(204, null)
     );
     tap('import-submit');
     await waitFor(() => expect(open).toHaveBeenCalledOnce());
-    expect(picture).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+    expect(picture.mock.calls.map(([one]) => one.url)).toEqual(['https://example.com/a.png']);
+    expect(asked(fetchMock).map((one) => [one.method, one.url])).toEqual([
+      ['POST', 'http://api.test/v1/recipes/import'],
+      ['PUT', 'http://api.test/v1/recipes/r9/image'],
+    ]);
   });
 
   it('says a page shown that holds no recipe, and still offers to open it', async () => {

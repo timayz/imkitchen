@@ -28,9 +28,10 @@ help of imkitchen, which is a page of www (`readPage` in
 `src/lib/web-page.ts`). It answers `taken = false` once the person left.
 
 `WebPage.picture({url, maxBytes})` fetches a picture. A site that refuses
-its pages to the api refuses its pictures too: the import then names those
-it could not have, and the app fetches them here, as the browser the person
-passed the checks in, with the cookies that say so. A web view nobody sees
+its pages to the api refuses its pictures too, and some refuse only those:
+the import then names the pictures it could not have, and the app fetches
+them here, as a browser of the person, with the cookies of the one they
+passed the checks in when there were any. A web view nobody sees
 holds an empty page of ours said to be at the site of the picture, whose one
 script asks for it: a request of the site to itself, where nothing of the
 site is run. It answers `had = true` with `base64` and `mimeType`, or

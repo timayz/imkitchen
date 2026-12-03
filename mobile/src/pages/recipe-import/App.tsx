@@ -28,10 +28,11 @@ const PICTURES_TIME_MS = 30_000;
 
 /**
  * Gives `recipe` the pictures of its page the api could not have
- * (`pictures_left`): the site that refused it the page refuses it those
- * too, and answers the web view the person was shown the page in. Each is
- * fetched there and given to the recipe as a picture of its own. One that
- * is not had, or not taken, is left out: the recipe is imported.
+ * (`pictures_left`): a site that refuses it those answers the web view of
+ * this device, the one the person was shown the page in when the site
+ * refused that too. Each is fetched there and given to the recipe as a
+ * picture of its own. One that is not had, or not taken, is left out: the
+ * recipe is imported.
  */
 async function bringPictures(recipe: ImportedRecipe): Promise<void> {
   const left = recipe.pictures_left ?? [];
@@ -66,8 +67,11 @@ async function bringPictures(recipe: ImportedRecipe): Promise<void> {
  * A site that refuses the api (`page_unreachable`) answers the person: the
  * screen then offers to open the page here, in a web view, where they pass
  * what the site asks. The page they are shown is sent to the api in place
- * of an address to fetch, and the pictures the api could not have are
- * fetched by that web view (`bringPictures`).
+ * of an address to fetch.
+ *
+ * Either way, the pictures of the page the api could not have are fetched
+ * by the web view of this device (`bringPictures`): a site may give the api
+ * its page and not its pictures.
  *
  * Opened with `url` (a page shared to the app from a browser), it imports
  * that page at once.
@@ -115,7 +119,9 @@ export function App() {
     run(async () => {
       setUnreachable(false);
       try {
-        return await importRecipe(url.current);
+        const recipe = await importRecipe(url.current);
+        await bringPictures(recipe);
+        return recipe;
       } catch (err) {
         if (err instanceof ApiError && err.code === PAGE_UNREACHABLE) setUnreachable(true);
         throw err;
