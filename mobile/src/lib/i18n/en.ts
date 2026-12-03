@@ -4,6 +4,12 @@ export const en = {
   'tabs.list': 'Kitchen',
   'tabs.groceries': 'Groceries',
   'tabs.settings': 'Settings',
+  'title.list.lead': 'In your',
+  'title.list.em': 'kitchen',
+  'title.dishes.lead': 'Your',
+  'title.dishes.em': 'dishes',
+  'title.groceries.lead': 'Your',
+  'title.groceries.em': 'groceries',
 
   'recipes.new': 'New recipe',
   'recipes.import': 'Import',

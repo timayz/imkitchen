@@ -37,10 +37,10 @@ function useLeft(rings: number): number {
 export function Timer({ rings, onDrop }: { rings: number; onDrop: () => void }) {
   const left = useLeft(rings);
   return (
-    <view id="cook-timer" className="card cook__timer">
+    <view id="cook-timer" className="cook__timer">
       {left > 0 ? (
         <>
-          <text className="muted cook__timer-label">{t('cook.timer.running')}</text>
+          <text className="cook__timer-label">{t('cook.timer.running')}</text>
           <text id="cook-timer-clock" className="cook__clock">
             {formatClock(left)}
           </text>

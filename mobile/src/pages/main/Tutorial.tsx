@@ -168,7 +168,11 @@ export function Tutorial({
             >
               <text
                 className={
-                  completed ? 'tutorial__number tutorial__number--done' : 'tutorial__number'
+                  completed
+                    ? 'tutorial__number tutorial__number--done'
+                    : at
+                      ? 'tutorial__number tutorial__number--at'
+                      : 'tutorial__number'
                 }
               >
                 {completed ? '✓' : stepNumber(step)}

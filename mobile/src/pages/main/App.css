@@ -44,12 +44,33 @@
 /* The sign-in form: the name of the app, then what the form does. */
 .auth {
   padding-top: var(--space-8);
+  overflow: hidden;
+}
+
+/* Shapes of colour behind the name and the title: they say nothing. */
+.auth__shape {
+  right: -70px;
+  top: -70px;
+  width: 240px;
+  height: 230px;
+}
+
+.auth__dot {
+  right: 56px;
+  top: 150px;
+  width: 48px;
+  height: 48px;
+}
+
+/* Room for the shapes above the title. */
+.auth__title {
+  margin-top: var(--space-16);
 }
 
 .auth__brand {
   font-family: var(--font-title);
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
   color: var(--color-tomato);
   letter-spacing: var(--tracking-tight);
 }

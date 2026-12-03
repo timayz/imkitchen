@@ -221,7 +221,7 @@ export function App() {
                       current.timer_minutes !== undefined && (
                         <Button
                           id="cook-timer-start"
-                          kind="quiet"
+                          kind="sun"
                           label={t('cook.timer.start', { minutes: current.timer_minutes })}
                           onTap={() => start(at, current.timer_minutes!)}
                         />
@@ -235,7 +235,14 @@ export function App() {
                     <text className="h2">{t('recipe.ingredients')}</text>
                     <view id="cook-ingredients" className="cook__ingredients">
                       {ingredients.map((ingredient, index) => (
-                        <view key={index} className="cook__ingredient">
+                        <view
+                          key={index}
+                          className={
+                            index > 0
+                              ? 'cook__ingredient cook__ingredient--divided'
+                              : 'cook__ingredient'
+                          }
+                        >
                           <text className="cook__amount">{ingredientAmount(ingredient)}</text>
                           <view className="cook__named">
                             <text className="cook__name">{ingredient.name}</text>

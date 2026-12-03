@@ -1,5 +1,14 @@
+/* What is being cooked, above the list: on the tint of the sun. */
+.cooking {
+  background-color: var(--color-sun-soft);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .cooking__label {
-  padding: var(--space-3) var(--space-4);
+  margin: var(--space-3) var(--space-4) var(--space-1);
 }
 
 .cooking__body {

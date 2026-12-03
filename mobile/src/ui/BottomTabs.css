@@ -8,7 +8,6 @@
   padding: var(--space-2);
   border-radius: var(--radius-full);
   background-color: var(--color-surface);
-  box-shadow: var(--shadow-lg);
 }
 
 .tab {

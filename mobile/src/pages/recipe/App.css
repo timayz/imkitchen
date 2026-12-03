@@ -13,61 +13,79 @@
 
 .recipe__title {
   font-family: var(--font-title);
-  font-size: var(--text-4xl);
-  line-height: var(--leading-4xl);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
   color: var(--color-ink);
   letter-spacing: var(--tracking-tight);
 }
 
 .recipe__lead {
   font-family: var(--font-text);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink-muted);
 }
 
-/* Its times and who it feeds, side by side. */
+/* Its times and who it feeds, side by side: a chip each. */
 .recipe__facts {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-8);
+  gap: var(--space-2);
 }
 
 .recipe__fact {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background-color: var(--color-quiet);
+}
+
+.recipe__fact-label {
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
 }
 
 .recipe__fact-value {
-  font-family: var(--font-title);
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
-  color: var(--color-ink);
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
 }
 
-/* Read at arm's length: how much first, heavier, then of what. */
+/* On a card of their own: how much first, heavier, then of what. */
 .recipe__ingredients {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--color-line);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
 }
 
 .recipe__ingredient {
   display: flex;
   flex-direction: row;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-line);
+}
+
+/* Every ingredient after the first. */
+.recipe__ingredient--divided {
+  border-top: 1px solid var(--color-line);
 }
 
 .recipe__amount {
-  width: 96px;
+  width: 80px;
   flex-shrink: 0;
   font-family: var(--font-strong);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
+  text-align: right;
 }
 
 .recipe__named {
@@ -78,8 +96,8 @@
 
 .recipe__name {
   font-family: var(--font-text);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 
@@ -105,13 +123,19 @@
   background-color: var(--color-surface);
 }
 
+/* The number of a step, in a disc on the tint of the tomato. */
 .recipe__number {
-  width: 32px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
+  padding-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background-color: var(--color-tomato-soft);
   font-family: var(--font-title);
-  font-size: var(--text-3xl);
-  line-height: var(--leading-3xl);
-  color: var(--color-tomato);
+  font-size: var(--text-lg);
+  line-height: var(--leading-xl);
+  color: var(--color-tomato-strong);
+  text-align: center;
 }
 
 .recipe__step-body {
@@ -131,8 +155,8 @@
 
 .recipe__text {
   font-family: var(--font-text);
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 

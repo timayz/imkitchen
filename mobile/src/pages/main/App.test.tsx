@@ -132,20 +132,20 @@ afterEach(() => vi.unstubAllGlobals());
 describe('main, signed in', () => {
   it('opens on the kitchen', async () => {
     const { container } = await signedInApp();
-    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container.querySelector(TITLE)!.textContent).toBe('In your kitchen');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('Kitchen');
   });
 
   it('opens on the tab the container was asked for', async () => {
     lynx.__globalProps = { language: 'en-US', queryItems: { tab: 'groceries' } };
     const { container } = await signedInApp();
-    expect(container.querySelector(TITLE)!.textContent).toBe('Groceries');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Your groceries');
   });
 
   it('moves from one tab to another', async () => {
     const { container } = await signedInApp();
     tap('tab-list');
-    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container.querySelector(TITLE)!.textContent).toBe('In your kitchen');
     expect(container.querySelector('.tab__label--active')!.textContent).toBe('Kitchen');
   });
 
@@ -166,7 +166,7 @@ describe('main, signed in', () => {
 
     fetchMock.mockClear();
     tap('tab-list');
-    expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container.querySelector(TITLE)!.textContent).toBe('In your kitchen');
     // The same one, where it was: nothing was read again to show it.
     expect(find('list-scroll')).toBe(list);
     expect(find('list-generate-card')).not.toBeNull();
@@ -213,7 +213,7 @@ describe('main, signed in', () => {
   it('speaks French on a French device', async () => {
     lynx.__globalProps = { language: 'fr-FR' };
     const { container } = await signedInApp();
-    expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Dans votre cuisine');
   });
 
   it('is dark when the system is', async () => {
@@ -273,7 +273,7 @@ describe('main, signed in', () => {
     tap('offline-retry');
     await waitFor(() => expect(urls()).toContain('http://api.test/v1/groceries/items/salt/check'));
     await waitFor(() => expect(local.get('groceries.waiting')).toBe('{}'));
-    expect(container().querySelector(TITLE)!.textContent).toBe('Kitchen');
+    expect(container().querySelector(TITLE)!.textContent).toBe('In your kitchen');
   });
 
   it('shows the step of the tutorial the user is at above every tab, and leads to where it is done', async () => {
@@ -285,7 +285,7 @@ describe('main, signed in', () => {
 
     tap('tutorial-steps');
     tap('tutorial-groceries-open');
-    expect(container().querySelector(TITLE)!.textContent).toBe('Groceries');
+    expect(container().querySelector(TITLE)!.textContent).toBe('Your groceries');
     expect(find('tutorial')).not.toBeNull();
     // Where the user already is.
     expect(find('tutorial-groceries-open')).toBeNull();
@@ -321,7 +321,9 @@ describe('main, signed in', () => {
   it('is read in the language the user chose, whatever the device speaks', async () => {
     api('fr');
     const { container } = await signedInApp();
-    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine'));
+    await waitFor(() =>
+      expect(container.querySelector(TITLE)!.textContent).toBe('Dans votre cuisine')
+    );
     expect(urls().sort()).toEqual([
       'http://api.test/v1/account',
       'http://api.test/v1/list',
@@ -340,7 +342,7 @@ describe('main, signed in', () => {
     );
     const { container } = render(<App />);
     await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
-    expect(container.querySelector(TITLE)!.textContent).toBe('Cuisine');
+    expect(container.querySelector(TITLE)!.textContent).toBe('Dans votre cuisine');
   });
 
   it('goes back to the language of the device once the user chose none', async () => {
@@ -349,7 +351,9 @@ describe('main, signed in', () => {
       JSON.stringify({ token: 'tok', expiresAt: 4_000_000_000, user: alice, language: 'fr' })
     );
     const { container } = render(<App />);
-    await waitFor(() => expect(container.querySelector(TITLE)!.textContent).toBe('Kitchen'));
+    await waitFor(() =>
+      expect(container.querySelector(TITLE)!.textContent).toBe('In your kitchen')
+    );
     expect(JSON.parse(store.get('session')!).language).toBeUndefined();
   });
 
