@@ -207,56 +207,45 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(STYLESHEET)>
                 topcoat::dev::script()
             </head>
-            <body class="flex min-h-dvh flex-col">
+            <body>
+                // What a page draws behind its title is cut at the edge of
+                // the page.
+                <div class="relative isolate flex min-h-dvh flex-col overflow-x-clip">
                 <header
-                    class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 md:px-8"
+                    class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 pt-5 sm:px-10"
                 >
                     <a
-                        class="brand"
+                        class="brand inline-flex items-center gap-3"
                         href=(href!(language::home, language: current))
                     >
+                        imkitchen_design::web::pot()
                         "imkitchen"
                     </a>
-                    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                        <nav class="flex gap-4" aria-label=(t!(nav_pages))>
-                            <a
-                                class="hover:underline"
-                                href=(href!(language::home, language: current).fragment("get"))
-                            >
-                                (t!(nav_get))
+                    <nav class="flex flex-wrap items-center gap-x-1 text-sm font-semibold" aria-label=(t!(nav_pages))>
+                        <a
+                            class="hidden min-h-11 items-center px-3 hover:underline sm:inline-flex"
+                            href=(href!(language::home, language: current).fragment("get"))
+                        >
+                            (t!(nav_get))
+                        </a>
+                        <a
+                            class="inline-flex min-h-11 items-center px-3 hover:underline"
+                            href=(href!(language::help::help, language: current))
+                        >
+                            (t!(nav_help))
+                        </a>
+                        <a
+                            class="inline-flex min-h-11 items-center px-3 hover:underline"
+                            href=(href!(language::contact::contact, language: current))
+                        >
+                            (t!(nav_contact))
+                        </a>
+                        if let Some(sign_in) = sign_in {
+                            <a class="btn btn-quiet btn-sm ml-2 min-h-11 px-5" href=(sign_in)>
+                                (t!(nav_sign_in))
                             </a>
-                            <a
-                                class="hover:underline"
-                                href=(href!(language::help::help, language: current))
-                            >
-                                (t!(nav_help))
-                            </a>
-                            <a
-                                class="hover:underline"
-                                href=(href!(language::contact::contact, language: current))
-                            >
-                                (t!(nav_contact))
-                            </a>
-                            if let Some(sign_in) = sign_in {
-                                <a class="font-semibold text-tomato hover:underline" href=(sign_in)>
-                                    (t!(nav_sign_in))
-                                </a>
-                            }
-                        </nav>
-                        <nav class="flex gap-3 text-ink-muted" aria-label=(t!(languages))>
-                            for spoken in locales() {
-                                <a
-                                    class=(class!("hover:underline", "font-semibold text-ink" if spoken == current))
-                                    href=(language::address(spoken, page.unwrap_or_default()))
-                                    hreflang=(spoken.id())
-                                    lang=(spoken.id())
-                                    aria-current=((spoken == current).then_some("page"))
-                                >
-                                    (t!(language_name).resolve_in(spoken))
-                                </a>
-                            }
-                        </nav>
-                    </div>
+                        }
+                    </nav>
                 </header>
                 <div class="flex-1">
                     error_boundary(
@@ -278,39 +267,62 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         (slot)
                     )
                 </div>
-                <footer class="border-t border-line">
-                    <div
-                        class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-8 text-sm text-ink-muted md:px-8"
-                    >
-                        <p>"© 2026 imkitchen · " (t!(footer_tagline))</p>
-                        <nav class="flex flex-wrap gap-4" aria-label=(t!(footer_pages))>
+                <footer
+                    class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 pt-16 pb-10 sm:px-10"
+                >
+                    <div>
+                        <p class="font-serif text-xl font-normal text-tomato">"imkitchen"</p>
+                        <p class="small">"© 2026 imkitchen · " (t!(footer_tagline))</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-semibold">
+                        <nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label=(t!(footer_pages))>
                             <a
-                                class="hover:underline"
+                                class="link inline-flex min-h-11 items-center"
                                 href=(href!(language::help::help, language: current))
                             >
                                 (t!(help_title))
                             </a>
                             <a
-                                class="hover:underline"
+                                class="link inline-flex min-h-11 items-center"
+                                href=(href!(language::contact::contact, language: current))
+                            >
+                                (t!(contact_title))
+                            </a>
+                            <a
+                                class="link inline-flex min-h-11 items-center"
                                 href=(href!(language::terms::terms, language: current))
                             >
                                 (t!(terms_title))
                             </a>
                             <a
-                                class="hover:underline"
+                                class="link inline-flex min-h-11 items-center"
                                 href=(href!(language::privacy::privacy, language: current))
                             >
                                 (t!(privacy_title))
                             </a>
-                            <a
-                                class="hover:underline"
-                                href=(href!(language::contact::contact, language: current))
-                            >
-                                (t!(contact_title))
-                            </a>
+                        </nav>
+                        // The same page in the other languages: the one
+                        // being read is told, and leads nowhere new.
+                        <nav class="flex gap-x-4" aria-label=(t!(languages))>
+                            for spoken in locales() {
+                                <a
+                                    class=(class!(
+                                        "inline-flex min-h-11 items-center",
+                                        "text-ink" if spoken == current,
+                                        "link" if spoken != current,
+                                    ))
+                                    href=(language::address(spoken, page.unwrap_or_default()))
+                                    hreflang=(spoken.id())
+                                    lang=(spoken.id())
+                                    aria-current=((spoken == current).then_some("page"))
+                                >
+                                    (t!(language_name).resolve_in(spoken))
+                                </a>
+                            }
                         </nav>
                     </div>
                 </footer>
+                </div>
             </body>
         </html>
     })

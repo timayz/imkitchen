@@ -15,7 +15,14 @@ footer_tagline = Votre livre de cuisine, de la recette aux courses.
 
 ## The home
 
-home_title = Votre livre de cuisine
+home_title_lead = Votre livre de
+home_title_em = cuisine
+home_art_lead = Dans votre
+home_art_em = cuisine
+home_art_cook = Cuisiner
+home_art_kitchen = Cuisine
+home_art_dishes = Plats
+home_art_groceries = Courses
 home_text = Gardez les recettes que vous cuisinez, écrites à la main ou importées des sites que vous aimez, composez vos plats, prévoyez votre semaine et partez avec la liste des courses.
 home_features_title = Tout part de vos recettes
 home_recipes_title = Vos recettes
