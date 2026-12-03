@@ -1,6 +1,7 @@
 import type { Plat } from '../lib/api/plats.js';
 import { imageUrl } from '../lib/api/recipes.js';
 import { recipesCount } from '../lib/recipe-text.js';
+import { Tile } from './Tile.js';
 import './RecipeCard.css';
 
 /**
@@ -19,7 +20,11 @@ export function DishCard({ plat, onTap }: { plat: Plat; onTap: () => void }) {
       bindtap={onTap}
     >
       <view className="rcard__picture">
-        {image && <image className="rcard__image" src={imageUrl(image.small)} mode="aspectFill" />}
+        {image ? (
+          <image className="rcard__image" src={imageUrl(image.small)} mode="aspectFill" />
+        ) : (
+          <Tile id={plat.id} />
+        )}
       </view>
       <view className="rcard__body">
         <text className="rcard__title" text-maxline="2">

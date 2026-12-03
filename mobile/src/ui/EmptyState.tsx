@@ -15,6 +15,7 @@ export interface EmptyStateProps {
 export function EmptyState({ id, text, title, action }: EmptyStateProps) {
   return (
     <view className="empty">
+      <view className="blob blob--sun empty__shape" />
       {title && <text className="empty__title">{title}</text>}
       <text id={id} className="empty__text">
         {text}

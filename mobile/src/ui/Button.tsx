@@ -8,9 +8,10 @@ export interface ButtonProps {
   disabled?: boolean;
   /**
    * `primary` (the default) is the one thing a screen is there to do;
-   * `quiet` anything else it offers, `danger` what cannot be undone.
+   * `quiet` anything else it offers, `sun` what starts or follows the
+   * cooking, `danger` what cannot be undone.
    */
-  kind?: 'primary' | 'quiet' | 'danger';
+  kind?: 'primary' | 'quiet' | 'sun' | 'danger';
   /** Taller, its label larger: what is tapped with a hand that is busy. */
   large?: boolean;
 }

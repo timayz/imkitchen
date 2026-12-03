@@ -13,7 +13,7 @@
 
 /* A mark a step, side by side: lit up to the one being read. */
 .meter--marks {
-  height: 4px;
+  height: 8px;
   display: flex;
   flex-direction: row;
   gap: var(--space-1);
@@ -22,9 +22,9 @@
 
 .meter__mark {
   flex: 1;
-  height: 4px;
+  height: 8px;
   border-radius: var(--radius-full);
-  background-color: var(--color-line);
+  background-color: var(--color-quiet);
 }
 
 .meter__mark--on {

@@ -52,7 +52,7 @@ describe('the gallery', () => {
       steps: ['gallery-uses', 'gallery-uses-large', 'gallery-meter', 'gallery-marks'],
       loading: ['gallery-loading-cards', 'gallery-loading-rows', 'gallery-loading-page'],
       empty: ['gallery-empty', 'gallery-empty-action', 'gallery-empty-plain'],
-      bars: ['offline', 'tab-recipes'],
+      bars: ['offline', 'tab-dishes'],
     };
     for (const [section, ids] of Object.entries(shown)) {
       opened({ section });
