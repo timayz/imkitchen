@@ -104,8 +104,10 @@ export function Auth() {
     <Screen>
       <scroll-view className="shell__scroll" scroll-orientation="vertical">
         <view className="content auth">
+          <view className="blob auth__shape" />
+          <view className="blob blob--sun auth__dot" />
           <text className="auth__brand">imkitchen</text>
-          <text id="auth-title" className="h1">
+          <text id="auth-title" className="h1 auth__title">
             {t(title)}
           </text>
           {failure !== null && (

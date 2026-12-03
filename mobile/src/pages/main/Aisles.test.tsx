@@ -102,7 +102,7 @@ function commands(): string[] {
 /** The groceries as the tab shows them: each aisle, and the items under it. */
 function shown(container: Element): [string | null, (string | null)[]][] {
   return [...container.querySelectorAll('.groceries__aisle')].map((aisle) => [
-    aisle.querySelector('.label')?.textContent ?? null,
+    aisle.querySelector('.groceries__aisle-name')?.textContent ?? null,
     [...aisle.querySelectorAll('.grocery__name')].map((el) => el.textContent),
   ]);
 }

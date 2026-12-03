@@ -314,7 +314,9 @@ export function Groceries({ active = true, above }: TabProps) {
                   id={`groceries-aisle-${group.id}`}
                   className="groceries__aisle"
                 >
-                  {group.name !== undefined && <text className="label">{group.name}</text>}
+                  {group.name !== undefined && (
+                    <text className="groceries__aisle-name">{group.name}</text>
+                  )}
                   <view className="card">
                     {group.items.map((item, index) => {
                       const bought = amount(item, item.adjusted_quantity ?? item.quantity);

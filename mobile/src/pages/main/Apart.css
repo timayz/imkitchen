@@ -1,15 +1,37 @@
+/* The recipes that are in no dish yet, told apart on the tint of the sun:
+   a generated list does not draw them. */
 .apart {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-sun-soft);
+}
+
+.apart__title {
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  color: var(--color-ink);
+}
+
+.apart__text {
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink);
 }
 
 /* A recipe that is in no dish: its title, then what makes a dish of it. */
 .apart__row {
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
 }
 
 .apart__name {

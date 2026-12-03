@@ -10,33 +10,38 @@
   gap: var(--space-3);
 }
 
+/* A step to come on the tint of the tomato, the one the user is at in
+   the tomato, one that is done set back. */
 .tutorial__badge {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-line-strong);
+  background-color: var(--color-tomato-soft);
   align-items: center;
   justify-content: center;
 }
 
 .tutorial__badge--at {
-  border-color: var(--color-tomato);
+  background-color: var(--color-tomato);
 }
 
 .tutorial__badge--done {
-  border-color: var(--color-tomato);
-  background-color: var(--color-tomato);
+  background-color: var(--color-quiet);
 }
 
 .tutorial__number {
   font-family: var(--font-strong);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  color: var(--color-ink);
+  color: var(--color-tomato-strong);
+}
+
+.tutorial__number--at {
+  color: var(--color-on-tomato);
 }
 
 .tutorial__number--done {
-  color: var(--color-on-tomato);
+  color: var(--color-ink-muted);
 }
 
 .tutorial__body {

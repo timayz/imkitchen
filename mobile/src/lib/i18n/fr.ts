@@ -6,6 +6,12 @@ export const fr: Record<MessageKey, string> = {
   'tabs.list': 'Cuisine',
   'tabs.groceries': 'Courses',
   'tabs.settings': 'Réglages',
+  'title.list.lead': 'Dans votre',
+  'title.list.em': 'cuisine',
+  'title.dishes.lead': 'Vos',
+  'title.dishes.em': 'plats',
+  'title.groceries.lead': 'Vos',
+  'title.groceries.em': 'courses',
 
   'recipes.new': 'Nouvelle recette',
   'recipes.import': 'Importer',

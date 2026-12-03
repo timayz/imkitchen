@@ -160,7 +160,15 @@ function Shell({ session }: { session: Session }) {
       <Tutorial tab={tab} onTab={select} all={steps} onAll={setSteps} />
       <Cooking cooked={cooked} />
       <Waiting waiting={waiting} refused={refused} />
-      <text className="h1">{t(`tabs.${key}`)}</text>
+      {key === 'settings' ? (
+        <text className="h1">{t('tabs.settings')}</text>
+      ) : (
+        // The word that matters in the tomato.
+        <text className="h1">
+          {`${t(`title.${key}.lead`)} `}
+          <text className="h1__em">{t(`title.${key}.em`)}</text>
+        </text>
+      )}
     </>
   );
 

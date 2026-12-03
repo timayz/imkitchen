@@ -84,15 +84,15 @@ export function Apart({ q, turn, onMade, onAll }: ApartProps) {
 
   return (
     <view id="dishes-apart" className="apart">
-      <text className="h2">{t('dishes.apart.title')}</text>
-      <text className="small">{t('dishes.apart.text')}</text>
+      <text className="apart__title">{t('dishes.apart.title')}</text>
+      <text className="apart__text">{t('dishes.apart.text')}</text>
       {failure !== null && (
         <text id="dishes-apart-error" className="notice notice--error">
           {errorMessage(failure)}
         </text>
       )}
       {shown.map((recipe) => (
-        <view key={recipe.id} className="card apart__row">
+        <view key={recipe.id} className="apart__row">
           <view
             id={`dishes-apart-${recipe.id}`}
             className="apart__name"

@@ -20,6 +20,7 @@ import { Loading } from '../../ui/Loading.js';
 import { TextField } from '../../ui/TextField.js';
 import { TabPage, type TabProps } from './tab.js';
 import '../../ui/RecipeCard.css';
+import { Tile } from '../../ui/Tile.js';
 import './List.css';
 
 /**
@@ -388,12 +389,14 @@ export function List({ active = true, above }: TabProps) {
               bindtap={meal.open}
             >
               <view className="meal__picture">
-                {meal.image && (
+                {meal.image ? (
                   <image
                     className="meal__image"
                     src={imageUrl(meal.image.small)}
                     mode="aspectFill"
                   />
+                ) : (
+                  <Tile id={entry.id} />
                 )}
               </view>
               <view className="rcard__body">
@@ -437,6 +440,7 @@ export function List({ active = true, above }: TabProps) {
               >
                 {t('list.replace')}
               </text>
+              <view className="meal__gap" />
               <text
                 id={`meal-${entry.id}-remove`}
                 className={`${action} meal__action--divided meal__action--remove`}

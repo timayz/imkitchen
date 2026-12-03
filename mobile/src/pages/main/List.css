@@ -7,54 +7,67 @@
   padding: var(--space-3);
 }
 
-/* The picture of the meal, large enough to tell it by. */
+/* The picture of the meal, small: a row of the list. */
 .meal__picture {
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--color-sunken);
   overflow: hidden;
 }
 
 .meal__image {
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
 }
 
-/* What is done to a meal, side by side under it. */
+/* What is done to a meal, side by side under it: pills, the cooking in
+   the sun, taking it off at the end of the line. */
 .meal__actions {
   display: flex;
   flex-direction: row;
-  border-top: 1px solid var(--color-line);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
 }
 
 .meal__action {
-  flex: 1;
-  padding: var(--space-4) 0;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-quiet);
   font-family: var(--font-strong);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--color-ink);
   text-align: center;
 }
 
-/* Every action after the first. */
+/* Every action after the first: nothing to draw between two pills. */
 .meal__action--divided {
-  border-left: 1px solid var(--color-line);
+  margin-left: 0;
 }
 
 /* What a meal is on the list for. */
 .meal__action--cook {
-  color: var(--color-tomato);
+  padding: var(--space-3) var(--space-6);
+  background-color: var(--color-sun);
+  color: var(--color-on-sun);
+}
+
+/* What pushes taking a meal off to the end of the line. */
+.meal__gap {
+  flex: 1;
 }
 
 .meal__action--remove {
+  padding: var(--space-3) var(--space-2);
+  background-color: transparent;
   color: var(--color-danger);
 }
 
 .meal__action--off {
-  opacity: 0.5;
+  opacity: 0.4;
 }
 
 .meal__refusal {

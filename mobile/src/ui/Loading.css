@@ -9,7 +9,6 @@
   flex-direction: column;
   border-radius: var(--radius-md);
   background-color: var(--color-surface);
-  box-shadow: var(--shadow-md);
   overflow: hidden;
 }
 

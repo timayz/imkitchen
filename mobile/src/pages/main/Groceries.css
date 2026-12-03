@@ -23,6 +23,15 @@
   gap: var(--space-2);
 }
 
+/* The name of an aisle, over its card. */
+.groceries__aisle-name {
+  padding-left: var(--space-1);
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  color: var(--color-ink);
+}
+
 /* An item, and at its end where it is put in an aisle. */
 .grocery-line {
   display: flex;
@@ -36,7 +45,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-left: 1px solid var(--color-line);
 }
 
 .grocery__place-mark {
@@ -49,18 +57,18 @@
 /* An item: tall, the whole of it tapped. */
 .grocery {
   flex: 1;
-  min-height: 64px;
-  gap: var(--space-4);
+  min-height: 56px;
+  gap: var(--space-3);
 }
 
 .grocery--checked {
-  background-color: var(--color-sunken);
+  background-color: transparent;
 }
 
 /* Whether the item is in the basket. */
 .grocery__box {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -76,16 +84,16 @@
 
 .grocery__tick {
   font-family: var(--font-strong);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
   color: var(--color-on-tomato);
 }
 
 .grocery__name {
   flex: 1;
   font-family: var(--font-text);
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
   text-overflow: ellipsis;
 }
@@ -105,8 +113,8 @@
 
 .grocery__amount {
   font-family: var(--font-strong);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 

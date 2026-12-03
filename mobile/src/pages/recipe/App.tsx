@@ -224,7 +224,7 @@ export function App() {
               <view className="recipe__facts">
                 {facts(recipe).map(([label, value]) => (
                   <view key={label} className="recipe__fact">
-                    <text className="small">{t(label)}</text>
+                    <text className="recipe__fact-label">{t(label)}</text>
                     <text className="recipe__fact-value">{value}</text>
                   </view>
                 ))}
@@ -232,7 +232,7 @@ export function App() {
               {recipe.instructions.length > 0 && (
                 <Button
                   id="recipe-cook"
-                  large={true}
+                  kind="sun"
                   label={t(cooking ? 'cook.resume' : 'cook.start')}
                   onTap={() => void push('cook', { id })}
                 />
@@ -253,7 +253,14 @@ export function App() {
               ) : (
                 <view id="recipe-ingredients" className="recipe__ingredients">
                   {recipe.ingredients.map((ingredient, index) => (
-                    <view key={index} className="recipe__ingredient">
+                    <view
+                      key={index}
+                      className={
+                        index > 0
+                          ? 'recipe__ingredient recipe__ingredient--divided'
+                          : 'recipe__ingredient'
+                      }
+                    >
                       <text className="recipe__amount">{ingredientAmount(ingredient)}</text>
                       <view className="recipe__named">
                         <text className="recipe__name">{ingredient.name}</text>

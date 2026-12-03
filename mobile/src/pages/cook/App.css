@@ -5,17 +5,16 @@
 
 /* What is being cooked, said once, small: the step is what is read. */
 .cook__title {
-  font-family: var(--font-title);
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
-  color: var(--color-ink);
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-ink-muted);
 }
 
 /* Read from across the counter, hands busy. */
 .cook__text {
   font-family: var(--font-text);
-  font-size: var(--text-3xl);
+  font-size: var(--text-2xl);
   line-height: var(--leading-3xl);
   color: var(--color-ink);
 }
@@ -28,68 +27,83 @@
   background-color: var(--color-sunken);
 }
 
+/* The timer of the step, in the sun while it runs. */
 .cook__timer {
+  display: flex;
+  flex-direction: column;
   padding: var(--space-4);
   gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-sun);
 }
 
 .cook__timer-label {
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-on-sun);
   text-align: center;
 }
 
 .cook__clock {
   font-family: var(--font-strong);
-  font-size: var(--text-5xl);
-  line-height: var(--leading-5xl);
-  color: var(--color-ink);
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+  color: var(--color-on-sun);
   text-align: center;
 }
 
 .cook__clock--rung {
-  font-size: var(--text-3xl);
-  color: var(--color-tomato);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
 }
 
 /* The timer of another step: tapped, it goes back to its step. */
 .cook__other {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-line);
-  background-color: var(--color-surface);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-sun-soft);
   font-family: var(--font-strong);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--color-ink);
 }
 
+/* Over: in the ink, which is seen from across the kitchen. */
 .cook__other--rung {
-  border-color: var(--color-tomato);
-  background-color: var(--color-tomato);
-  color: var(--color-on-tomato);
+  background-color: var(--color-ink);
+  color: var(--color-ground);
 }
 
 /* Everything the recipe takes, under the step: how much first, heavier. */
 .cook__ingredients {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--color-line);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
 }
 
 .cook__ingredient {
   display: flex;
   flex-direction: row;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-line);
+}
+
+/* Every ingredient after the first. */
+.cook__ingredient--divided {
+  border-top: 1px solid var(--color-line);
 }
 
 .cook__amount {
-  width: 96px;
+  width: 80px;
   flex-shrink: 0;
   font-family: var(--font-strong);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
+  text-align: right;
 }
 
 .cook__named {
@@ -100,8 +114,8 @@
 
 .cook__name {
   font-family: var(--font-text);
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 
@@ -115,7 +129,6 @@
   flex-direction: row;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5) var(--space-4);
-  border-top: 1px solid var(--color-line);
 }
 
 .cook__side {

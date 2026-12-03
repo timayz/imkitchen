@@ -37,13 +37,13 @@ export function Cooking({ cooked }: { cooked: Cooked[] }) {
   if (cooked.length === 0) return null;
 
   return (
-    <view id="cooking" className="card">
-      <text className="label cooking__label">{t('cook.being_cooked')}</text>
+    <view id="cooking" className="cooking">
+      <text className="chip chip--sun cooking__label">{t('cook.being_cooked')}</text>
       {cooked.map(({ id, cooking }) => (
         <view
           key={id}
           id={`cooking-${id}`}
-          className="row row--divided"
+          className="row"
           accessibility-element={true}
           accessibility-label={`${t('cook.resume')}, ${cooking.title}`}
           accessibility-traits="button"
