@@ -174,6 +174,20 @@ export function deleteRecipe(id: string): Promise<void> {
   return command('DELETE', ['recipes', id]);
 }
 
+/** A picture a page gives its recipe that the import did not have. */
+export interface PictureLeft {
+  /** Where the page says it is. */
+  url: string;
+  /** The step it is the picture of, from 0; the recipe's own has none. */
+  instruction?: number;
+}
+
+/** A recipe just imported, and what of its page the api could not have. */
+export interface ImportedRecipe extends Recipe {
+  /** The pictures their site did not answer the api with; left out when it had them all. */
+  pictures_left?: PictureLeft[];
+}
+
 /** How long an import may take: the api fetches the page, then its picture. */
 const IMPORT_TIMEOUT_MS = 60_000;
 
@@ -184,14 +198,19 @@ export const PAGE_UNREACHABLE = 'page_unreachable';
  * Makes a recipe of the user out of the one the page at `url` holds. The
  * api fetches the page, unless it is sent along as `html`: the page as the
  * person was shown it (`showPage`), which is the way in for a site that
- * only answers the browsers of people. The api then fetches nothing.
+ * only answers the browsers of people. The api then fetches no page; the
+ * pictures it could not have either are named in `pictures_left`.
  */
-export function importRecipe(url: string, html?: string): Promise<Recipe> {
-  return create<Recipe>(['recipes', 'import'], { url: url.trim(), html }, IMPORT_TIMEOUT_MS);
+export function importRecipe(url: string, html?: string): Promise<ImportedRecipe> {
+  const body = { url: url.trim(), html };
+  return create<ImportedRecipe>(['recipes', 'import'], body, IMPORT_TIMEOUT_MS);
 }
 
+/** What is sent of a picture: the file, and what it says it is. */
+export type PictureFile = Pick<Picture, 'base64' | 'mimeType'>;
+
 /** Gives the recipe `picture`, in place of the one it showed. */
-export function setRecipeImage(id: string, picture: Picture): Promise<void> {
+export function setRecipeImage(id: string, picture: PictureFile): Promise<void> {
   return upload(['recipes', id, 'image'], decodeBase64(picture.base64), picture.mimeType);
 }
 
@@ -204,7 +223,7 @@ export function removeRecipeImage(id: string): Promise<void> {
  * `picture`, in place of the one it showed. A step loses its picture by
  * being rewritten without its `image_id`.
  */
-export function setStepImage(id: string, index: number, picture: Picture): Promise<void> {
+export function setStepImage(id: string, index: number, picture: PictureFile): Promise<void> {
   const step = ['recipes', id, 'instructions', String(index), 'image'];
   return upload(step, decodeBase64(picture.base64), picture.mimeType);
 }

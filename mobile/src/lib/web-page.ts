@@ -1,9 +1,9 @@
-import { type WebPage, open } from 'sparkling-web-page';
+import { type WebPage, type WebPicture, open, picture } from 'sparkling-web-page';
 
 import { WWW_URL } from './config.js';
 import { locale, t } from './i18n/index.js';
 
-export type { WebPage };
+export type { WebPage, WebPicture };
 
 /**
  * The most a page sent to the api may weigh, in bytes: the bound the api
@@ -41,6 +41,25 @@ export function showPage(url: string): Promise<WebPage | null> {
         else resolve(res.page);
       }
     );
+  });
+}
+
+/** The most a picture fetched by the web view may weigh, in bytes. */
+const PICTURE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The picture at `url`, fetched by the web view the person was shown a page
+ * of its site in: a site that refuses its pages to the api refuses its
+ * pictures too. `null` when it was not had, whatever the reason: a recipe
+ * goes without.
+ */
+export function pagePicture(url: string): Promise<WebPicture | null> {
+  return new Promise((resolve) => {
+    try {
+      picture({ url, maxBytes: PICTURE_MAX_BYTES }, (res) => resolve(res.picture));
+    } catch {
+      resolve(null);
+    }
   });
 }
 

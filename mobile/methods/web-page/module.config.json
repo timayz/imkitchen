@@ -8,6 +8,11 @@
       "description": "Show the page at url in a web view; answers its HTML once the person says it is the one",
       "parameters": { "url": "string", "doneLabel": "string", "cancelLabel": "string", "hint": "string", "maxBytes": "number" },
       "returns": { "taken": "boolean", "tooLarge": "boolean", "url": "string", "html": "string" }
+    },
+    "picture": {
+      "description": "Fetch the picture at url the way the web view fetches those of a page it shows",
+      "parameters": { "url": "string", "maxBytes": "number" },
+      "returns": { "had": "boolean", "base64": "string", "mimeType": "string" }
     }
   },
   "android": {

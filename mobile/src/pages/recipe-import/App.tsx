@@ -1,17 +1,59 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import { ApiError, errorMessage, fieldMessage } from '../../lib/api/client.js';
-import { PAGE_UNREACHABLE, type Recipe, importRecipe, summaryOf } from '../../lib/api/recipes.js';
+import {
+  PAGE_UNREACHABLE,
+  type ImportedRecipe,
+  type Recipe,
+  importRecipe,
+  setRecipeImage,
+  setStepImage,
+  summaryOf,
+} from '../../lib/api/recipes.js';
 import { noteChange } from '../../lib/changes.js';
 import { handOver } from '../../lib/lacking.js';
 import { t } from '../../lib/i18n/index.js';
 import { back, pageParams, replace } from '../../lib/nav.js';
-import { PageTooHeavy, showPage } from '../../lib/web-page.js';
+import { PageTooHeavy, pagePicture, showPage } from '../../lib/web-page.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { Screen } from '../../ui/Screen.js';
 import { TextField } from '../../ui/TextField.js';
 import './App.css';
+
+/** How many pictures the web view fetches at once. */
+const PICTURES_AT_ONCE = 3;
+/** How long the pictures are waited for in all: past it, the recipe is shown as it is. */
+const PICTURES_TIME_MS = 30_000;
+
+/**
+ * Gives `recipe` the pictures of its page the api could not have
+ * (`pictures_left`): the site that refused it the page refuses it those
+ * too, and answers the web view the person was shown the page in. Each is
+ * fetched there and given to the recipe as a picture of its own. One that
+ * is not had, or not taken, is left out: the recipe is imported.
+ */
+async function bringPictures(recipe: ImportedRecipe): Promise<void> {
+  const left = recipe.pictures_left ?? [];
+  const until = Date.now() + PICTURES_TIME_MS;
+  for (let from = 0; from < left.length && Date.now() < until; from += PICTURES_AT_ONCE) {
+    const asked = left.slice(from, from + PICTURES_AT_ONCE);
+    const had = await Promise.all(asked.map((one) => pagePicture(one.url)));
+    // One at a time: each is a write of the same recipe.
+    for (let i = 0; i < asked.length; i++) {
+      const picture = had[i];
+      if (!picture) continue;
+      const file = { base64: picture.base64, mimeType: picture.mimeType || 'image/jpeg' };
+      const step = asked[i]!.instruction;
+      try {
+        if (step === undefined) await setRecipeImage(recipe.id, file);
+        else await setStepImage(recipe.id, step, file);
+      } catch {
+        // Not a picture the api takes: the recipe goes without.
+      }
+    }
+  }
+}
 
 /**
  * Where a recipe is imported from a page of the web:
@@ -24,7 +66,8 @@ import './App.css';
  * A site that refuses the api (`page_unreachable`) answers the person: the
  * screen then offers to open the page here, in a web view, where they pass
  * what the site asks. The page they are shown is sent to the api in place
- * of an address to fetch.
+ * of an address to fetch, and the pictures the api could not have are
+ * fetched by that web view (`bringPictures`).
  *
  * Opened with `url` (a page shared to the app from a browser), it imports
  * that page at once.
@@ -84,7 +127,9 @@ export function App() {
       const page = await showPage(url.current.trim());
       // Left without taking it: the offer stands.
       if (page === null) return null;
-      return importRecipe(page.url, page.html);
+      const recipe = await importRecipe(page.url, page.html);
+      await bringPictures(recipe);
+      return recipe;
     });
 
   useEffect(() => {
