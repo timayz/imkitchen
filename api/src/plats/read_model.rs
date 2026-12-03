@@ -30,8 +30,8 @@ use evento::projection::{self, Projection, ProjectionSubscription, Snapshot};
 use evento::subscription::{Context, SubscriptionBuilder};
 use imkitchen_aggregates::plat::{Created, Deleted, Edited, Plat, RecipeRemoved};
 use imkitchen_aggregates::recipe;
-use timada_core::db::{FromRow, Json, params_from_iter, placeholders, search_key};
-use timada_core::like_contains;
+use imkitchen_aggregates::search::{self, Search};
+use timada_core::db::{FromRow, Json, params_from_iter, placeholders};
 use timada_core::page::Cursor;
 
 use super::model;
@@ -188,7 +188,7 @@ impl<E: Executor> Snapshot<E> for Listed {
                 self.owner_id.as_str(),
                 self.name.as_str(),
                 Json(&self.recipe_ids).to_text()?,
-                search_key(&self.name),
+                search::key(&self.name),
                 self.created_at as i64,
                 self.updated_at as i64,
                 self.cursor.as_str(),
@@ -373,20 +373,23 @@ pub async fn plats_of(
     limit: i64,
 ) -> anyhow::Result<Vec<PlatRow>> {
     let (at, id) = after.map_or((i64::MAX, ""), |cursor| (cursor.at, cursor.id.as_str()));
+    let search = Search::of(owner_id, q);
+    // The full-text index finds the few rows of a phrase by itself.
+    let index = match search.is_phrase() {
+        true => "",
+        false => "INDEXED BY plats_listed",
+    };
+    let found = search.condition(4);
     db.fetch_all(
-        "SELECT id, name, recipe_ids, created_at, updated_at
-         FROM plats INDEXED BY plats_listed
-         WHERE owner_id = ?1
-            AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
-            AND (?4 IS NULL OR search LIKE ?4 ESCAPE '\\')
-         ORDER BY created_at DESC, id DESC LIMIT ?5",
-        (
-            owner_id,
-            at,
-            id,
-            q.map(|q| like_contains(&search_key(q))),
-            limit,
+        &format!(
+            "SELECT id, name, recipe_ids, created_at, updated_at
+             FROM plats {index}
+             WHERE owner_id = ?1
+                AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
+                AND {found}
+             ORDER BY created_at DESC, id DESC LIMIT ?5"
         ),
+        (owner_id, at, id, search.param(), limit),
     )
     .await
 }

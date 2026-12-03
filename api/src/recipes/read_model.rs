@@ -17,9 +17,9 @@ use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::recipe::{
     Created, Deleted, Edited, ImageRemoved, ImageSet, Ingredient, Instruction, Recipe,
 };
+use imkitchen_aggregates::search::{self, Search};
 use serde::{Deserialize, Serialize};
-use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders, search_key};
-use timada_core::like_contains;
+use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders};
 use timada_core::page::Cursor;
 
 use super::Image;
@@ -98,7 +98,7 @@ fn searched(title: &str, ingredients: &[Ingredient]) -> String {
     let lines: Vec<&str> = std::iter::once(title)
         .chain(ingredients.iter().map(|one| one.name.as_str()))
         .collect();
-    search_key(&lines.join("\n"))
+    search::key(&lines.join("\n"))
 }
 
 /// The pictures the steps `instructions` show, by the streams they are
@@ -355,12 +355,18 @@ pub async fn recipes_of(
     limit: i64,
 ) -> anyhow::Result<Vec<RecipeRow>> {
     let (at, id) = after.map_or((i64::MAX, ""), |cursor| (cursor.at, cursor.id.as_str()));
-    let q = q.map(|q| like_contains(&search_key(q)));
+    let search = Search::of(owner_id, q);
+    // The full-text index finds the few rows of a phrase by itself.
+    let index = match search.is_phrase() {
+        true => "",
+        false => "INDEXED BY recipes_listed",
+    };
+    let found = search.condition(4);
     let mut params = vec![
         Value::Text(owner_id.to_owned()),
         Value::Integer(at),
         Value::Text(id.to_owned()),
-        q.map_or(Value::Null, Value::Text),
+        search.param().map_or(Value::Null, Value::from),
         Value::Integer(limit),
     ];
     let among = match among {
@@ -381,10 +387,10 @@ pub async fn recipes_of(
         &format!(
             "SELECT id, title, description, prep_minutes, cook_minutes, servings, created_at,
                 updated_at, image
-             FROM recipes INDEXED BY recipes_listed
+             FROM recipes {index}
              WHERE owner_id = ?1
                 AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
-                AND (?4 IS NULL OR search LIKE ?4 ESCAPE '\\')
+                AND {found}
                 {among}
              ORDER BY created_at DESC, id DESC LIMIT ?5"
         ),

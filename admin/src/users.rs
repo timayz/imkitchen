@@ -14,9 +14,9 @@ use evento::metadata::Event;
 use evento::metadata::RawEvent;
 use evento::subscription::{Context, SubscriptionBuilder};
 use imkitchen_aggregates::identity::{Session, User};
+use imkitchen_aggregates::search::{self, Search};
 use imkitchen_aggregates::suspension::{Reactivated, Suspended};
-use timada_core::db::{FromRow, execute, params_from_iter, placeholders, search_key};
-use timada_core::like_contains;
+use timada_core::db::{FromRow, execute, params_from_iter, placeholders};
 use timada_identity::{UserState, session_projection, user_projection};
 
 use crate::db::Db;
@@ -81,7 +81,7 @@ async fn upsert(db: &Db, user: &UserState) -> anyhow::Result<()> {
                     user.oauth2_accounts.len() as i64,
                     user.passkeys.len() as i64,
                     user.password.is_some(),
-                    search_key(&format!("{}\n{}", user.account, user.label)),
+                    search::key(&format!("{}\n{}", user.account, user.label)),
                 ),
             )
             .await?;
@@ -299,17 +299,17 @@ pub struct Filter<'a> {
 }
 
 impl Filter<'_> {
-    fn params(&self) -> (Option<String>, Option<&'static str>, Option<bool>) {
-        (
-            self.q.map(|q| like_contains(&search_key(q))),
-            self.state.map(State::as_str),
-            self.admin,
-        )
+    /// How it searches, and the conditions of a statement over `users`
+    /// whose parameters `?1` to `?3` are the search, the state and whether
+    /// they are administrators.
+    fn statement(&self) -> (Search, String) {
+        let search = Search::everywhere(self.q);
+        let filtered = format!("{} AND {FILTERED}", search.condition(1));
+        (search, filtered)
     }
 }
 
-const FILTERED: &str = "(?1 IS NULL OR search LIKE ?1 ESCAPE '\\')
-    AND (?2 IS NULL OR ?2 = CASE
+const FILTERED: &str = "(?2 IS NULL OR ?2 = CASE
         WHEN deleted THEN 'deleted'
         WHEN EXISTS (SELECT 1 FROM user_suspensions s WHERE s.user_id = users.id) THEN 'suspended'
         ELSE 'active' END)
@@ -317,10 +317,15 @@ const FILTERED: &str = "(?1 IS NULL OR search LIKE ?1 ESCAPE '\\')
 
 /// How many users `filter` holds, deleted or not: everyone without one.
 pub async fn found(db: &Db, filter: Filter<'_>) -> anyhow::Result<u64> {
+    let (search, filtered) = filter.statement();
     let count: i64 = db
         .fetch_scalar(
-            &format!("SELECT count(*) FROM users WHERE {FILTERED}"),
-            filter.params(),
+            &format!("SELECT count(*) FROM users WHERE {filtered}"),
+            (
+                search.param(),
+                filter.state.map(State::as_str),
+                filter.admin,
+            ),
         )
         .await?;
     Ok(count.max(0) as u64)
@@ -334,13 +339,19 @@ pub async fn list(
     offset: i64,
     limit: i64,
 ) -> anyhow::Result<Vec<UserRow>> {
-    let (q, state, admin) = filter.params();
+    let (search, filtered) = filter.statement();
     db.fetch_all(
         &format!(
-            "{ROW} WHERE {FILTERED}
+            "{ROW} WHERE {filtered}
              ORDER BY deleted, label COLLATE NOCASE, id LIMIT ?4 OFFSET ?5"
         ),
-        (q, state, admin, limit, offset),
+        (
+            search.param(),
+            filter.state.map(State::as_str),
+            filter.admin,
+            limit,
+            offset,
+        ),
     )
     .await
 }

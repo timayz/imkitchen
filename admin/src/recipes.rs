@@ -15,9 +15,9 @@ use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::recipe::{
     self, Created, Deleted, Edited, ImageRemoved, ImageSet, Recipe as RecipeStream, name,
 };
+use imkitchen_aggregates::search::{self, Search};
 use serde::{Deserialize, Serialize};
-use timada_core::db::{FromRow, Json, execute, search_key};
-use timada_core::like_contains;
+use timada_core::db::{FromRow, Json, execute};
 
 use crate::db::Db;
 
@@ -78,7 +78,7 @@ fn searched(title: &str, ingredients: &[Ingredient]) -> String {
     let lines: Vec<&str> = std::iter::once(title)
         .chain(ingredients.iter().map(|one| one.name.as_str()))
         .collect();
-    search_key(&lines.join("\n"))
+    search::key(&lines.join("\n"))
 }
 
 /// A recipe as its stream leaves it.
@@ -345,17 +345,15 @@ pub struct Recipe {
     pub updated_at: i64,
 }
 
-fn pattern(q: Option<&str>) -> Option<String> {
-    q.map(|q| like_contains(&search_key(q)))
-}
-
 /// How many recipes `q` is found in, as far as admin has followed: all of
 /// them without one.
 pub async fn count(db: &Db, q: Option<&str>) -> anyhow::Result<u64> {
+    let search = Search::everywhere(q);
+    let found = search.condition(1);
     let count: i64 = db
         .fetch_scalar(
-            "SELECT count(*) FROM recipes WHERE ?1 IS NULL OR search LIKE ?1 ESCAPE '\\'",
-            (pattern(q),),
+            &format!("SELECT count(*) FROM recipes WHERE {found}"),
+            (search.param(),),
         )
         .await?;
     Ok(count.max(0) as u64)
@@ -370,11 +368,15 @@ pub async fn list(
     offset: i64,
     limit: i64,
 ) -> anyhow::Result<Vec<RecipeRow>> {
+    let search = Search::everywhere(q);
+    let found = search.condition(1);
     db.fetch_all(
-        "SELECT id, owner_id, title, file_id, created_at, updated_at FROM recipes
-         WHERE ?1 IS NULL OR search LIKE ?1 ESCAPE '\\'
-         ORDER BY created_at DESC, id DESC LIMIT ?2 OFFSET ?3",
-        (pattern(q), limit, offset),
+        &format!(
+            "SELECT id, owner_id, title, file_id, created_at, updated_at FROM recipes
+             WHERE {found}
+             ORDER BY created_at DESC, id DESC LIMIT ?2 OFFSET ?3"
+        ),
+        (search.param(), limit, offset),
     )
     .await
 }

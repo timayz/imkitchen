@@ -17,10 +17,11 @@ use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
 use imkitchen_aggregates::recipe::{
     self, Created, Deleted, Edited, ImageRemoved, ImageSet, Recipe as RecipeStream,
 };
+use imkitchen_aggregates::search::{self, Search};
 use serde::{Deserialize, Serialize};
-use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders, search_key};
+use timada_core::Rendition;
+use timada_core::db::{FromRow, Json, Value, params_from_iter, placeholders};
 use timada_core::page::Cursor;
-use timada_core::{Rendition, like_contains};
 
 use crate::db::Db;
 
@@ -105,7 +106,7 @@ fn searched(title: &str, ingredients: &[Ingredient]) -> String {
     let lines: Vec<&str> = std::iter::once(title)
         .chain(ingredients.iter().map(|one| one.name.as_str()))
         .collect();
-    search_key(&lines.join("\n"))
+    search::key(&lines.join("\n"))
 }
 
 /// A recipe as its stream leaves it.
@@ -409,20 +410,18 @@ pub async fn list_of(
     limit: i64,
 ) -> anyhow::Result<Vec<RecipeRow>> {
     let (at, id) = after.map_or((i64::MAX, ""), |cursor| (cursor.at, cursor.id.as_str()));
+    let search = Search::of(owner_id, q);
+    let found = search.condition(4);
     db.fetch_all(
-        "SELECT id, title, prep_minutes, cook_minutes, servings, file_id, created_at
-         FROM recipes
-         WHERE owner_id = ?1
-            AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
-            AND (?4 IS NULL OR search LIKE ?4 ESCAPE '\\')
-         ORDER BY created_at DESC, id DESC LIMIT ?5",
-        (
-            owner_id,
-            at,
-            id,
-            q.map(|q| like_contains(&search_key(q))),
-            limit,
+        &format!(
+            "SELECT id, title, prep_minutes, cook_minutes, servings, file_id, created_at
+             FROM recipes
+             WHERE owner_id = ?1
+                AND created_at <= ?2 AND (created_at < ?2 OR id < ?3)
+                AND {found}
+             ORDER BY created_at DESC, id DESC LIMIT ?5"
         ),
+        (owner_id, at, id, search.param(), limit),
     )
     .await
 }
@@ -436,10 +435,11 @@ pub async fn apart_of(
     held: &[String],
     limit: i64,
 ) -> anyhow::Result<Vec<RecipeRow>> {
-    let q = q.map(|q| like_contains(&search_key(q)));
+    let search = Search::of(owner_id, q);
+    let found = search.condition(2);
     let mut params = vec![
         Value::Text(owner_id.to_owned()),
-        q.map_or(Value::Null, Value::Text),
+        search.param().map_or(Value::Null, Value::from),
         Value::Integer(limit),
     ];
     let first = params.len() + 1;
@@ -457,7 +457,7 @@ pub async fn apart_of(
             "SELECT id, title, prep_minutes, cook_minutes, servings, file_id, created_at
              FROM recipes
              WHERE owner_id = ?1
-                AND (?2 IS NULL OR search LIKE ?2 ESCAPE '\\')
+                AND {found}
                 {apart}
              ORDER BY created_at DESC, id DESC LIMIT ?3"
         ),

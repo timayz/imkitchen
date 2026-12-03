@@ -32,7 +32,7 @@ pub type Store = Turso;
 pub const MIGRATIONS: Migrations<'static> = Migrations::new("imkitchen-api", &APPLIED);
 
 /// Each migration of the api, in the order they are applied.
-const APPLIED: [Migration<'static>; 11] = [
+const APPLIED: [Migration<'static>; 12] = [
     Migration::up(
         "0001_recipes",
         // One row per recipe that is not deleted, for its owner's list.
@@ -235,6 +235,22 @@ const APPLIED: [Migration<'static>; 11] = [
         // administrator says are the same thing. The rows stay, each as
         // far through its stream as it was.
         "ALTER TABLE recipes DROP COLUMN item_ids;",
+    ),
+    Migration::up(
+        "0012_searched_by_index",
+        // The searches are answered by Turso's full-text index, cut in
+        // runs of three characters so that a search is found anywhere in
+        // a word (`imkitchen_aggregates::search`). It holds the owner of
+        // each row, which their searches ask for too: it answers with
+        // their rows only. `search` loses the characters a phrase cannot
+        // hold: the rows that were there are rewritten so, and indexed as
+        // they stand.
+        "UPDATE recipes SET search = replace(replace(search, '\"', ''), '\\', '');
+            CREATE INDEX recipes_fts ON recipes
+                USING fts(owner_id, search) WITH (tokenizer = 'ngram', min_gram = 3, max_gram = 3);
+            UPDATE plats SET search = replace(replace(search, '\"', ''), '\\', '');
+            CREATE INDEX plats_fts ON plats
+                USING fts(owner_id, search) WITH (tokenizer = 'ngram', min_gram = 3, max_gram = 3);",
     ),
 ];
 
@@ -529,5 +545,71 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cursors, [(crate::plats::SUBSCRIPTION.to_owned(),)]);
+    }
+    #[tokio::test]
+    async fn the_rows_that_were_there_are_found_by_the_index() {
+        use imkitchen_aggregates::search::Search;
+
+        const COOK: &str = "01JD3N4P5R6S7T8V9W0X1Y2Z3A";
+        const OTHER: &str = "01JD3N4P5R6S7T8V9W0X1Y2Z3B";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("imkitchen.db");
+        // The store as the api left it while a search read every row: what a
+        // row is found by, as it was written then.
+        let store = Turso::open_concurrent(&path).await.unwrap();
+        let mut conn = store.connect().unwrap();
+        let before = Migrations::new("imkitchen-api", &APPLIED[..11]);
+        before.to_latest(&mut conn).await.unwrap();
+        let db = Db::from(store);
+        for (id, owner_id) in [("r1", COOK), ("r2", OTHER)] {
+            db.execute(
+                "INSERT INTO recipes (id, owner_id, title, description, prep_minutes, cook_minutes,
+                    servings, search, created_at, updated_at, ingredients, cursor,
+                    aggregate_version)
+                 VALUES (?1, ?2, 'Crème', '', 0, 0, 4, ?3, 1, 1, '[]', 'cursor', 1)",
+                (id, owner_id, "creme \"brulee\"\noeuf"),
+            )
+            .await
+            .unwrap();
+            db.execute(
+                "INSERT INTO plats (id, owner_id, name, recipe_ids, search, created_at,
+                    updated_at, cursor, aggregate_version)
+                 VALUES (?1, ?2, 'Dimanche', '[]', 'dimanche', 1, 1, 'cursor', 1)",
+                (id, owner_id),
+            )
+            .await
+            .unwrap();
+        }
+        drop((conn, db));
+
+        let db = Db::from(migrate(&path).await.unwrap());
+        let found = |table: &'static str, q: &'static str| {
+            let db = db.clone();
+            async move {
+                let search = Search::of(COOK, Some(q));
+                let rows: Vec<(String,)> = db
+                    .fetch_all(
+                        &format!(
+                            "SELECT id FROM {table} WHERE owner_id = ?1 AND {}",
+                            search.condition(2)
+                        ),
+                        (COOK, search.param()),
+                    )
+                    .await
+                    .unwrap();
+                rows.into_iter().map(|(id,)| id).collect::<Vec<_>>()
+            }
+        };
+        // By the index, whatever the case and the accents, and by what a
+        // phrase cannot hold; a short search reads the rows.
+        for q in ["Crème", "\"brulee\"", "oeu", "br"] {
+            assert_eq!(found("recipes", q).await, ["r1"], "{q}");
+        }
+        assert_eq!(found("plats", "MANCH").await, ["r1"]);
+        assert_eq!(found("plats", "di").await, ["r1"]);
+        assert!(found("recipes", "dimanche").await.is_empty());
+        // The owner of a row is no part of what is searched.
+        assert!(found("recipes", "z3a").await.is_empty());
+        assert!(found("recipes", "3a").await.is_empty());
     }
 }
