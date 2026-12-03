@@ -18,6 +18,12 @@
 //! Nothing here fails for a peer: a file that could not be had is asked for
 //! again when somebody wants to see it ([`super::image`]).
 //!
+//! The nodes that share a bucket follow the pictures the same way: each
+//! knows the files by its own table, none has a file to fetch, and the
+//! files of a picture nobody uses are deleted by the first node that gets
+//! to it, the others finding nothing left. A file's name is never given
+//! twice, so none of them deletes what another still shows.
+//!
 //! Every node runs the subscription over its own file, with a cursor of its
 //! own.
 
@@ -36,7 +42,7 @@ use crate::db::Db;
 /// The cursor identity of the subscription, in the store.
 pub const SUBSCRIPTION: &str = "imkitchen-api/images";
 
-/// Follows the pictures into `db` and onto this node's disk. Start it over
+/// Follows the pictures into `db` and into this node's files. Start it over
 /// a handle that reads this node's file as it stands: what a handler loads
 /// is behind the event it handles.
 pub fn subscription<E: evento::Executor>(db: Db, images: Arc<Images>) -> SubscriptionBuilder<E> {

@@ -107,6 +107,13 @@ dimensions:
 - With several nodes, every node keeps every picture and any of them serves
   it: a picture is on a majority of the nodes before the recipe that shows
   it is written, and a node that lacks one takes it from another.
+- Or the nodes keep the pictures in a bucket of an S3-compatible service
+  they all read and write (`[images.bucket]`, see `config/default.toml`):
+  nothing is copied between them, and a picture is in the bucket before the
+  recipe that shows it is written. The api still serves them, at the same
+  addresses. The files have the same names on a disk and in a bucket
+  (`400/<id>.webp`, `1200/<id>.webp`), so a library moves from one to the
+  other by a copy of the directory.
 
 ### Pictures of the steps
 

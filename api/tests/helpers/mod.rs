@@ -23,6 +23,7 @@ use imkitchen_api::images::port::{self, PeerPort};
 use imkitchen_api::images::{Images, Peers};
 use imkitchen_api::recipes::{PageError, Pages};
 use imkitchen_api::server::AppState;
+use object_store::ObjectStore;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 
@@ -119,12 +120,29 @@ struct ImagePeers {
     urls: Vec<String>,
 }
 
+/// Where the nodes of a test keep their pictures.
+enum Pictures {
+    /// Each on its disk, copying to the others when there are any.
+    OnDisk(Option<ImagePeers>),
+    /// All in the one bucket.
+    Shared(Arc<dyn ObjectStore>),
+}
+
 impl TestNode {
     /// A node alone over a fresh store. Keep the returned directory: the
     /// store is gone with it.
     pub async fn alone() -> (Self, TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let node = Self::open(dir.path().join("imkitchen.db"), None, None, None).await;
+        let pictures = Pictures::OnDisk(None);
+        let node = Self::open(dir.path().join("imkitchen.db"), None, None, pictures).await;
+        (node, dir)
+    }
+
+    /// A node alone that keeps its pictures in `images`, not in
+    /// `images_dir`.
+    pub async fn alone_keeping(images: Images) -> (Self, TempDir) {
+        let (mut node, dir) = Self::alone().await;
+        node.images = Arc::new(images);
         (node, dir)
     }
 
@@ -132,7 +150,7 @@ impl TestNode {
         store_path: PathBuf,
         settings: Option<Settings>,
         tls: Option<NodeTls>,
-        image_peers: Option<ImagePeers>,
+        pictures: Pictures,
     ) -> Self {
         drop(db::migrate(&store_path).await.unwrap());
         let store = db::open(&store_path).await.unwrap();
@@ -141,17 +159,21 @@ impl TestNode {
         let (cluster, executor) = cluster::open(settings, tls.clone(), &store_path, store.clone())
             .await
             .unwrap();
-        let (images, images_port) = match (image_peers, node_id) {
-            (Some(ImagePeers { listener, mut urls }), Some(node_id)) => {
+        let (images, images_port) = match (pictures, node_id) {
+            (Pictures::OnDisk(Some(ImagePeers { listener, mut urls })), Some(node_id)) => {
                 let nodes = urls.len();
                 urls.remove(node_id);
                 let peers = Peers::new(urls, nodes, tls.clone()).unwrap();
-                let images = Arc::new(Images::new(&images_dir, Some(peers)));
+                let images = Arc::new(Images::on_disk(&images_dir, Some(peers)).unwrap());
                 let members = tls.map(|tls| (tls, cluster.clone()));
                 let port = port::serve(listener, members, images.clone());
                 (images, Some(port))
             }
-            _ => (Arc::new(Images::new(&images_dir, None)), None),
+            (Pictures::OnDisk(_), _) => {
+                let images = Images::on_disk(&images_dir, None).unwrap();
+                (Arc::new(images), None)
+            }
+            (Pictures::Shared(bucket), _) => (Arc::new(Images::shared(bucket)), None),
         };
 
         Self {
@@ -215,7 +237,8 @@ impl TestNode {
 /// of its own.
 pub struct TestCluster {
     pub nodes: Vec<TestNode>,
-    /// Where each node takes the pictures of the others.
+    /// Where each node takes the pictures of the others: nowhere when they
+    /// share a bucket.
     pub image_urls: Vec<String>,
     _dir: TempDir,
 }
@@ -230,6 +253,34 @@ impl TestCluster {
     /// `authority`: to the store's port and to the pictures'.
     pub async fn start_over_tls(size: usize, authority: &Authority) -> Self {
         Self::start_with(size, Some(authority)).await
+    }
+
+    /// The same, the nodes keeping their pictures in the one `bucket`: none
+    /// copies to another, and none listens for the others' copies.
+    pub async fn start_sharing(size: usize, bucket: Arc<dyn ObjectStore>) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let peers = free_addrs(size);
+        let opens: Vec<_> = (0..size)
+            .map(|id| {
+                let store_path = dir.path().join(format!("node{id}")).join("imkitchen.db");
+                let settings = Settings::new(id as u64, peers.clone());
+                let pictures = Pictures::Shared(bucket.clone());
+                tokio::spawn(TestNode::open(store_path, Some(settings), None, pictures))
+            })
+            .collect();
+        let mut nodes = Vec::new();
+        for open in opens {
+            nodes.push(open.await.unwrap());
+        }
+        for node in &nodes {
+            node.cluster.until_confirmed(SETTLE).await.unwrap();
+        }
+
+        Self {
+            nodes,
+            image_urls: Vec::new(),
+            _dir: dir,
+        }
     }
 
     async fn start_with(size: usize, authority: Option<&Authority>) -> Self {
@@ -263,7 +314,7 @@ impl TestCluster {
                     store_path,
                     Some(settings),
                     tls,
-                    Some(image_peers),
+                    Pictures::OnDisk(Some(image_peers)),
                 ))
             })
             .collect();

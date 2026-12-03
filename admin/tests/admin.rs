@@ -201,7 +201,7 @@ impl Api {
             auth,
             sign_ins: Arc::default(),
             pages: Arc::new(Web::new().unwrap()),
-            images: Arc::new(Images::new(self.dir.join("images"), None)),
+            images: Arc::new(Images::on_disk(self.dir.join("images"), None).unwrap()),
         };
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

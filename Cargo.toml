@@ -75,6 +75,9 @@ html5ever = "0.40"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 webp = "0.3"
 imagesize = "0.15"
+# Where the files of the pictures are kept: this node's disk, or a bucket
+# of an S3-compatible service every node reads and writes.
+object_store = { version = "0.14", features = ["aws"] }
 bytes = "1"
 # The web framework of www, admin and app: early-stage, its minors break. Each
 # application turns on the features it needs, its build script the same

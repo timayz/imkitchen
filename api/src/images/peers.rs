@@ -2,8 +2,9 @@
 //! them. A file is copied to a majority of the cluster before the event
 //! naming it is recorded, the same majority a commit needs, and each of
 //! those nodes syncs the file to its disk before it answers
-//! ([`super::disk`]), as the store syncs each write: the file survives
-//! whatever the events survive.
+//! ([`super::Images::on_disk`]), as the store syncs each write: the file
+//! survives whatever the events survive. The nodes that share a bucket have
+//! none of this: there is one copy, and nobody to send it to.
 //!
 //! They are asked on the port each keeps for it (`images.listen`), where
 //! nothing else is served ([`super::port`]). With `[cluster.tls]` that is

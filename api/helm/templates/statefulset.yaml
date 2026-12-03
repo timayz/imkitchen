@@ -85,6 +85,8 @@ spec:
             {{- if $clustered }}
             - name: store
               containerPort: {{ .Values.cluster.port }}
+            {{- end }}
+            {{- if include "api.imagesPort" . }}
             - name: images
               containerPort: {{ .Values.cluster.imagesPort }}
             {{- end }}

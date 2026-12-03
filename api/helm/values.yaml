@@ -18,8 +18,8 @@ nameOverride: ""
 fullnameOverride: ""
 
 # The non-secret part of the api's configuration (api/config/default.toml
-# says what each key does). The store, the pictures, the ports and the peers
-# of the cluster are the chart's to say.
+# says what each key does). The store, the ports and the peers of the cluster
+# are the chart's to say, and where the pictures are kept is `images` below.
 config:
   server:
     # How long requests in flight get to finish when a pod is asked to stop.
@@ -52,6 +52,8 @@ config:
 #   IMKITCHEN_API__SIDECARS__TOKENS__WWW       with sidecars.enabled, 32 characters
 #   IMKITCHEN_API__SIDECARS__TOKENS__ADMIN     or more, one each
 #   IMKITCHEN_API__SIDECARS__TOKENS__APP
+#   IMKITCHEN_API__IMAGES__BUCKET__ACCESS_KEY_ID       with images.bucket.name, the key
+#   IMKITCHEN_API__IMAGES__BUCKET__SECRET_ACCESS_KEY   the bucket is reached with
 secretEnv: {}
 
 # A Secret made elsewhere that holds the same variables, in place of the one
@@ -61,9 +63,28 @@ existingSecret: ""
 # More environment variables, in plain text.
 extraEnv: {}
 
+# Where the pictures of the recipes are kept.
+images:
+  # A bucket of an S3-compatible service that every node reads and writes.
+  # Without a name each node keeps every picture on its own volume, and the
+  # nodes copy them to one another (cluster.imagesPort): fine for thousands
+  # of pictures, where a million weighs 100 to 200 GB on every node. With
+  # one, no node copies anything to another and the port is not opened. A
+  # library moves from the volumes to a bucket by a copy of one node's
+  # /var/lib/imkitchen/images: the files keep their names.
+  bucket:
+    name: ""
+    # https://host[:port], or http:// on a network that is the cluster's
+    # own. Empty: Amazon S3.
+    endpoint: ""
+    # What requests are signed for. Most services that are not Amazon's
+    # take any.
+    region: "us-east-1"
+
 cluster:
-  # Where the nodes talk to each other, on the headless service: the store
-  # and the pictures they copy to one another.
+  # Where the nodes talk to each other, on the headless service: the store,
+  # and the pictures they copy to one another when they keep them on their
+  # volumes (no images.bucket.name).
   port: 7000
   imagesPort: 7100
   # Mutual TLS between the nodes. Without it they talk in clear: for a
@@ -115,7 +136,8 @@ route:
       name: letsencrypt
     annotations: {}
 
-# Each node's own volume: its store and its copy of every picture.
+# Each node's own volume: its store and, without images.bucket.name, its
+# copy of every picture.
 persistence:
   size: 15Gi
   # Empty: the cluster's default class. Local disks suit it: the nodes

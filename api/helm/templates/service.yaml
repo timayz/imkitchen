@@ -37,9 +37,11 @@ spec:
       port: {{ .Values.cluster.port }}
       targetPort: store
       protocol: TCP
+    {{- if include "api.imagesPort" . }}
     - name: images
       port: {{ .Values.cluster.imagesPort }}
       targetPort: images
       protocol: TCP
+    {{- end }}
   selector:
     {{- include "api.selectorLabels" . | nindent 4 }}
