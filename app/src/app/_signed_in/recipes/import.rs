@@ -23,7 +23,7 @@ use topcoat::{
 
 use super::{Written, all, recipe_id, show};
 use crate::app::_signed_in::dishes::_form::Left;
-use crate::app::_signed_in::{Failure, asking, failed, tutorial};
+use crate::app::_signed_in::{Failure, asking, backdrop, failed, tutorial};
 use crate::app::{api, language, t};
 
 /// The most the api takes of a page, in bytes (its `PAGE_MAX`).
@@ -192,10 +192,11 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             } else {
                 <p class="text-sm"><a class="link" href=(all(cx))>(t!(recipes_all))</a></p>
             }
-            <h1 class="h1">(t!(import_title))</h1>
-            <p class="lead mt-4">(t!(import_text))</p>
+            backdrop(colour: "blob-lime")
+            <h1 class="h1 mt-2">(t!(import_title))</h1>
+            <p class="mt-2 text-ink-muted">(t!(import_text))</p>
             <form
-                class="mt-8 grid gap-5"
+                class="card mt-6 grid gap-4 p-4 sm:p-6"
                 method="post"
                 action=(action)
                 enctype="multipart/form-data"
@@ -218,9 +219,9 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     }
                 </div>
                 if page_asked {
-                    <fieldset data-page="asked">
-                        <legend class="h2 mt-10">(t!(import_page))</legend>
-                        <p class="small mt-1">(t!(import_page_text))</p>
+                    <fieldset class="border-t border-line pt-4" data-page="asked">
+                        <legend class="h2 float-left w-full">(t!(import_page))</legend>
+                        <p class="small clear-both mt-1">(t!(import_page_text))</p>
                         if let Some(status) = too_large {
                             (status)
                             <p class="field-error" role="alert" data-field="html">

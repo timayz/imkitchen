@@ -32,7 +32,8 @@ use topcoat::{
 
 use super::recipes::_form::Number;
 use super::{
-    Failure, account, asking, failed, fresh, session_of, settings_of, signed_out, spoken, tutorial,
+    Failure, account, asking, backdrop, failed, fresh, session_of, settings_of, signed_out, spoken,
+    tutorial,
 };
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
@@ -523,16 +524,18 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
     let elsewhere = devices.iter().any(|device| !device.current);
 
     let invalid = |refused: &Option<String>| refused.is_some().then_some("true");
-    let section = "mt-10 border-t border-line pt-2";
+    // A part a card: what is set together is saved together.
+    let section = "card mt-4 p-4 sm:p-6";
 
     Ok(view! {
         <main class="page">
-            <h1 class="h1">(t!(settings_title))</h1>
+            backdrop(colour: "blob-lilac")
+            <h1 class="h1 mb-6">(t!(settings_title))</h1>
 
             <section class=(section) data-part="list">
-                <h2 class="h2 mt-10">(t!(settings_list))</h2>
+                <h2 class="h2">(t!(settings_list))</h2>
                 <p class="small mt-1">(t!(settings_list_hint))</p>
-                <form class="mt-6 grid gap-5" method="post" action=(href!(set_list))>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(set_list))>
                     if list_done {
                         <p class="notice notice-done" role="status" data-done="list">(t!(settings_saved))</p>
                     }
@@ -580,9 +583,9 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             </section>
 
             <section class=(section) data-part="language">
-                <h2 class="h2 mt-10">(t!(settings_language))</h2>
+                <h2 class="h2">(t!(settings_language))</h2>
                 <p class="small mt-1">(t!(settings_language_hint))</p>
-                <form class="mt-6 grid gap-5" method="post" action=(href!(set_language))>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(set_language))>
                     if language_done {
                         <p class="notice notice-done" role="status" data-done="language">(t!(settings_saved))</p>
                     }
@@ -619,7 +622,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             </section>
 
             <section class=(section) data-part="tutorial" data-state=(state)>
-                <h2 class="h2 mt-10">(t!(settings_tutorial))</h2>
+                <h2 class="h2">(t!(settings_tutorial))</h2>
                 <p class="small mt-1">
                     (progress_said)
                     if under_way {
@@ -627,7 +630,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         <a class="link" href=(href!(tutorial::show))>(t!(settings_tutorial_continue))</a>
                     }
                 </p>
-                <div class="mt-6 grid gap-5">
+                <div class="mt-4 grid gap-4">
                     if tutorial_done {
                         <p class="notice notice-done" role="status" data-done="tutorial">
                             (t!(settings_tutorial_skipped_now))
@@ -654,11 +657,11 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             </section>
 
             <section class=(section) data-part="account">
-                <h2 class="h2 mt-10">(t!(settings_account))</h2>
+                <h2 class="h2">(t!(settings_account))</h2>
                 <p class="small mt-1" data-account=(email.as_str())>
                     (t!(settings_account_email, email: email.as_str()))
                 </p>
-                <form class="mt-6 grid gap-5" method="post" action=(href!(set_name))>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(set_name))>
                     if name_done {
                         <p class="notice notice-done" role="status" data-done="name">(t!(settings_saved))</p>
                     }
@@ -684,9 +687,9 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-serif text-lg font-normal">(t!(settings_password))</h3>
+                <h3 class="mt-6 border-t border-line pt-5 font-serif text-lg font-normal">(t!(settings_password))</h3>
                 <p class="small mt-1">(t!(settings_password_hint))</p>
-                <form class="mt-4 grid gap-5" method="post" action=(href!(set_password))>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(set_password))>
                     if password_done {
                         <p class="notice notice-done" role="status" data-done="password">
                             (t!(settings_password_changed))
@@ -732,9 +735,9 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     </div>
                 </form>
 
-                <h3 class="mt-10 font-serif text-lg font-normal">(t!(settings_sessions))</h3>
+                <h3 class="mt-6 border-t border-line pt-5 font-serif text-lg font-normal">(t!(settings_sessions))</h3>
                 <p class="small mt-1">(t!(settings_sessions_hint))</p>
-                <div class="mt-4 grid gap-5">
+                <div class="mt-4 grid gap-4">
                     if device_done {
                         <p class="notice notice-done" role="status" data-done="device">
                             (t!(settings_device_ended))
@@ -742,7 +745,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     }
                     failed(failure: device_failure)
                     {
-                        <ul class="divide-y divide-line border-y border-line">
+                        <ul class="divide-y divide-line">
                             for device in devices {
                                 <li
                                     class="flex flex-wrap items-center justify-between gap-3 py-3"
@@ -778,7 +781,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         </ul>
                     }
                 </div>
-                <form class="mt-4 grid gap-5" method="post" action=(href!(sign_out_everywhere))>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(sign_out_everywhere))>
                     if sessions_done {
                         <p class="notice notice-done" role="status" data-done="sessions">
                             (t!(settings_sessions_ended))
@@ -795,10 +798,12 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                 </form>
             </section>
 
-            <section class=(section) data-part="deletion">
-                <h2 class="h2 mt-10">(t!(settings_deletion))</h2>
-                <p class="small mt-1">(t!(settings_deletion_hint))</p>
-                <form class="mt-6 grid gap-5" method="post" action=(href!(delete_account))>
+            // What cannot be taken back is set apart, on the tint of what
+            // deletes.
+            <section class="mt-4 rounded-md bg-danger-soft p-4 sm:p-6" data-part="deletion">
+                <h2 class="h2">(t!(settings_deletion))</h2>
+                <p class="mt-1 text-sm">(t!(settings_deletion_hint))</p>
+                <form class="mt-4 grid gap-4" method="post" action=(href!(delete_account))>
                     failed(failure: deletion_failure)
                     <div>
                         <label class="label" for="settings-deletion-password">
@@ -818,7 +823,7 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                         }
                     </div>
                     <div>
-                        <button class="btn btn-danger" type="submit">(t!(settings_deletion_confirm))</button>
+                        <button class="btn btn-danger-strong" type="submit">(t!(settings_deletion_confirm))</button>
                     </div>
                 </form>
             </section>

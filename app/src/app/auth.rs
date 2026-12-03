@@ -194,20 +194,30 @@ pub(crate) async fn sign_out(cx: &Cx) -> Result<()> {
 #[layout]
 async fn visitor(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
-        <main class="mx-auto max-w-sm px-4 py-12 md:py-16">
-            <p class="brand">
-                <a href=(public(cx, "")) aria-label=(t!(public_about))>"imkitchen"</a>
-            </p>
-            (slot)
-            <nav
-                class="small mt-12 flex gap-4 border-t border-line pt-6"
-                aria-label=(t!(public_pages))
-            >
-                <a class="hover:underline" href=(public(cx, "/help"))>(t!(public_help))</a>
-                <a class="hover:underline" href=(public(cx, "/terms"))>(t!(public_terms))</a>
-                <a class="hover:underline" href=(public(cx, "/privacy"))>(t!(public_privacy))</a>
-            </nav>
-        </main>
+        // Shapes of colour behind the name and the title, cut at the edge
+        // of the page: they say nothing.
+        <div class="relative isolate flex min-h-dvh flex-col overflow-hidden">
+            <div class="blob -top-16 -right-20 -z-10 h-64 w-72" aria-hidden="true"></div>
+            <div class="blob blob-lilac top-36 -left-16 -z-10 size-40" aria-hidden="true"></div>
+            <div class="blob blob-sun top-48 right-16 -z-10 size-13" aria-hidden="true"></div>
+            // On a phone the form sits at the bottom, under the thumb.
+            <main class="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-6 pb-8">
+                <p class="brand">
+                    <a href=(public(cx, "")) aria-label=(t!(public_about))>"imkitchen"</a>
+                </p>
+                // Room for the shapes above the title.
+                <div class="h-40 shrink-0 sm:h-32" aria-hidden="true"></div>
+                <div class="mt-auto sm:mt-0">(slot)</div>
+                <nav
+                    class="mt-8 flex justify-center gap-5 text-sm text-ink-muted sm:mt-auto sm:pt-8"
+                    aria-label=(t!(public_pages))
+                >
+                    <a class="hover:underline" href=(public(cx, "/help"))>(t!(public_help))</a>
+                    <a class="hover:underline" href=(public(cx, "/terms"))>(t!(public_terms))</a>
+                    <a class="hover:underline" href=(public(cx, "/privacy"))>(t!(public_privacy))</a>
+                </nav>
+            </main>
+        </div>
     })
 }
 
@@ -267,8 +277,8 @@ pub(crate) async fn form(
     });
     Ok(view! {
         (status)
-        <h1 class="h1 mt-8">(title)</h1>
-        <form class="mt-8 grid gap-5" method="post" action=(action)>
+        <h1 class="h1">(title)</h1>
+        <form class="mt-6 grid gap-4 rounded-lg bg-surface px-4 py-5 shadow-lg" method="post" action=(action)>
             if let Some((code, message)) = refused {
                 <p
                     class="notice notice-error"
@@ -348,22 +358,15 @@ pub(crate) async fn form(
                     }
                 </div>
             }
-            <div>
-                <button
-                    class="btn w-full"
-                    type="submit"
-                >
-                    (submit)
-                </button>
-            </div>
+            <button class="btn w-full" type="submit">(submit)</button>
+            if let Some(forgotten) = forgotten {
+                <p class="text-center text-sm">
+                    <a class="link" href=(forgotten)>(t!(sign_in_to_password_reset))</a>
+                </p>
+            }
         </form>
-        if let Some(forgotten) = forgotten {
-            <p class="small mt-8">
-                <a class="link" href=(forgotten)>(t!(sign_in_to_password_reset))</a>
-            </p>
-        }
-        <p class="small mt-8">
-            <a class="link" href=(other)>(other_label)</a>
+        <p class="mt-6">
+            <a class="btn btn-quiet w-full" href=(other)>(other_label)</a>
         </p>
     })
 }

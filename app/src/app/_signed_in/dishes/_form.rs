@@ -443,7 +443,7 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
     let none_chosen = chosen.is_empty();
     let none_found = others.is_empty();
     let move_button = "btn btn-quiet btn-sm";
-    let row = "card flex items-center gap-3 px-3 py-2";
+    let row = "flex min-h-14 items-center gap-3 rounded-sm bg-sunken px-3 py-2";
     let thumbnail = "size-10 shrink-0 rounded-sm object-cover";
 
     Ok(view! {
@@ -482,8 +482,8 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                     }
                 </div>
 
-                <fieldset>
-                    <legend class="h2 mt-10">(t!(dish_chosen))</legend>
+                <fieldset class="fieldset">
+                    <legend class="h2">(t!(dish_chosen))</legend>
                     <p class="small mt-1">(t!(dish_chosen_hint))</p>
                     for message in recipes_refused {
                         <p class="field-error" data-field="recipe_ids">(message)</p>
@@ -540,8 +540,8 @@ pub(crate) async fn form(cx: &Cx, again: Again, recomposes: Option<String>) -> R
                     </ol>
                 </fieldset>
 
-                <fieldset>
-                    <legend class="h2 mt-10">(t!(dish_others))</legend>
+                <fieldset class="fieldset">
+                    <legend class="h2">(t!(dish_others))</legend>
                     if no_recipe {
                         <p class="empty mt-4" data-others="no-recipe">
                             (t!(dish_no_recipe_yet))

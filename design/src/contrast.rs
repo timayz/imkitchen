@@ -78,6 +78,7 @@ pub fn pairs() -> Vec<Pair> {
         ("on-tomato", "tomato"),
         ("on-tomato", "tomato-strong"),
         ("on-sun", "sun"),
+        ("ground", "danger"),
         // The word of a state on its tint.
         ("tomato-strong", "tomato-soft"),
         ("sun-ink", "sun-soft"),

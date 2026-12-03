@@ -25,7 +25,9 @@ use topcoat::{
 
 use super::{ADDED, EntryBody, Meal, REPLACED, changed, entries, entry_id, meal_of, meals, show};
 use crate::app::_signed_in::recipes::_form::Number;
-use crate::app::_signed_in::{Failure, account, asking, failed, read, recipes, settings};
+use crate::app::_signed_in::{
+    Failure, account, asking, failed, photo, read, recipes, seed, settings,
+};
 use crate::app::{api, db, language, t};
 
 /// How many dishes, and how many recipes, the page shows: the others are
@@ -221,9 +223,9 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
     let servings_refused = refused("servings");
     // What the api says of the meal itself: it was deleted meanwhile.
     let meal_refused = refused("recipe_id").or_else(|| refused("plat_id"));
-    let row = "card flex items-center gap-3 px-3 py-2";
-    let thumbnail = "size-10 shrink-0 rounded-sm object-cover";
-    let choose = "btn btn-quiet btn-sm shrink-0";
+    let row = "card flex items-center gap-3 p-3";
+    let thumbnail = "relative size-14 shrink-0 overflow-hidden rounded-sm";
+    let choose = "btn btn-sm shrink-0";
 
     Ok(view! {
         <main class="page">
@@ -234,7 +236,7 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                     (t!(pick_replaces, title: replaced.as_str()))
                 </p>
             }
-            <form class="mt-8 grid gap-5" method="post" action=(action) data-entry=(replaces)>
+            <form class="mt-6 grid gap-4" method="post" action=(action) data-entry=(replaces)>
                 // What the Enter key does in a field: a search, which picks
                 // nothing. A browser takes the first button of a form.
                 <button
@@ -292,15 +294,15 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                     }
                     if any_dish {
                         <fieldset>
-                            <legend class="h2 mt-10">(t!(dishes_title))</legend>
+                            <legend class="h2 mt-4">(t!(dishes_title))</legend>
                             <ul class="mt-4 grid gap-2" data-rows="dishes">
                                 for dish in dishes {
                                     <li class=(row) data-dish=(dish.id.as_str())>
-                                        if let Some(picture) = dish.meal.picture {
-                                            <img class=(thumbnail) src=(picture) alt="" loading="lazy">
-                                        }
+                                        <div class=(thumbnail)>
+                                            photo(picture: dish.meal.picture, seed: seed(dish.id.as_str()))
+                                        </div>
                                         <div class="min-w-0 flex-1">
-                                            <p class="wrap-break-word">(dish.meal.title.as_str())</p>
+                                            <p class="font-semibold wrap-break-word">(dish.meal.title.as_str())</p>
                                             if let Some(made_of) = dish.meal.made_of {
                                                 <p class="small line-clamp-1">(made_of)</p>
                                             }
@@ -321,14 +323,14 @@ async fn picker(cx: &Cx, again: Again, replaces: Option<String>) -> Result<impl 
                     }
                     if any_recipe {
                         <fieldset>
-                            <legend class="h2 mt-10">(t!(recipes_title))</legend>
+                            <legend class="h2 mt-4">(t!(recipes_title))</legend>
                             <ul class="mt-4 grid gap-2" data-rows="recipes">
                                 for recipe in recipes {
                                     <li class=(row) data-recipe=(recipe.id.as_str())>
-                                        if let Some(picture) = recipe.meal.picture {
-                                            <img class=(thumbnail) src=(picture) alt="" loading="lazy">
-                                        }
-                                        <p class="min-w-0 flex-1 wrap-break-word">
+                                        <div class=(thumbnail)>
+                                            photo(picture: recipe.meal.picture, seed: seed(recipe.id.as_str()))
+                                        </div>
+                                        <p class="min-w-0 flex-1 font-semibold wrap-break-word">
                                             (recipe.meal.title.as_str())
                                         </p>
                                         <button
