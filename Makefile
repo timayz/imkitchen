@@ -1,4 +1,4 @@
-.PHONY: start dev run migrate dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens icons machete l10n check
+.PHONY: start dev run migrate reset dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens icons machete l10n check
 
 # Traefik and the mail catcher, then the api: what a bare `make` runs.
 start: up dev
@@ -156,6 +156,14 @@ app.run: app.migrate
 # Create app's store if needed and apply its pending migrations
 app.migrate:
 	$(APP_ENV) cargo run -p imkitchen-app -- migrate
+
+# Start over with empty stores: deletes data/ (the api's events and pictures,
+# the nodes of the local cluster, and what www, admin and app keep of them),
+# then creates the four stores again. Stop what is running first. A store a
+# dev.local.toml keeps elsewhere is not deleted.
+reset:
+	rm -rf data
+	$(MAKE) migrate www.migrate admin.migrate app.migrate
 
 # The certificate Traefik serves the local addresses with (.docker/traefik).
 # `make cert.install` once makes the browser trust it.
