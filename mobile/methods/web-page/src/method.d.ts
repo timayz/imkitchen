@@ -23,3 +23,22 @@ export interface OpenResponse {
 }
 
 declare function open(params: OpenRequest, callback: (result: OpenResponse) => void): void;
+
+/** Fetch a picture the way the web view fetches those of a page it shows. */
+export interface PictureRequest {
+  /** The address of the picture, http or https. */
+  url: string;
+  /** The most the picture may weigh, in bytes. */
+  maxBytes: number;
+}
+
+export interface PictureResponse {
+  /** `false` when its site did not give it, or when it weighs more than `maxBytes`. */
+  had: boolean;
+  /** The file, base64-encoded. */
+  base64?: string;
+  /** What its site says it is. */
+  mimeType?: string;
+}
+
+declare function picture(params: PictureRequest, callback: (result: PictureResponse) => void): void;

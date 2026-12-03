@@ -1,14 +1,15 @@
 import { render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, close, kept, show } = vi.hoisted(() => ({
+const { open, close, kept, show, picture } = vi.hoisted(() => ({
   open: vi.fn(),
   close: vi.fn(),
   kept: new Map<string, string>(),
   show: vi.fn(),
+  picture: vi.fn(),
 }));
 vi.mock('sparkling-navigation', () => ({ open, close }));
-vi.mock('sparkling-web-page', () => ({ open: show }));
+vi.mock('sparkling-web-page', () => ({ open: show, picture }));
 vi.mock('sparkling-storage', () => ({
   getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
     answer({ code: 1, data: { data: kept.get(asked.key) } }),
@@ -36,6 +37,7 @@ beforeEach(() => {
   );
   close.mockReset();
   show.mockReset();
+  picture.mockReset();
   kept.clear();
   forgetSessionInMemory();
   vi.stubGlobal('fetch', fetchMock);
@@ -175,6 +177,88 @@ describe('recipe import', () => {
       url: 'https://www.allrecipes.com/pancakes-recipe-1',
       html: '<html></html>',
     });
+  });
+
+  it('fetches here the pictures the api could not have, and gives them to the recipe', async () => {
+    await refusedByTheSite();
+    shows({ page: { url: 'https://www.allrecipes.com/recipe/1/', html: '<html>p</html>' } });
+    const site = 'https://www.allrecipes.com/thmb';
+    // The site gives the web view two of the three.
+    const given: Record<string, { base64: string; mimeType: string }> = {
+      [`${site}/whole.jpg`]: { base64: 'AAEC', mimeType: 'image/jpeg' },
+      [`${site}/step-4.jpg`]: { base64: 'AwQF', mimeType: '' },
+    };
+    picture.mockImplementation((one: { url: string }, done: (res: unknown) => void) =>
+      done({ code: 1, msg: 'ok', picture: given[one.url] ?? null })
+    );
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST'
+        ? answer(201, {
+            id: 'r9',
+            title: 'Lasagna',
+            pictures_left: [
+              { url: `${site}/whole.jpg` },
+              { url: `${site}/step-2.jpg`, instruction: 1 },
+              { url: `${site}/step-4.jpg`, instruction: 3 },
+            ],
+          })
+        : answer(204, null)
+    );
+    tap('import-open');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(picture.mock.calls.map(([one]) => one.url)).toEqual([
+      `${site}/whole.jpg`,
+      `${site}/step-2.jpg`,
+      `${site}/step-4.jpg`,
+    ]);
+    const sent = asked(fetchMock);
+    expect(sent.map((one) => [one.method, one.url])).toEqual([
+      ['POST', 'http://api.test/v1/recipes/import'],
+      ['PUT', 'http://api.test/v1/recipes/r9/image'],
+      ['PUT', 'http://api.test/v1/recipes/r9/instructions/3/image'],
+    ]);
+    expect(new Uint8Array(sent[1]!.body as ArrayBuffer)).toEqual(new Uint8Array([0, 1, 2]));
+    // A site that does not say what its picture is: the api reads the bytes.
+    expect(sent[2]!.headers['content-type'] ?? sent[2]!.headers['Content-Type']).toBe('image/jpeg');
+    expect(open.mock.calls[0]![0].scheme).toContain('id=r9');
+  });
+
+  it('shows the recipe without the pictures the api refuses', async () => {
+    await refusedByTheSite();
+    shows({ page: { url: 'https://www.allrecipes.com/recipe/1/', html: '<html>p</html>' } });
+    picture.mockImplementation((_one: unknown, done: (res: unknown) => void) =>
+      done({ code: 1, msg: 'ok', picture: { base64: 'AAEC', mimeType: 'text/html' } })
+    );
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST'
+        ? answer(201, { id: 'r9', pictures_left: [{ url: 'https://www.allrecipes.com/a.jpg' }] })
+        : refusal(422, 'not_a_picture', 'This file is not a picture.')
+    );
+    tap('import-open');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(asked(fetchMock)).toHaveLength(2);
+    expect(find('import-error')).toBeNull();
+  });
+
+  it('fetches here the pictures of a page the api read without them', async () => {
+    render(<App />);
+    type('import-url', 'https://example.com/pancakes');
+    picture.mockImplementation((_one: unknown, done: (res: unknown) => void) =>
+      done({ code: 1, msg: 'ok', picture: { base64: 'AAEC', mimeType: 'image/png' } })
+    );
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST'
+        ? answer(201, { id: 'r9', pictures_left: [{ url: 'https://example.com/a.png' }] })
+        : answer(204, null)
+    );
+    tap('import-submit');
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(show).not.toHaveBeenCalled();
+    expect(picture.mock.calls.map(([one]) => one.url)).toEqual(['https://example.com/a.png']);
+    expect(asked(fetchMock).map((one) => [one.method, one.url])).toEqual([
+      ['POST', 'http://api.test/v1/recipes/import'],
+      ['PUT', 'http://api.test/v1/recipes/r9/image'],
+    ]);
   });
 
   it('says a page shown that holds no recipe, and still offers to open it', async () => {

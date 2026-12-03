@@ -24,9 +24,17 @@ const TATIE_MARYSE: &str = "https://www.tatiemaryse.com/dombres-au-poulet/";
 /// The page at [`TATIE_MARYSE`], less what surrounds its article.
 const TATIE_MARYSE_PAGE: &str = include_str!("fixtures/tatiemaryse-dombres.html");
 
+/// Imports the page at `url`: the recipe it gives, less the pictures the
+/// import says it did not have (nothing serves a picture here; they are
+/// looked at in `images.rs`).
 async fn import(api: &Api, token: &str, url: &str) -> (StatusCode, Value) {
-    api.post("/v1/recipes/import", Some(token), json!({ "url": url }))
-        .await
+    let (status, mut imported) = api
+        .post("/v1/recipes/import", Some(token), json!({ "url": url }))
+        .await;
+    if let Some(recipe) = imported.as_object_mut() {
+        recipe.remove("pictures_left");
+    }
+    (status, imported)
 }
 
 /// The ids of the recipes the user's list holds, once it holds `count`.

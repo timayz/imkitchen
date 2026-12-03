@@ -27,14 +27,27 @@ An empty `doneLabel` shows a page to read, with no button to take it: the
 help of imkitchen, which is a page of www (`readPage` in
 `src/lib/web-page.ts`). It answers `taken = false` once the person left.
 
+`WebPage.picture({url, maxBytes})` fetches a picture. A site that refuses
+its pages to the api refuses its pictures too, and some refuse only those:
+the import then names the pictures it could not have, and the app fetches
+them here, as a browser of the person, with the cookies of the one they
+passed the checks in when there were any. A web view nobody sees
+holds an empty page of ours said to be at the site of the picture, whose one
+script asks for it: a request of the site to itself, where nothing of the
+site is run. It answers `had = true` with `base64` and `mimeType`, or
+`had = false` when the site did not give it within 20 s or when it weighs
+more than `maxBytes`: a recipe goes without.
+
 The texts are the caller's, so they are translated where the others are.
 Links that leave the web (`tel:`, `intent:`, another app) go nowhere.
 
 - Android: `WebPageActivity`, an activity of the package around a `WebView`,
   with scripts, DOM storage and the cookies of framed sites on: the checks
-  need them. The method is registered in `SparklingApplication.kt`.
+  need them; `PictureFetch` for a picture. The methods are registered in
+  `SparklingApplication.kt`.
 - iOS: a `WKWebView` in a view controller presented over the page that
-  asked. Auto-registered (a direct `PipeMethod` subclass); pod
+  asked, and one nobody sees for a picture (iOS 14, nothing before).
+  Auto-registered (direct `PipeMethod` subclasses); pod
   `ios/Sparkling-WebPage.podspec`. Built by the `Mobile` workflow only.
 
 Linked into the app with `npm install ./methods/web-page` + `npm run autolink`.

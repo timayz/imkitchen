@@ -431,6 +431,21 @@ async fn the_pictures_a_page_shows_with_its_steps_are_imported_with_them() {
     assert_ne!(steps[3]["image_id"], steps[6]["image_id"]);
     image_events(&node, &cut, 2).await;
     assert_eq!(imported["updated_at"], imported["created_at"]);
+    // The pictures that were not had are named with their steps, as the
+    // page writes them: the client that has the page may fetch them.
+    let left: Vec<(u64, &str)> = imported["pictures_left"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|left| {
+            let place = left["instruction"].as_u64().unwrap();
+            (place, left["url"].as_str().unwrap())
+        })
+        .collect();
+    assert_eq!(left.len(), 3, "{left:?}");
+    assert!(left.iter().all(|(place, url)| {
+        widths[*place as usize].is_none() && url.starts_with(uploads) && url.ends_with(".jpeg")
+    }));
 
     // Deleted, the recipe lets go of them all.
     let id = imported["id"].as_str().unwrap();
@@ -618,6 +633,9 @@ async fn a_recipe_is_imported_without_the_picture_that_cannot_be_had() {
     let imported = import(&api, &token, PAGE).await;
     assert_eq!(imported["title"], "Toast");
     assert_eq!(imported.get("image"), None);
+    // It is named, for a client that can fetch it; the picture of the
+    // recipe is that of no step.
+    assert_eq!(imported["pictures_left"], json!([{ "url": PICTURE }]));
 
     // What answers is not a picture.
     node.web.put_image(PICTURE, b"<html>Not found</html>");
@@ -631,6 +649,7 @@ async fn a_recipe_is_imported_without_the_picture_that_cannot_be_had() {
     );
     let imported = import(&api, &token, PAGE).await;
     assert_eq!(imported["image"]["small"]["width"], 8);
+    assert_eq!(imported.get("pictures_left"), None);
     served(&api, &imported["image"]["small"]).await;
 
     api.shutdown().await;

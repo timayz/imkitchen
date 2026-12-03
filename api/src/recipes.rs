@@ -468,6 +468,31 @@ struct ImportBody {
     html: Option<String>,
 }
 
+/// A recipe just imported, and what of its page the api could not have.
+#[derive(Serialize, ToSchema)]
+struct ImportedRecipe {
+    #[serde(flatten)]
+    recipe: Recipe,
+    /// The pictures the page gives that are not on the recipe: their site
+    /// did not answer the api with them. A client that has the page as a
+    /// browser may fetch them where the api could not, and give them to the
+    /// recipe as pictures of its own (`PUT /recipes/{id}/image`,
+    /// `PUT /recipes/{id}/instructions/{index}/image`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pictures_left: Vec<PictureLeft>,
+}
+
+/// A picture a page gives its recipe that an import did not have.
+#[derive(Debug, Serialize, ToSchema)]
+struct PictureLeft {
+    /// Where the page says it is.
+    url: String,
+    /// The step it is the picture of, by its place from 0. The picture of
+    /// the recipe itself has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instruction: Option<usize>,
+}
+
 /// A recipe as its owner is told of it. Times are minutes, 0 when the
 /// recipe says none; moments are unix seconds.
 #[derive(Serialize, ToSchema)]
@@ -686,7 +711,8 @@ async fn or_give_back<T>(
 /// one: a step whose picture cannot be had in time is imported without it.
 /// A site that refuses the api answers the browser of the client: the
 /// page it got is sent as `html`, and the api reads that instead of
-/// fetching. Refused with `page_unreachable` when the page cannot be read, and with
+/// fetching. Such a site refuses its pictures too: those the api did not
+/// have are named in `pictures_left`, for the client to fetch. Refused with `page_unreachable` when the page cannot be read, and with
 /// `no_recipe_on_page` when no recipe is read on it.
 #[utoipa::path(
     post,
@@ -694,13 +720,13 @@ async fn or_give_back<T>(
     tag = RECIPES,
     security(("session" = [])),
     request_body = ImportBody,
-    responses((status = CREATED, description = "The recipe is imported", body = Recipe))
+    responses((status = CREATED, description = "The recipe is imported", body = ImportedRecipe))
 )]
 async fn import(
     State(state): State<AppState>,
     session: Session,
     Body(form): Body<ImportBody>,
-) -> ApiResult<(StatusCode, Json<Recipe>)> {
+) -> ApiResult<(StatusCode, Json<ImportedRecipe>)> {
     let owner_id = &session.user.id;
     let tried = import::Try {
         user_id: owner_id,
@@ -708,19 +734,26 @@ async fn import(
         page_sent: form.html.is_some(),
     };
     let imported = import_page(&state, owner_id, &form.url, form.html).await;
-    import::note(&state, tried, imported.as_deref()).await;
-    let recipe = model::load_own(&state.executor, owner_id, &imported?).await?;
-    Ok((StatusCode::CREATED, Json(recipe.into())))
+    let outcome = imported.as_ref().map(|(id, _)| id.as_str());
+    import::note(&state, tried, outcome).await;
+    let (id, pictures_left) = imported?;
+    let recipe = model::load_own(&state.executor, owner_id, &id).await?;
+    let imported = ImportedRecipe {
+        recipe: recipe.into(),
+        pictures_left,
+    };
+    Ok((StatusCode::CREATED, Json(imported)))
 }
 
 /// Makes a recipe of `owner_id` out of the page at `url`, read on `html`
-/// when the client sent it: the id of the recipe.
+/// when the client sent it: the id of the recipe, and the pictures of the
+/// page it was written without.
 async fn import_page(
     state: &AppState,
     owner_id: &str,
     url: &str,
     html: Option<String>,
-) -> ApiResult<String> {
+) -> ApiResult<(String, Vec<PictureLeft>)> {
     let page = import::page(state.pages.as_ref(), url, html).await?;
     let (image, step_images) = tokio::join!(
         async {
@@ -731,6 +764,19 @@ async fn import_page(
         },
         import::step_images(state, &page.step_images),
     );
+    let left = |url: &reqwest::Url, instruction| PictureLeft {
+        url: url.to_string(),
+        instruction,
+    };
+    let mut pictures_left: Vec<PictureLeft> = match (&page.image, &image) {
+        (Some(url), None) => vec![left(url, None)],
+        _ => Vec::new(),
+    };
+    let steps = page.step_images.iter().zip(&step_images).enumerate();
+    pictures_left.extend(steps.filter_map(|(place, pair)| match pair {
+        (Some(url), None) => Some(left(url, Some(place))),
+        _ => None,
+    }));
     let mut content = page.content;
     for (step, image) in content.instructions.iter_mut().zip(&step_images) {
         step.image = image.clone();
@@ -741,7 +787,8 @@ async fn import_page(
         .chain(step_images.into_iter().flatten())
         .collect();
     let created = model::create(&state.executor, owner_id, content, image).await;
-    or_give_back(state, &used, created).await
+    let id = or_give_back(state, &used, created).await?;
+    Ok((id, pictures_left))
 }
 
 /// The recipes of the user, the most recent first

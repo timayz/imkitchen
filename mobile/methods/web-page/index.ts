@@ -64,3 +64,39 @@ export function open(params: OpenRequest, callback: (result: OpenResponse) => vo
     callback({ code, msg, page, tooLarge })
   })
 }
+
+export interface PictureRequest {
+  /** The address of the picture, http or https. */
+  url: string
+  /** The most the picture may weigh, in bytes. */
+  maxBytes: number
+}
+
+/** A picture as its site gave it to the web view. */
+export interface WebPicture {
+  /** The file, base64-encoded (no `data:` prefix). */
+  base64: string
+  /** What its site says it is; empty when it says nothing. */
+  mimeType: string
+}
+
+export interface PictureResponse {
+  /** 1 = ok, anything else failed (see `msg`). */
+  code: number
+  msg: string
+  /** `null` when its site did not give it, or when it weighs more than `maxBytes`. */
+  picture: WebPicture | null
+}
+
+/** Fetches the picture at `url` the way the web view fetches those of a page it shows. */
+export function picture(params: PictureRequest, callback: (result: PictureResponse) => void): void {
+  const payload = { url: String(params.url), maxBytes: Number(params.maxBytes) }
+  pipe.call('WebPage.picture', payload, (v: unknown) => {
+    const { code, msg, data } = unwrap<WebPicture & { had: boolean }>(v)
+    const picture =
+      data.had === true && typeof data.base64 === 'string' && data.base64 !== ''
+        ? { base64: data.base64, mimeType: typeof data.mimeType === 'string' ? data.mimeType : '' }
+        : null
+    callback({ code, msg, picture })
+  })
+}
