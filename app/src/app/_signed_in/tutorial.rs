@@ -32,7 +32,8 @@ use topcoat::{
 };
 
 use super::{
-    Failure, account, asking, dishes, failed, groceries, kitchen, recipes, settings, tutorial_of,
+    Failure, account, asking, backdrop, dishes, failed, groceries, kitchen, recipes, settings,
+    tutorial_of,
 };
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
@@ -220,6 +221,7 @@ pub(crate) async fn skip(cx: &Cx) -> Result<impl View> {
 async fn whole(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
     Ok(view! {
         <main class="page">
+            backdrop(colour: "blob-lilac")
             <h1 class="h1">(t!(tutorial_heading))</h1>
             steps(failure: failure)
         </main>
@@ -271,74 +273,72 @@ pub(crate) async fn steps(cx: &Cx, failure: Option<Failure>) -> Result<impl View
     Ok(view! {
         if shown {
             <section
-                class="card mt-6 p-5 md:p-6"
+                class="mt-6"
                 aria-labelledby="tutorial-title"
                 data-tutorial=(current.map_or("none", word))
             >
-                <p class="eyebrow tabular-nums" data-tutorial-done=(did)>
+                <h2 id="tutorial-title" class="h2 text-2xl">(title)</h2>
+                <p class="mt-1 max-w-2xl text-ink-muted">(text)</p>
+                <p class="mt-5 text-sm text-ink-muted tabular-nums" data-tutorial-done=(did)>
                     (t!(tutorial_progress, done: did, total: total))
                 </p>
-                <progress class="meter mt-2" max=(total) value=(did) aria-hidden="true"></progress>
-                <h2 id="tutorial-title" class="h2 mt-5 text-2xl">(title)</h2>
-                <p class="small mt-1 max-w-2xl">(text)</p>
-                <div class="mt-4">failed(failure: failure)</div>
-                <ol class="mt-6 grid gap-6">
+                <progress class="meter mt-1" max=(total) value=(did) aria-hidden="true"></progress>
+                <div class="mt-4 empty:hidden">failed(failure: failure)</div>
+                // A step done is set into the page, in a line; the others
+                // are cards, the one the user is at with its number in the
+                // tomato and its way as the main button.
+                <ol class="mt-5 grid gap-3">
                     for row in rows {
                         <li
-                            class="flex gap-4"
+                            class=(class!(
+                                "rounded-md p-4",
+                                "flex items-center gap-3 bg-sunken" if row.done,
+                                "bg-surface shadow-md" if !row.done,
+                            ))
                             data-tutorial-step=(row.word)
                             data-completed=(row.done.to_string())
                             aria-current=(row.current.then_some("step"))
                         >
-                            <span
-                                class=(class!(
-                                    "flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums",
-                                    "border-tomato bg-tomato text-on-tomato" if row.done,
-                                    "border-tomato" if row.current,
-                                    "border-line-strong text-ink-muted" if !row.done && !row.current,
-                                ))
-                                aria-hidden="true"
-                            >
-                                if row.done {
-                                    "✓"
-                                } else {
+                            <div class=(class!("flex min-w-0 items-center gap-3", "flex-1" if row.done))>
+                                <span
+                                    class=(class!(
+                                        "flex size-9 shrink-0 items-center justify-center rounded-full font-serif text-lg font-normal tabular-nums",
+                                        "bg-surface text-ink-muted" if row.done,
+                                        "bg-tomato text-on-tomato" if row.current,
+                                        "bg-tomato-soft text-tomato-strong" if !row.done && !row.current,
+                                    ))
+                                    aria-hidden="true"
+                                >
                                     (row.number)
-                                }
-                            </span>
-                            // Its title on the line of the number.
-                            <div class="min-w-0 flex-1">
-                                <h3 class=(class!("font-serif text-lg font-normal", "text-ink-muted" if row.done))>
+                                </span>
+                                <h3
+                                    class=(class!(
+                                        "min-w-0",
+                                        "text-ink-muted" if row.done,
+                                        "font-serif text-xl font-normal" if !row.done,
+                                    ))
+                                >
                                     (row.guide.title)
-                                    if row.done {
-                                        <span class="sr-only">" — " (t!(tutorial_step_done))</span>
-                                    }
                                 </h3>
-                                if !row.done {
-                                    <p class="small mt-1">(row.guide.text)</p>
-                                    // Buttons for the step the user is at, links
-                                    // for those after it.
-                                    <p
-                                        class=(class!(
-                                            "flex flex-wrap",
-                                            "mt-3 gap-3" if row.current,
-                                            "mt-2 gap-x-4 gap-y-1 text-sm" if !row.current,
-                                        ))
-                                    >
-                                        for (at, (address, label)) in row.guide.ways.into_iter().enumerate() {
-                                            <a
-                                                class=(match (row.current, at) {
-                                                    (true, 0) => "btn",
-                                                    (true, _) => "btn btn-quiet",
-                                                    (false, _) => "link",
-                                                })
-                                                href=(address)
-                                            >
-                                                (label)
-                                            </a>
-                                        }
-                                    </p>
-                                }
                             </div>
+                            if row.done {
+                                <span class="chip chip-done shrink-0">(t!(tutorial_step_done))</span>
+                            } else {
+                                <p class="mt-2 text-sm">(row.guide.text)</p>
+                                <p class="mt-3 flex flex-wrap gap-3">
+                                    for (at, (address, label)) in row.guide.ways.into_iter().enumerate() {
+                                        <a
+                                            class=(match (row.current, at) {
+                                                (true, 0) => "btn btn-sm min-h-11 px-5",
+                                                _ => "btn btn-quiet btn-sm min-h-11 px-5",
+                                            })
+                                            href=(address)
+                                        >
+                                            (label)
+                                        </a>
+                                    }
+                                </p>
+                            }
                         </li>
                     }
                 </ol>

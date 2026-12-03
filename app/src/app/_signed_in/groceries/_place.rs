@@ -18,12 +18,12 @@ use topcoat::{
         error::{not_found, see_other},
         href, page,
     },
-    view::{View, component, view},
+    view::{View, class, component, view},
 };
 
 use super::{AISLE_NOT_FOUND, ITEM_NOT_FOUND, aisles, changed, item_id, show, sorted, standing};
 use crate::api::CommandError;
-use crate::app::_signed_in::{Failure, asking, failed};
+use crate::app::_signed_in::{Failure, asking, backdrop, failed};
 use crate::app::{api, language, t};
 
 /// What the form posts: the aisle that was pressed, nothing for none.
@@ -113,32 +113,42 @@ async fn chooser(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
     let action = href!(submit, item_id: id).resolve(cx).to_string();
 
     Ok(view! {
-        <main class="page" data-place=(id)>
+        <main class="page max-w-xl" data-place=(id)>
+            backdrop(colour: "")
             <h1 class="h1">(t!(place_title, name: grocery.name.as_str()))</h1>
-            <p class="small mt-3">(t!(place_text))</p>
-            <div class="mt-6">failed(failure: failure)</div>
+            <p class="mt-2 text-ink-muted">(t!(place_text))</p>
+            <div class="mt-6 empty:hidden">failed(failure: failure)</div>
             if none {
                 <div class="state mt-8" data-empty="">
                     <h2 class="state-title">(t!(aisles_none_title))</h2>
                     <p class="state-text">(t!(aisles_none))</p>
                 </div>
             }
+            // An aisle a row to tap: the one the item is in on the tint,
+            // told by more than its colour.
             <form class="mt-6 grid gap-3" method="post" action=(action)>
                 for row in rows {
                     <button
                         data-aisle=(row.id.as_str())
-                        class=(if row.current { "btn" } else { "btn btn-quiet" })
+                        class=(class!(
+                            "flex min-h-13 cursor-pointer items-center justify-between gap-3 rounded-lg px-6 py-2 text-left font-semibold",
+                            "bg-tomato-soft" if row.current,
+                            "bg-surface shadow-md hover:text-tomato-strong" if !row.current,
+                        ))
                         type="submit"
                         name="aisle_id"
                         value=(row.id.as_str())
                         aria-pressed=(row.current.to_string())
                     >
-                        (row.name)
+                        <span class="min-w-0 wrap-break-word">(row.name)</span>
+                        if row.current {
+                            <span class="shrink-0 text-tomato-strong" aria-hidden="true">"✓"</span>
+                        }
                     </button>
                 }
                 if placed {
                     <button
-                        class="btn btn-quiet"
+                        class="btn btn-quiet justify-start"
                         type="submit"
                         name="aisle_id"
                         value=""

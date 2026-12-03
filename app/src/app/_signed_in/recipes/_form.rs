@@ -737,8 +737,8 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                     </div>
                 </div>
 
-                <fieldset>
-                    <legend class="h2 mt-10">(t!(recipe_ingredients))</legend>
+                <fieldset class="fieldset">
+                    <legend class="h2">(t!(recipe_ingredients))</legend>
                     <p class="small mt-1">(t!(recipe_ingredients_hint))</p>
                     if let Some(message) = ingredients_refused {
                         <p class="field-error" data-field="ingredients">(message)</p>
@@ -792,8 +792,8 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                     </ol>
                 </fieldset>
 
-                <fieldset>
-                    <legend class="h2 mt-10">(t!(recipe_instructions))</legend>
+                <fieldset class="fieldset">
+                    <legend class="h2">(t!(recipe_instructions))</legend>
                     <p class="small mt-1">(t!(recipe_instructions_hint))</p>
                     if let Some(message) = instructions_refused {
                         <p class="field-error" data-field="instructions">(message)</p>
@@ -878,8 +878,8 @@ pub(crate) async fn form(cx: &Cx, again: Again, rewrites: Option<String>) -> Res
                     </button>
                 </div>
 
-                <fieldset>
-                    <legend class="h2 mt-10">(t!(recipe_picture))</legend>
+                <fieldset class="fieldset">
+                    <legend class="h2">(t!(recipe_picture))</legend>
                     if let Some(shown) = shown {
                         <img
                             class="mt-4 max-h-48 rounded-lg"

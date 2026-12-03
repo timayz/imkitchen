@@ -252,11 +252,15 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
 
     Ok(view! {
         <main class="page" data-aisles=(count)>
-            <h1 class="h1">(t!(aisles_title))</h1>
-            <p class="small mt-3">(t!(aisles_text))</p>
-            <div class="mt-6">failed(failure: failure)</div>
+            <p>
+                <a class="btn btn-quiet btn-sm min-h-11" href=(href!(super::show))>(t!(aisles_back))</a>
+            </p>
+            <h1 class="h1 mt-4">(t!(aisles_title))</h1>
+            <p class="mt-2 text-ink-muted">(t!(aisles_text))</p>
+            <div class="mt-6 empty:hidden">failed(failure: failure)</div>
             if count == 0 {
                 <div class="state mt-8" data-empty="">
+                    <span class="blob blob-lime -top-10 -right-10 size-40" aria-hidden="true"></span>
                     <h2 class="state-title">(t!(aisles_none_title))</h2>
                     <p class="state-text">(t!(aisles_none))</p>
                 </div>
@@ -320,8 +324,10 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
             if full {
                 <p class="small mt-8" data-full="">(t!(aisles_full))</p>
             } else {
+                // What is added is set into the page, apart from what
+                // is there.
                 <form
-                    class="mt-8 flex flex-wrap items-end gap-3"
+                    class="mt-6 flex flex-wrap items-end gap-3 rounded-md bg-sunken p-4"
                     method="post"
                     action=(href!(make))
                     data-action="make"
@@ -345,9 +351,6 @@ async fn content(cx: &Cx, again: Again) -> Result<impl View> {
                     <button class="btn" type="submit">(t!(aisles_make))</button>
                 </form>
             }
-            <p class="mt-8">
-                <a class="btn btn-quiet" href=(href!(super::show))>(t!(aisles_back))</a>
-            </p>
         </main>
     })
 }

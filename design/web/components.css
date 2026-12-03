@@ -113,6 +113,12 @@
     @apply bg-danger-soft text-danger;
   }
 
+  /* On the tint of what deletes, where the button above would not be
+     seen. */
+  .btn-danger-strong {
+    @apply bg-danger text-ground;
+  }
+
   .btn-sm {
     @apply min-h-10 px-4 py-1 text-sm;
   }
@@ -173,6 +179,21 @@
   /* What is lifted off the page: its shadow says so, no edge does. */
   .card {
     @apply rounded-md bg-surface shadow-md;
+  }
+
+  /* A part of a form, lifted off the page with its name on top: a
+     `<fieldset>`, whose `<legend>` is laid out as any other line of it. */
+  .fieldset {
+    @apply min-w-0 rounded-md bg-surface p-4 shadow-md sm:p-6;
+  }
+
+  .fieldset > legend {
+    float: left;
+    width: 100%;
+  }
+
+  .fieldset > legend + * {
+    clear: both;
   }
 
   /* What shows where there is nothing yet: set into the page. */
