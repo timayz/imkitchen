@@ -549,26 +549,28 @@ async fn every_try_is_noted_whether_it_gave_a_recipe_or_not() {
     let (status, _) = import(&api, &token, "pancakes").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    let noted = eventually("the tries to be noted", || async {
+    let mut noted = eventually("the tries to be noted", || async {
         let tries = tries.lock().unwrap().clone();
         (tries.len() >= 3).then_some(tries)
     })
     .await;
     let recipe = imported["id"].as_str().unwrap().to_owned();
     let failed = |reason: &str| Err(reason.to_owned());
-    assert_eq!(
-        noted,
-        [
-            (alice.clone(), MARMITON.to_owned(), false, Ok(recipe)),
-            (
-                alice.clone(),
-                nowhere.to_owned(),
-                false,
-                failed("page_unreachable")
-            ),
-            (alice, captcha.to_owned(), true, failed("no_recipe_on_page")),
-        ]
-    );
+    let mut tried = [
+        (alice.clone(), MARMITON.to_owned(), false, Ok(recipe)),
+        (
+            alice.clone(),
+            nowhere.to_owned(),
+            false,
+            failed("page_unreachable"),
+        ),
+        (alice, captcha.to_owned(), true, failed("no_recipe_on_page")),
+    ];
+    // Each try is a stream of its own: two of the same moment are read in
+    // either order.
+    noted.sort();
+    tried.sort();
+    assert_eq!(noted, tried);
 
     following.shutdown().await.unwrap();
     api.shutdown().await;

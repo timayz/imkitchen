@@ -13,6 +13,7 @@ use axum::http::{Method, StatusCode};
 use helpers::api::{Api, Outbox, refusal, register, start};
 use helpers::{Authority, TestCluster, TestNode, eventually};
 use imkitchen_aggregates::image::Image;
+use imkitchen_api::db::Db;
 use imkitchen_api::images::{Peers, attach, release};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -113,6 +114,19 @@ async fn image_events(node: &TestNode, bytes: &[u8], count: usize) {
     eventually(&format!("the picture to have {count} events"), || async {
         let events = evento::read::<Image>(&digest).execute(&node.store).await;
         (events.unwrap().len() == count).then_some(())
+    })
+    .await;
+}
+
+/// Waits for the node to be through with the events of its pictures: it
+/// knows a picture before it looks for the files it lacks, and would take
+/// again one this test deletes meanwhile.
+async fn settled(node: &TestNode) {
+    eventually("the node to be through with its pictures", || async {
+        let db = Db::from(node.store.clone());
+        let mut following = imkitchen_api::images::subscription(db, node.images.clone());
+        let lag = following.lag(&node.executor.local_reads()).await.unwrap();
+        lag.pending_since.is_none().then_some(())
     })
     .await;
 }
@@ -660,6 +674,7 @@ async fn a_picture_given_to_one_node_is_served_by_every_node() {
             (node.images_known().await == 1).then_some(())
         })
         .await;
+        settled(node).await;
     }
 
     // A node that lost a file takes it from another when it is asked.
