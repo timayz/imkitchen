@@ -1,0 +1,10 @@
+# What CI renders the chart with: three nodes that keep the pictures in a
+# bucket they share.
+secretEnv:
+  IMKITCHEN_API__AUTH__SECRET: "a secret of the ci, 32 characters long"
+  IMKITCHEN_API__IMAGES__BUCKET__ACCESS_KEY_ID: "imkitchen"
+  IMKITCHEN_API__IMAGES__BUCKET__SECRET_ACCESS_KEY: "the key of the bucket in ci"
+images:
+  bucket:
+    name: imkitchen-pictures
+    endpoint: https://s3.example.com

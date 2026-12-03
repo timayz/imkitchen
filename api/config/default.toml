@@ -80,11 +80,15 @@ from = "imkitchen <no-reply@imkitchen.localhost>"
 # contact_to = "imkitchen <hello@example.com>"
 
 [images]
-# Where this node keeps the pictures of the recipes: two WebP files each,
-# 400/<id>.webp and 1200/<id>.webp, beside the store. Every node holds its
-# own copy of every picture; a node rebuilt on a new machine takes them from
-# the others as they are asked for, or all at once from a copy of this
-# directory (`rsync`).
+# The pictures of the recipes are two WebP files each, 400/<id>.webp and
+# 1200/<id>.webp, kept in one of two places: on every node's disk, or in a
+# bucket the nodes share ([images.bucket] below).
+#
+# On the disk, this is where this node keeps them, beside the store. Every
+# node holds its own copy of every picture; a node rebuilt on a new machine
+# takes them from the others as they are asked for, or all at once from a
+# copy of this directory (`rsync`). That suits thousands of pictures: a
+# million weighs 100 to 200 GB, on every node.
 dir = "data/images"
 # With [cluster], where each node takes the pictures the others copy to it,
 # in the order of cluster.peers, this node included: a port of its own that
@@ -94,6 +98,22 @@ dir = "data/images"
 #
 # peers = ["https://api-0.api:7100", "https://api-1.api:7100", "https://api-2.api:7100"]
 # listen = "0.0.0.0:7100"
+#
+# With this section the pictures are in a bucket of an S3-compatible service
+# instead, which every node reads and writes: `dir` is not used, nothing is
+# copied between the nodes, and `peers` and `listen` are refused. The files
+# have the names they have on the disk, so a library moves to a bucket by a
+# copy of one node's directory (`aws s3 sync data/images s3://<name>`,
+# `rclone`, `mc mirror`). A bucket that does not answer refuses the pictures
+# given meanwhile (503, `write_not_taken`).
+#
+# [images.bucket]
+# name = "imkitchen-pictures"
+# endpoint = "https://s3.example.com"  # http:// on a network of the nodes' own;
+#                                      # without it, Amazon S3
+# region = "us-east-1"                 # what requests are signed for
+# access_key_id = "…"
+# secret_access_key = "…"              # IMKITCHEN_API__IMAGES__BUCKET__SECRET_ACCESS_KEY
 
 [monitoring]
 # A `tracing_subscriber::EnvFilter` directive, e.g. "info,tower_http=debug".

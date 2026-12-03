@@ -135,9 +135,9 @@ fn stream_id(digest: &str, nth: u32) -> String {
 
 /// Uses the picture `bytes` are once more, and answers the use for a recipe
 /// to name. Bytes seen before are the picture already stored: nothing is
-/// rendered and nothing is written to a disk. Otherwise they are rendered
-/// and kept on a majority of the nodes first, and refused when they are not
-/// a picture.
+/// rendered and nothing is written anywhere. Otherwise they are rendered
+/// and kept first, on a majority of the nodes or in the bucket they share,
+/// and refused when they are not a picture.
 ///
 /// Whoever is answered a use either records it in a recipe or gives it back
 /// ([`release`]).

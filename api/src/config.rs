@@ -41,12 +41,13 @@ pub struct Config {
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ImagesConfig {
     /// Where this node keeps the pictures of the recipes: files beside the
-    /// store, every node holding its own copy of each.
+    /// store, every node holding its own copy of each. Not used with
+    /// `bucket`.
     pub dir: PathBuf,
     /// Where each node takes the pictures the others copy to it, in the
     /// order of `cluster.peers`, this node included: `http://host:port`, or
     /// `https://` when the nodes talk over TLS (`[cluster.tls]`). Required
-    /// with more than one node.
+    /// with more than one node, unless they share a `bucket`.
     #[serde(default)]
     pub peers: Vec<String>,
     /// The address to bind for the other nodes. Defaults to this node's
@@ -54,12 +55,40 @@ pub struct ImagesConfig {
     /// a name; `0.0.0.0:<port>` in a container.
     #[serde(default)]
     pub listen: Option<SocketAddr>,
+    /// The bucket every node keeps the pictures in, in place of `dir`.
+    /// Absent: each node keeps them on its disk.
+    #[serde(default)]
+    pub bucket: Option<BucketConfig>,
+}
+
+/// A bucket of an S3-compatible service.
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct BucketConfig {
+    pub name: String,
+    /// Where the service answers: `https://host[:port]`, or `http://` on a
+    /// network that is the nodes' own. Absent: Amazon S3, in `region`.
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    /// The region requests are signed for. Most services that are not
+    /// Amazon's take any.
+    #[serde(default = "default_region")]
+    pub region: String,
+    pub access_key_id: String,
+    pub secret_access_key: Secret,
+}
+
+fn default_region() -> String {
+    "us-east-1".to_owned()
 }
 
 impl ImagesConfig {
-    /// Where this node takes the other nodes' requests, when it has peers:
-    /// `listen`, or the address of its own entry in `peers`.
+    /// Where this node takes the other nodes' requests, when it has peers
+    /// and each keeps the pictures on its disk: `listen`, or the address of
+    /// its own entry in `peers`.
     pub fn listen_addr(&self, cluster: Option<&Settings>) -> Option<SocketAddr> {
+        if self.bucket.is_some() {
+            return None;
+        }
         let cluster = cluster.filter(|cluster| cluster.peers.len() > 1)?;
         self.listen.or_else(|| {
             let own = self.peers.get(usize::try_from(cluster.node_id).ok()?)?;
@@ -69,6 +98,9 @@ impl ImagesConfig {
     }
 
     fn validate(&self, cluster: Option<&Settings>) -> Result<(), ConfigError> {
+        if let Some(bucket) = &self.bucket {
+            return self.validate_bucket(bucket);
+        }
         let Some(cluster) = cluster.filter(|cluster| cluster.peers.len() > 1) else {
             return Ok(());
         };
@@ -98,6 +130,38 @@ impl ImagesConfig {
         if self.listen_addr(Some(cluster)).is_none() {
             return Err(ConfigError::Message(
                 "images.listen is required: this node's entry in images.peers gives no address to bind (0.0.0.0:<port> in a container)"
+                    .to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A bucket is named and reached with a key, and the nodes that share
+    /// one copy nothing to each other.
+    fn validate_bucket(&self, bucket: &BucketConfig) -> Result<(), ConfigError> {
+        let empty = [
+            ("name", bucket.name.as_str()),
+            ("access_key_id", bucket.access_key_id.as_str()),
+            ("secret_access_key", bucket.secret_access_key.expose()),
+        ]
+        .into_iter()
+        .find(|(_, value)| value.trim().is_empty());
+        if let Some((key, _)) = empty {
+            return Err(ConfigError::Message(format!(
+                "images.bucket.{key} must not be empty"
+            )));
+        }
+        if let Some(endpoint) = &bucket.endpoint
+            && !endpoint.starts_with("https://")
+            && !endpoint.starts_with("http://")
+        {
+            return Err(ConfigError::Message(format!(
+                "images.bucket.endpoint: '{endpoint}' must start with https:// or http://"
+            )));
+        }
+        if !self.peers.is_empty() || self.listen.is_some() {
+            return Err(ConfigError::Message(
+                "images.peers and images.listen are for the pictures kept on the nodes' disks: with [images.bucket] every node reads and writes the one bucket, and none copies to another"
                     .to_owned(),
             ));
         }
@@ -488,6 +552,27 @@ mod tests {
         ))
         .unwrap_err();
         assert!(err.to_string().contains("http://"), "{err}");
+
+        // With a bucket the nodes share the pictures: none says where it
+        // takes the others' copies, and none listens for them.
+        let key = "access_key_id = \"imkitchen\"\nsecret_access_key = \"the key of the bucket\"\n";
+        let bucket = format!("[images.bucket]\nname = \"pictures\"\n{key}");
+        let config = load(&format!("{cluster}{bucket}endpoint = \"http://s3:9000\"\n")).unwrap();
+        assert_eq!(config.images.listen_addr(config.cluster.as_ref()), None);
+        let shared = config.images.bucket.as_ref().unwrap();
+        assert_eq!(shared.endpoint.as_deref(), Some("http://s3:9000"));
+        assert_eq!(shared.region, "us-east-1");
+        let printed = format!("{config:?}");
+        assert!(!printed.contains("the key of the bucket"), "{printed}");
+        // A node alone may keep its pictures in one too.
+        assert!(load(&bucket).is_ok());
+
+        let err = load(&format!("{cluster}[images]\n{names}\n{bucket}")).unwrap_err();
+        assert!(err.to_string().contains("images.peers"), "{err}");
+        let err = load(&format!("{bucket}endpoint = \"s3:9000\"\n")).unwrap_err();
+        assert!(err.to_string().contains("images.bucket.endpoint"), "{err}");
+        let err = load(&format!("[images.bucket]\nname = \"\"\n{key}")).unwrap_err();
+        assert!(err.to_string().contains("images.bucket.name"), "{err}");
     }
 
     #[test]

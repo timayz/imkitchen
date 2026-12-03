@@ -56,6 +56,16 @@ data:
     {{- if .Values.config.mail.contactTo }}
     contact_to = {{ .Values.config.mail.contactTo | quote }}
     {{- end }}
+    {{- if include "api.bucket" . }}
+
+    # The key of the bucket comes from the environment.
+    [images.bucket]
+    name = {{ .Values.images.bucket.name | quote }}
+    {{- if .Values.images.bucket.endpoint }}
+    endpoint = {{ .Values.images.bucket.endpoint | quote }}
+    {{- end }}
+    region = {{ .Values.images.bucket.region | quote }}
+    {{- else }}
 
     [images]
     dir = "/var/lib/imkitchen/images"
@@ -66,6 +76,7 @@ data:
       {{- end }}
     ]
     listen = "0.0.0.0:{{ int .Values.cluster.imagesPort }}"
+    {{- end }}
     {{- end }}
 
     [monitoring]

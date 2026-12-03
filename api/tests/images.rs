@@ -1,7 +1,7 @@
 //! The pictures of the recipes and of their steps, through the api's
 //! routes: uploaded by the owner of a recipe or imported with it, stored
 //! once however many recipes show them, kept as long as one does, and
-//! served by every node.
+//! served by every node, from its disk or from the bucket the nodes share.
 
 mod helpers;
 
@@ -10,11 +10,15 @@ use std::sync::Arc;
 
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{Method, StatusCode};
+use futures_util::TryStreamExt;
 use helpers::api::{Api, Outbox, refusal, register, start};
 use helpers::{Authority, TestCluster, TestNode, eventually};
 use imkitchen_aggregates::image::Image;
+use imkitchen_api::config::{BucketConfig, ImagesConfig, Secret};
 use imkitchen_api::db::Db;
-use imkitchen_api::images::{Peers, attach, release};
+use imkitchen_api::images::{self, Peers, attach, release};
+use object_store::ObjectStore;
+use object_store::memory::InMemory;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -813,4 +817,133 @@ async fn a_picture_too_few_nodes_took_is_not_recorded() {
 
     api.shutdown().await;
     cluster.shutdown().await;
+}
+
+/// The files `bucket` holds, as `<size>/<name>`, in order.
+async fn bucket_files(bucket: &InMemory) -> Vec<String> {
+    let files = bucket.list(None).map_ok(|file| file.location.to_string());
+    let mut files: Vec<String> = files.try_collect().await.unwrap();
+    files.sort();
+    files
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_nodes_that_share_a_bucket_serve_the_pictures_it_holds() {
+    let bucket = Arc::new(InMemory::new());
+    let cluster = TestCluster::start_sharing(3, bucket.clone()).await;
+    let outbox = Arc::new(Outbox::default());
+    let mut apis = Vec::new();
+    for (id, node) in cluster.nodes.iter().enumerate() {
+        apis.push(Api::over(node, &format!("api-{id}"), outbox.clone(), 3600).await);
+    }
+    let (alice, _) = register(&apis[0], &outbox, "alice@example.com").await;
+    let (bob, _) = register(&apis[0], &outbox, "bob@example.com").await;
+    let picture = png(1600, 1200, [30, 160, 90]);
+
+    let id = write(&apis[0], &alice, "Toast").await;
+    upload(&apis[0], &alice, &id, picture.clone()).await;
+    let image = image_of(&apis[0], &alice, &id).await;
+    let (small, large) = (&image["small"], &image["large"]);
+
+    // In the bucket under the names a disk gives the files, and on no
+    // node: none copies anything to another, and none listens for it.
+    let url = |file: &Value| file["url"].as_str().unwrap().to_owned();
+    let names = |file: &Value| url(file).strip_prefix("/v1/images/").unwrap().to_owned();
+    let kept = [names(large), names(small)];
+    assert_eq!(bucket_files(&bucket).await, kept);
+    assert!(cluster.image_urls.is_empty());
+    for (api, node) in apis.iter().zip(&cluster.nodes) {
+        assert_eq!(image_of(api, &alice, &id).await, image);
+        served(api, small).await;
+        served(api, large).await;
+        eventually("the node to know the picture", || async {
+            (node.images_known().await == 1).then_some(())
+        })
+        .await;
+        settled(node).await;
+        assert!(node.image_files().is_empty(), "nothing is on a node's disk");
+    }
+
+    // The same picture given to another node is the one the bucket holds.
+    cluster.nodes[1].web.put(PAGE, &page(PICTURE));
+    cluster.nodes[1].web.put_image(PICTURE, &picture);
+    let imported = import(&apis[1], &bob, PAGE).await;
+    assert_eq!(imported["image"], image);
+    assert_eq!(bucket_files(&bucket).await, kept, "nothing more is stored");
+
+    // One of the two recipes deleted, on any node: the picture stays for
+    // the other.
+    delete(&apis[2], &alice, &format!("/v1/recipes/{id}")).await;
+    for node in &cluster.nodes {
+        image_events(node, &picture, 3).await;
+        settled(node).await;
+    }
+    assert_eq!(bucket_files(&bucket).await, kept);
+    for api in &apis {
+        served(api, small).await;
+        served(api, large).await;
+    }
+
+    // The last one deleted: both files leave the bucket, and no node
+    // serves them any more.
+    let path = format!("/v1/recipes/{}", imported["id"].as_str().unwrap());
+    delete(&apis[0], &bob, &path).await;
+    eventually("the bucket to be emptied", || async {
+        bucket_files(&bucket).await.is_empty().then_some(())
+    })
+    .await;
+    for api in &apis {
+        gone(api, &url(large)).await;
+        gone(api, &url(small)).await;
+    }
+
+    for api in apis {
+        api.shutdown().await;
+    }
+    cluster.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_picture_the_bucket_did_not_take_is_not_recorded() {
+    // An address nothing listens on: taken, and let go of.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let config = ImagesConfig {
+        dir: "not/used".into(),
+        peers: Vec::new(),
+        listen: None,
+        bucket: Some(BucketConfig {
+            name: "pictures".to_owned(),
+            endpoint: Some(endpoint),
+            region: "us-east-1".to_owned(),
+            access_key_id: "imkitchen".to_owned(),
+            secret_access_key: Secret::new("the key of the bucket"),
+        }),
+    };
+    let unreachable = images::open(&config, None, None).unwrap();
+    let (node, _dir) = TestNode::alone_keeping(unreachable).await;
+    let outbox = Arc::new(Outbox::default());
+    let api = Api::over(&node, "api-0", outbox.clone(), 3600).await;
+    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let id = write(&api, &token, "Toast").await;
+    let path = format!("/v1/recipes/{id}/image");
+    let picture = png(600, 400, [90, 30, 160]);
+
+    assert_eq!(
+        api.put_bytes(&path, Some(&token), picture.clone()).await,
+        (StatusCode::SERVICE_UNAVAILABLE, refusal("write_not_taken"))
+    );
+    assert_eq!(image_of(&api, &token, &id).await, Value::Null);
+    image_events(&node, &picture, 0).await;
+    assert_eq!(node.images_known().await, 0);
+    // The directory of the configuration is left alone.
+    assert!(!std::path::Path::new("not/used").exists());
+
+    // A recipe imported meanwhile comes without its picture.
+    node.web.put(PAGE, &page(PICTURE));
+    node.web.put_image(PICTURE, &picture);
+    assert_eq!(import(&api, &token, PAGE).await.get("image"), None);
+
+    api.shutdown().await;
 }

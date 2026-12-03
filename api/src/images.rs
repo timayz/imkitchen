@@ -1,20 +1,21 @@
-//! The pictures of the recipes: stored once each, kept on every node, and
+//! The pictures of the recipes: stored once each, held by every node, and
 //! served from any of them.
 //!
 //! A picture is known by the bytes it was given as: whoever gives the same
 //! bytes, by uploading them or by importing the same recipe, uses the one
 //! picture already stored ([`attach`]). It is kept as long as one recipe
 //! shows it ([`release`]). What the store records of it is in
-//! `imkitchen-aggregates` (`image::Image`); its files are on the nodes'
-//! disks ([`Images`]), copied between them on a port of their own
-//! ([`port`]).
+//! `imkitchen-aggregates` (`image::Image`); its files are in the storage
+//! the configuration names ([`open`]): on the nodes' disks ([`Images`]),
+//! copied between them on a port of their own ([`port`]), or in a bucket
+//! of an S3-compatible service all of them read and write ([`bucket`]).
 //!
 //! `GET /v1/images/{size}/{file}` serves one, in the size asked for. It
 //! takes no token: a picture is fetched by whatever shows it (an `<img>`,
 //! a phone's image view), which sends none, and its address is only handed
 //! out with the recipe that shows it, under a name nobody guesses.
 
-mod disk;
+mod bucket;
 mod model;
 mod peers;
 pub mod port;
@@ -60,14 +61,18 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 /// would hide it once it lands.
 const NO_STORE: &str = "no-store";
 
-/// The pictures of this node, as its configuration says: in `images.dir`,
-/// and on the other nodes of `cluster` when it names some, reached with
-/// `tls` when the nodes talk over it.
+/// The pictures of this node, as its configuration says: in the bucket of
+/// `[images.bucket]` when there is one, which the nodes share. Otherwise in
+/// `images.dir`, and on the other nodes of `cluster` when it names some,
+/// reached with `tls` when the nodes talk over it.
 pub fn open(
     config: &ImagesConfig,
     cluster: Option<&Settings>,
     tls: Option<NodeTls>,
 ) -> anyhow::Result<Images> {
+    if let Some(config) = &config.bucket {
+        return Ok(Images::shared(bucket::open(config)?));
+    }
     let peers = match cluster.filter(|cluster| cluster.peers.len() > 1) {
         Some(cluster) => {
             let others = config
@@ -83,7 +88,7 @@ pub fn open(
         }
         None => None,
     };
-    Ok(Images::new(&config.dir, peers))
+    Images::on_disk(&config.dir, peers)
 }
 
 /// The address a picture is served at, from the root of the api: `size` is

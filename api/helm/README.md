@@ -1,7 +1,8 @@
 # imkitchen api chart
 
 Deploys the api as a StatefulSet: three nodes by default, each over a store
-and a copy of the pictures of its own, replicating every write between them.
+of its own, replicating every write between them. The pictures are on each
+node's volume too, or in a bucket the nodes share (`images.bucket`).
 `values.yaml` says what each value does.
 
 ```sh
@@ -27,6 +28,13 @@ helm install imkitchen api/helm \
 - **A volume per node** (`persistence`), mounted at `/var/lib/imkitchen`: the
   store and the pictures. A node that lost its volume copies the store back
   from a peer when it starts, and takes the pictures as they are asked for.
+- **The pictures in one of two places.** By default on every node's volume,
+  the nodes copying them to one another on a port of the headless service
+  (`cluster.imagesPort`): a picture is recorded once a majority hold it.
+  With `images.bucket.name`, in a bucket of an S3-compatible service every
+  node reads and writes: the volume holds the store alone, no node copies
+  anything to another, and the port and its entry in the service are not
+  rendered.
 
 ## What to set
 
@@ -36,6 +44,14 @@ helm install imkitchen api/helm \
 - `replicaCount`, once: the api has no command yet to add a node to a
   cluster that lives or to take one out. Changing it on a release that runs
   is not supported.
+- `images.bucket` (`name`, `endpoint`, `region`) to keep the pictures in a
+  bucket, with its key among the secrets
+  (`IMKITCHEN_API__IMAGES__BUCKET__ACCESS_KEY_ID` and
+  `IMKITCHEN_API__IMAGES__BUCKET__SECRET_ACCESS_KEY`). Every node of a
+  volume holds the whole library, 100 to 200 GB a million pictures: past
+  some thousands, a bucket. A release that kept its pictures on the volumes
+  moves by a copy of one node's `/var/lib/imkitchen/images` to the bucket,
+  where the files keep their names, before the value is set.
 - `cluster.tls` for mutual TLS between the nodes, `sidecars` for www and
   admin, `route` to publish the api through a Gateway.
 - `route.mainHostname`: the main domain of imkitchen, under whose `/api`

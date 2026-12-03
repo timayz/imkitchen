@@ -12,7 +12,8 @@
 //! its next start. Its read models (`db::reset_read_models`) are emptied
 //! first, and its subscriptions fill them again from the copied events.
 //! The pictures it keeps beside the store (`crate::images`) stay where they
-//! are: those it lacks are taken from a peer as their events come by.
+//! are: those it lacks are taken from a peer as their events come by, and
+//! none is lacking when the nodes share a bucket.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -1,36 +1,52 @@
-//! The files of the pictures, on this node's disk and on the other nodes'.
+//! The files of the pictures, in the storage the configuration names: this
+//! node's disk and the other nodes', or a bucket every node shares.
 //!
 //! What is given as a picture is not kept. It is decoded, bounded to each
 //! of the two sizes a picture is shown in ([`Rendition`]) and encoded as
 //! WebP ([`Images::render`]), so what every node stores is a few tens of
 //! kilobytes per picture whatever the camera made, and what a list sends a
-//! phone is the small one. The files sit under `images.dir`, one directory
-//! per size, named after the id the picture's stream gives them:
-//! `400/<file id>.webp` and `1200/<file id>.webp`.
+//! phone is the small one. The files are named after the id the picture's
+//! stream gives them, one directory per size: `400/<file id>.webp` and
+//! `1200/<file id>.webp`. They are written, read and removed through
+//! `object_store`, under the same names wherever they are kept, so a
+//! library moves from a disk to a bucket by a copy of the directory.
 //!
-//! With several nodes every node keeps every picture, so one that goes down
-//! takes none with it. The files are copied to the other nodes and only
-//! recorded once a majority of nodes hold them ([`Images::keep`]), the same
-//! majority a commit needs. A node that was away then takes from a peer
-//! what it lacks ([`Images::fetch_rendition`]), checking each copy against
-//! the size and digest the store recorded.
+//! On the disk (`images.dir`, [`Images::on_disk`]) a file is written in
+//! full under another name and synced before it takes its own, and its name
+//! is synced after it: a reader never sees half of one, and a power cut may
+//! take a file back but never leave its name over an empty file, which
+//! would be served as a picture a cache keeps for a year. With several
+//! nodes every node keeps every picture, so one that goes down takes none
+//! with it. The files are copied to the other nodes and only recorded once
+//! a majority of nodes hold them ([`Images::keep`]), the same majority a
+//! commit needs. A node that was away then takes from a peer what it lacks
+//! ([`Images::fetch_rendition`]), checking each copy against the size and
+//! digest the store recorded.
 //!
-//! Every file name is checked before it touches the disk
+//! In a bucket (`[images.bucket]`, [`Images::shared`]) every node reads and
+//! writes the one copy: a file the bucket took is held by all of them, so
+//! nothing is copied to a peer, no majority is waited for and nothing is
+//! ever fetched from one.
+//!
+//! Every file name is checked before it touches the storage
 //! ([`Images::path_of`]): the ids come from events and from addresses, so a
 //! name is never trusted to stay inside the directory.
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
+use anyhow::Context as _;
 use axum::http::StatusCode;
 use bytes::Bytes;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageReader, imageops::FilterType};
+use object_store::local::LocalFileSystem;
+use object_store::path::Path as FilePath;
+use object_store::{ObjectStore, ObjectStoreExt};
 use sha2::{Digest, Sha256};
 use timada_core::{MAX_PICTURE_PIXELS, Picture, RENDITION_EXT, Rendition, RenditionFile};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use super::disk::{self, Durability};
 use super::peers::Peers;
 use crate::error::ApiError;
 
@@ -70,9 +86,12 @@ const LISTING_QUALITY: f32 = 80.0;
 
 /// Where the files are, and the nodes that keep them too.
 pub struct Images {
-    dir: PathBuf,
-    /// The other nodes, when there are any.
+    files: Arc<dyn ObjectStore>,
+    /// The other nodes, when there are any and each keeps the files on a
+    /// disk of its own.
     peers: Option<Peers>,
+    /// Whether every node reads and writes the same files.
+    shared: bool,
     uploads: Arc<Semaphore>,
     renders: Arc<Semaphore>,
     fetches: Semaphore,
@@ -133,10 +152,29 @@ pub enum Fetch {
 }
 
 impl Images {
-    pub fn new(dir: impl Into<PathBuf>, peers: Option<Peers>) -> Self {
+    /// The pictures on this node's disk, under `dir`, created when it is
+    /// missing, and on the disks of `peers`.
+    pub fn on_disk(dir: impl AsRef<Path>, peers: Option<Peers>) -> anyhow::Result<Self> {
+        let dir = dir.as_ref();
+        std::fs::create_dir_all(dir)
+            .with_context(|| format!("cannot create {} (images.dir)", dir.display()))?;
+        let files = LocalFileSystem::new_with_prefix(dir)
+            .with_context(|| format!("cannot keep the pictures in {}", dir.display()))?
+            .with_fsync(true);
+        Ok(Self::over(Arc::new(files), peers, false))
+    }
+
+    /// The pictures in `files`, which every node reads and writes: a
+    /// bucket.
+    pub fn shared(files: Arc<dyn ObjectStore>) -> Self {
+        Self::over(files, None, true)
+    }
+
+    fn over(files: Arc<dyn ObjectStore>, peers: Option<Peers>, shared: bool) -> Self {
         Self {
-            dir: dir.into(),
+            files,
             peers,
+            shared,
             uploads: Arc::new(Semaphore::new(UPLOADS_AT_ONCE)),
             renders: Arc::new(Semaphore::new(RENDERS_AT_ONCE)),
             fetches: Semaphore::new(FETCHES_AT_ONCE),
@@ -145,16 +183,13 @@ impl Images {
 
     /// Where a rendition's file is, once its name is checked: one entry of
     /// the rendition's directory, nothing above. Everything that touches
-    /// the disk goes through here.
-    pub fn path_of(&self, rendition: Rendition, file_id: &str) -> anyhow::Result<PathBuf> {
+    /// the storage goes through here.
+    pub fn path_of(&self, rendition: Rendition, file_id: &str) -> anyhow::Result<FilePath> {
         anyhow::ensure!(
             is_id(file_id),
             "{file_id:?} is not the id of a picture's files"
         );
-        Ok(self
-            .dir
-            .join(rendition.dir())
-            .join(format!("{file_id}.{RENDITION_EXT}")))
+        Ok(FilePath::from(Picture::file(file_id, rendition)))
     }
 
     /// The slot of an upload, to take before the first byte of its body
@@ -181,17 +216,17 @@ impl Images {
         Ok(rendering.await?)
     }
 
-    /// Writes a rendered picture to this node's disk under `file_id` and
-    /// copies it to a majority of the cluster, like the event that will
-    /// record it. Fails, with this node's files deleted again, when this
-    /// node cannot write or too few nodes took the copies; the picture must
-    /// then not be recorded. What it returns is what the event records.
+    /// Writes a rendered picture under `file_id`: to the bucket the nodes
+    /// share, or to this node's disk and, in copies, to a majority of the
+    /// cluster, like the event that will record it. Fails, with the files
+    /// deleted again, when the storage did not take them or too few nodes
+    /// took the copies; the picture must then not be recorded. What it
+    /// returns is what the event records.
     pub async fn keep(&self, file_id: &str, rendered: &Rendered) -> anyhow::Result<Picture> {
         let kept = async {
             for rendition in Rendition::ALL {
                 let bytes = rendered.bytes(rendition).clone();
-                self.store(rendition, file_id, bytes, Durability::Synced)
-                    .await?;
+                self.store(rendition, file_id, bytes).await?;
             }
             let Some(peers) = &self.peers else {
                 return Ok(());
@@ -212,18 +247,19 @@ impl Images {
         Ok(rendered.picture)
     }
 
-    /// Writes one rendition, whole from the moment it has its name; with
-    /// [`Durability::Synced`] the name is on the disk too when this
-    /// returns.
+    /// Writes one rendition, whole from the moment it has its name and
+    /// there for good when this returns.
     pub async fn store(
         &self,
         rendition: Rendition,
         file_id: &str,
         bytes: Bytes,
-        durability: Durability,
     ) -> anyhow::Result<()> {
         let path = self.path_of(rendition, file_id)?;
-        tokio::task::spawn_blocking(move || disk::write(&path, &bytes, durability)).await??;
+        self.files
+            .put(&path, bytes.into())
+            .await
+            .with_context(|| format!("cannot write {path}"))?;
         Ok(())
     }
 
@@ -231,17 +267,22 @@ impl Images {
     /// file.
     pub async fn read(&self, rendition: Rendition, file_id: &str) -> anyhow::Result<Option<Bytes>> {
         let path = self.path_of(rendition, file_id)?;
-        match tokio::fs::read(&path).await {
-            Ok(bytes) => Ok(Some(bytes.into())),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(err) => Err(anyhow::anyhow!("cannot read {}: {err}", path.display())),
-        }
+        let found = match self.files.get(&path).await {
+            Ok(found) => found,
+            Err(object_store::Error::NotFound { .. }) => return Ok(None),
+            Err(err) => return Err(anyhow::anyhow!("cannot read {path}: {err}")),
+        };
+        let bytes = found.bytes().await;
+        Ok(Some(bytes.with_context(|| format!("cannot read {path}"))?))
     }
 
     /// Makes sure this node holds one rendition of a picture, asking the
     /// peers in turn for what it lacks; a copy is kept only if it is the
     /// size and has the digest recorded. A bounded number run at once. The
     /// error is this node's own; what the peers said is the [`Fetch`].
+    ///
+    /// Nothing is asked of a bucket: what it took before the event that
+    /// names it is held by every node.
     pub async fn fetch_rendition(
         &self,
         file_id: &str,
@@ -249,11 +290,13 @@ impl Images {
         recorded: &RenditionFile,
     ) -> anyhow::Result<Fetch> {
         let path = self.path_of(rendition, file_id)?;
-        if tokio::fs::metadata(&path)
-            .await
-            .is_ok_and(|meta| meta.len() == recorded.size)
-        {
+        if self.shared {
             return Ok(Fetch::Held);
+        }
+        match self.files.head(&path).await {
+            Ok(meta) if meta.size == recorded.size => return Ok(Fetch::Held),
+            Ok(_) | Err(object_store::Error::NotFound { .. }) => {}
+            Err(err) => return Err(anyhow::anyhow!("cannot look at {path}: {err}")),
         }
         let Some(peers) = &self.peers else {
             // Alone, there is nobody to ask.
@@ -294,8 +337,7 @@ impl Images {
                 tracing::warn!(peer = %url, %file, %err, "a peer's copy is not the picture recorded");
                 continue;
             }
-            self.store(rendition, file_id, bytes, Durability::Cached)
-                .await?;
+            self.store(rendition, file_id, bytes).await?;
             tracing::info!(peer = %url, %file, "fetched a picture from a peer");
             return Ok(Fetch::Fetched);
         }
@@ -317,14 +359,15 @@ impl Images {
         if !is_id(file_id) || bytes.len() > MAX_RENDITION_BYTES || !is_rendition(&bytes) {
             return Ok(false);
         }
-        self.store(rendition, file_id, bytes, Durability::Synced)
-            .await?;
+        self.store(rendition, file_id, bytes).await?;
         Ok(true)
     }
 
-    /// Deletes every rendition of a picture from this node. A failure is
-    /// logged and otherwise ignored: nothing points at the files any more,
-    /// and a file nobody shows is a waste of disk, not a fault.
+    /// Deletes every rendition of a picture from this node, or from the
+    /// bucket the nodes share, where each of them asks for it and all but
+    /// the first find nothing to delete. A failure is logged and otherwise
+    /// ignored: nothing points at the files any more, and a file nobody
+    /// shows is a waste of space, not a fault.
     pub async fn remove(&self, file_id: &str) {
         for rendition in Rendition::ALL {
             let path = match self.path_of(rendition, file_id) {
@@ -334,10 +377,9 @@ impl Images {
                     return;
                 }
             };
-            if let Err(err) = tokio::fs::remove_file(&path).await
-                && err.kind() != std::io::ErrorKind::NotFound
-            {
-                tracing::warn!(path = %path.display(), %err, "cannot delete a picture");
+            match self.files.delete(&path).await {
+                Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
+                Err(err) => tracing::warn!(%path, %err, "cannot delete a picture"),
             }
         }
     }
@@ -502,7 +544,8 @@ mod tests {
 
     fn images() -> (Images, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        (Images::new(dir.path().join("images"), None), dir)
+        let images = Images::on_disk(dir.path().join("images"), None).unwrap();
+        (images, dir)
     }
 
     /// A picture becomes two WebP files, each within its side and never
@@ -580,6 +623,43 @@ mod tests {
 
         images.remove("01FILE").await;
         assert_eq!(images.read(Rendition::Page, "01FILE").await.unwrap(), None);
+    }
+
+    /// A bucket holds the one copy every node reads: kept, read and
+    /// removed under the names a disk gives the files.
+    #[tokio::test]
+    async fn the_nodes_of_a_bucket_keep_read_and_remove_the_same_files() {
+        use futures_util::TryStreamExt;
+
+        let bucket = Arc::new(object_store::memory::InMemory::new());
+        let (one, other) = (
+            Images::shared(bucket.clone()),
+            Images::shared(bucket.clone()),
+        );
+        let rendered = render(&png(900, 600, [10, 200, 10, 255])).unwrap();
+
+        let picture = one.keep("01FILE", &rendered).await.unwrap();
+        let mut names: Vec<String> = bucket
+            .list(None)
+            .map_ok(|file| file.location.to_string())
+            .try_collect()
+            .await
+            .unwrap();
+        names.sort();
+        assert_eq!(names, ["1200/01FILE.webp", "400/01FILE.webp"]);
+        for (rendition, file) in picture.files() {
+            let held = other.read(rendition, "01FILE").await.unwrap().unwrap();
+            assert_eq!(&held, rendered.bytes(rendition));
+            // Nobody is asked for what the bucket holds for all.
+            let fetch = other.fetch_rendition("01FILE", rendition, file).await;
+            assert_eq!(fetch.unwrap(), Fetch::Held);
+        }
+
+        // Every node deletes the files nobody uses: once is enough.
+        other.remove("01FILE").await;
+        one.remove("01FILE").await;
+        assert_eq!(one.read(Rendition::Page, "01FILE").await.unwrap(), None);
+        assert_eq!(bucket.list(None).try_collect::<Vec<_>>().await.unwrap(), []);
     }
 
     /// The names come from events and addresses: none of them, whatever it

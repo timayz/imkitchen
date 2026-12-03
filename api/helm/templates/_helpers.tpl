@@ -34,6 +34,16 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if gt (int .Values.replicaCount) 1 }}true{{- end }}
 {{- end }}
 
+{{/* Whether the nodes keep the pictures in a bucket they share. */}}
+{{- define "api.bucket" -}}
+{{- if .Values.images.bucket.name }}true{{- end }}
+{{- end }}
+
+{{/* Whether the nodes copy the pictures to each other, on a port for it. */}}
+{{- define "api.imagesPort" -}}
+{{- if and (include "api.clustered" .) (not (include "api.bucket" .)) }}true{{- end }}
+{{- end }}
+
 {{- define "api.image" -}}
 {{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default (printf "api-%s" .Chart.AppVersion)) }}
 {{- end }}

@@ -41,6 +41,7 @@ html5ever.workspace = true
 image.workspace = true
 webp.workspace = true
 imagesize.workspace = true
+object_store.workspace = true
 bytes.workspace = true
 # The snapshots of the states the commands load.
 bitcode.workspace = true
