@@ -85,10 +85,15 @@
   color: var(--color-tomato);
 }
 
+.h1__em {
+  color: var(--color-tomato);
+}
+
+/* What is lifted off the page: its shadow says so, no edge does. */
 .card {
   background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -101,7 +106,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 56px;
+  min-height: 52px;
   padding: var(--space-3) var(--space-4);
 }
 
@@ -116,29 +121,91 @@
   color: var(--color-tomato);
 }
 
-/* What a screen says of what was just asked: refused, or done. */
+/* What a screen says of what was just asked: refused, or done. The tint
+   says which, the sentence is written in the ink. */
 .notice {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
+  background-color: var(--color-tomato-soft);
   font-family: var(--font-text);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink);
 }
 
 .notice--error {
   background-color: var(--color-danger-soft);
-  color: var(--color-danger);
 }
 
 .notice--done {
   background-color: var(--color-done-soft);
-  color: var(--color-done);
 }
 
 /* What is only good to know: shown as last read, waiting to be sent. */
 .notice--quiet {
   background-color: var(--color-sunken);
   color: var(--color-ink-muted);
+}
+
+/* A word or two beside a thing: what it is, the state it is in. */
+.chip {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background-color: var(--color-tomato-soft);
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-tomato-strong);
+}
+
+.chip--quiet {
+  background-color: var(--color-quiet);
+  color: var(--color-ink-muted);
+}
+
+.chip--sun {
+  background-color: var(--color-sun);
+  color: var(--color-on-sun);
+}
+
+.chip--done {
+  background-color: var(--color-done-soft);
+  color: var(--color-done);
+}
+
+.chip--warning {
+  background-color: var(--color-sun-soft);
+  color: var(--color-sun-ink);
+}
+
+.chip--danger {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* A shape of colour behind a title or in place of a picture: it says
+   nothing, and is placed and sized where it is used. */
+.blob {
+  position: absolute;
+  border-radius: var(--radius-full);
+  background-color: var(--color-blob-peach);
+}
+
+.blob--lilac {
+  background-color: var(--color-blob-lilac);
+}
+
+.blob--lime {
+  background-color: var(--color-blob-lime);
+}
+
+.blob--sun {
+  background-color: var(--color-sun);
+}
+
+.blob--ground {
+  background-color: var(--color-ground);
 }
 
 /* What a screen shows under a notice it could not get past: a way out. */

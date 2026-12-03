@@ -1,11 +1,11 @@
 import { type RecipeSummary, imageUrl } from '../lib/api/recipes.js';
 import { recipeMeta } from '../lib/recipe-text.js';
+import { Tile } from './Tile.js';
 import './RecipeCard.css';
 
 /**
  * A recipe as a list shows it: its picture, large, over its title and its
- * time. One without a picture keeps its place: the first letter of its
- * title.
+ * time. One without a picture keeps its place: a tile of colour.
  */
 export function RecipeCard({ recipe, onTap }: { recipe: RecipeSummary; onTap: () => void }) {
   return (
@@ -21,7 +21,7 @@ export function RecipeCard({ recipe, onTap }: { recipe: RecipeSummary; onTap: ()
         <image className="pcard__image" src={imageUrl(recipe.image.small)} mode="aspectFill" />
       ) : (
         <view className="pcard__blank">
-          <text className="pcard__letter">{recipe.title.trim().charAt(0).toUpperCase()}</text>
+          <Tile id={recipe.id} />
         </view>
       )}
       <view className="pcard__body">

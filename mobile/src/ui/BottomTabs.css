@@ -1,32 +1,37 @@
+/* The screens of the app: a pill lifted off the page, the one being read
+   filled with the tomato. Words, no pictures. */
 .tabs {
   display: flex;
   flex-direction: row;
-  justify-content: space-around;
+  gap: var(--space-1);
+  margin: var(--space-2) var(--space-5) var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-full);
   background-color: var(--color-surface);
-  border-top: 1px solid var(--color-line);
+  box-shadow: var(--shadow-lg);
 }
 
 .tab {
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: var(--space-2) var(--space-1);
-  gap: var(--space-1);
+  height: 44px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
 }
 
-.tab__icon {
-  width: 24px;
-  height: 24px;
+.tab--active {
+  background-color: var(--color-tomato);
 }
 
 .tab__label {
-  font-family: var(--font-text);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--color-ink-muted);
+  text-overflow: ellipsis;
 }
 
 .tab__label--active {
-  font-family: var(--font-strong);
-  color: var(--color-tomato);
+  color: var(--color-on-tomato);
 }

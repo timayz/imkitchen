@@ -50,7 +50,6 @@ new user through all of it, in five steps done with what they really do.
 | `src/lib/web-page.ts`, `methods/web-page/` | `sparkling-web-page`: a page of the web shown to the person in a web view of the platform, and handed over as it is shown once they say so: how a recipe is imported from a site that refuses the api |
 | `methods/keep-awake/`, `methods/timer-alarm/` | `sparkling-keep-awake` (screen stays on) and `sparkling-timer-alarm` (a timer rings through AlarmManager / UNUserNotificationCenter, so it survives sleep and process death), linked into both shells for the cooking screen (`src/pages/cook`) |
 | `scripts/icons.mjs` | Renders launcher, splash and store icons from `resource/icon.svg` (`npm run icons`) |
-| `scripts/nav-icons.mjs` | Renders the tab bar icons into `src/assets/icons/*.png` (`npm run icons`) |
 | `scripts/timer-sound.mjs` | Renders the timer's bell into `methods/timer-alarm` for both platforms (`npm run sound`) |
 | `android/` | Android shell (`app.imkitchen.android`), Kotlin, Gradle 9 / AGP 9, compileSdk 37 |
 | `android/methods/` | Build scripts for the published Sparkling method packages (sources stay in `node_modules`) |

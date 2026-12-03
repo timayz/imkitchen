@@ -1,10 +1,5 @@
 import type { ReactNode } from '@lynx-js/react';
 
-import dishesIcon from '../../assets/icons/dishes.png';
-import groceriesIcon from '../../assets/icons/groceries.png';
-import listIcon from '../../assets/icons/list.png';
-import recipesIcon from '../../assets/icons/recipes.png';
-import settingsIcon from '../../assets/icons/settings.png';
 import type { Plat } from '../../lib/api/plats.js';
 import type { RecipeSummary } from '../../lib/api/recipes.js';
 import { pageParams, push } from '../../lib/nav.js';
@@ -196,6 +191,7 @@ const SECTIONS: { key: string; title: string; render: () => ReactNode }[] = [
     render: () => (
       <>
         <Button id="gallery-button-primary" label="Start cooking" onTap={noop} />
+        <Button id="gallery-button-sun" kind="sun" label="Cook" onTap={noop} />
         <Button id="gallery-button-quiet" kind="quiet" label="Edit the recipe" onTap={noop} />
         <Button id="gallery-button-danger" kind="danger" label="Delete the recipe" onTap={noop} />
         <Button id="gallery-button-disabled" label="Saving…" onTap={noop} disabled={true} />
@@ -269,6 +265,14 @@ const SECTIONS: { key: string; title: string; render: () => ReactNode }[] = [
         </view>
         <text className="notice notice--done">The recipe is saved.</text>
         <text className="notice notice--error">The title is missing.</text>
+        <view className="gallery__row">
+          <text className="chip">Administrator</text>
+          <text className="chip chip--quiet">Preparation 25 min</text>
+          <text className="chip chip--sun">Cooking</text>
+          <text className="chip chip--done">done</text>
+          <text className="chip chip--warning">Then wait 5 min</text>
+          <text className="chip chip--danger">Deleted</text>
+        </view>
       </>
     ),
   },
@@ -322,13 +326,12 @@ const SECTIONS: { key: string; title: string; render: () => ReactNode }[] = [
         <OfflineBanner onRetry={noop} />
         <BottomTabs
           tabs={[
-            { key: 'list', label: 'Kitchen', icon: listIcon },
-            { key: 'recipes', label: 'Recipes', icon: recipesIcon },
-            { key: 'dishes', label: 'Dishes', icon: dishesIcon },
-            { key: 'groceries', label: 'Groceries', icon: groceriesIcon },
-            { key: 'settings', label: 'Settings', icon: settingsIcon },
+            { key: 'list', label: 'Kitchen' },
+            { key: 'dishes', label: 'Dishes' },
+            { key: 'groceries', label: 'Groceries' },
+            { key: 'settings', label: 'Settings' },
           ]}
-          active="recipes"
+          active="dishes"
           onSelect={noop}
         />
       </>

@@ -1,9 +1,5 @@
 import { type ReactNode, useEffect, useState } from '@lynx-js/react';
 
-import dishesIcon from '../../assets/icons/dishes.png';
-import groceriesIcon from '../../assets/icons/groceries.png';
-import listIcon from '../../assets/icons/list.png';
-import settingsIcon from '../../assets/icons/settings.png';
 import { refreshSession } from '../../lib/api/auth.js';
 import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
 import { sendChecks } from '../../lib/groceries.js';
@@ -31,13 +27,6 @@ import './App.css';
 const TABS = ['list', 'dishes', 'groceries', 'settings'] as const;
 
 export type TabKey = (typeof TABS)[number];
-
-const ICONS: Record<TabKey, string> = {
-  dishes: dishesIcon,
-  list: listIcon,
-  groceries: groceriesIcon,
-  settings: settingsIcon,
-};
 
 function initialTab(): TabKey {
   const tab = pageParams().tab as TabKey | undefined;
@@ -163,7 +152,6 @@ function Shell({ session }: { session: Session }) {
   const tabs: Tab<TabKey>[] = TABS.map((key) => ({
     key,
     label: t(`tabs.${key}`),
-    icon: ICONS[key],
   }));
 
   /** What the tab `key` shows at its top, above what it is. */
