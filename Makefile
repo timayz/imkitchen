@@ -89,8 +89,13 @@ dev: migrate
 # changes as `make dev`, `make www.dev`, `make admin.dev` and `make app.dev`
 # run them, their logs together in this terminal. Ctrl-C stops them all.
 # Traefik in front of them is `make up`.
+#
+# `topcoat dev` reads its `r` key from the terminal when its output is one,
+# which turns Ctrl-C into a key that only one of the three receives: the rest
+# keeps running and the terminal no longer answers. Their output goes through
+# a pipe here, so that none of them reads keys and Ctrl-C reaches them all.
 dev.all:
-	$(MAKE) -j4 dev www.dev admin.dev app.dev
+	$(MAKE) -j4 dev www.dev admin.dev app.dev TOPCOAT_DEV_OUT='| cat'
 
 # Run the api once
 run: migrate
@@ -117,7 +122,7 @@ cluster.all:
 # builds, serves, rebuilds on change and reloads the page. `serve` does not
 # migrate: the store is migrated once here.
 www.dev: www.migrate
-	$(WWW_ENV) topcoat dev -p imkitchen-www
+	$(WWW_ENV) topcoat dev -p imkitchen-www $(TOPCOAT_DEV_OUT)
 
 # Run www once, with the assets it serves bundled next to its binary
 www.run: www.migrate
@@ -131,7 +136,7 @@ www.migrate:
 # Run admin at http://localhost:3020 against the local api, the way
 # `make www.dev` runs www.
 admin.dev: admin.migrate
-	$(ADMIN_ENV) topcoat dev -p imkitchen-admin
+	$(ADMIN_ENV) topcoat dev -p imkitchen-admin $(TOPCOAT_DEV_OUT)
 
 # Run admin once, with the assets it serves bundled next to its binary
 admin.run: admin.migrate
@@ -146,7 +151,7 @@ admin.migrate:
 # `make www.dev` runs www. Traefik serves it as https://imkitchen.localhost
 # to a browser that is signed in, and its /auth to anyone.
 app.dev: app.migrate
-	$(APP_ENV) topcoat dev -p imkitchen-app
+	$(APP_ENV) topcoat dev -p imkitchen-app $(TOPCOAT_DEV_OUT)
 
 # Run app once, with the assets it serves bundled next to its binary
 app.run: app.migrate
