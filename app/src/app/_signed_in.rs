@@ -60,7 +60,7 @@ use topcoat::{
         request::{method, uri},
         response::{Response, response_headers},
     },
-    view::{View, component, error_boundary, view},
+    view::{View, class, component, error_boundary, view},
 };
 
 use super::_app::_installed::{self, KEEP, READER};
@@ -205,6 +205,57 @@ pub(crate) async fn fresh<T>(
 /// A read of the store that failed, as the error of a page.
 pub(crate) fn read<T>(read: anyhow::Result<T>) -> Result<T> {
     read.map_err(Error::from_anyhow)
+}
+
+/// A number told from `id`, the same every time: what draws a thing with no
+/// picture the same on every page.
+pub(crate) fn seed(id: &str) -> usize {
+    id.bytes().map(usize::from).sum()
+}
+
+/// The picture of a recipe or of a dish, filling what it is in (a box that
+/// is `relative` and cuts what goes past it). With none, a colour and a
+/// shape drawn from `seed` keep its place: they say nothing.
+#[component]
+pub(crate) async fn photo(cx: &Cx, picture: Option<String>, seed: usize) -> Result<impl View> {
+    let ground = [
+        "bg-blob-peach",
+        "bg-blob-lime",
+        "bg-blob-lilac",
+        "bg-sunken",
+    ][seed % 4];
+    let shape = [
+        "blob top-1/4 left-1/4 h-full w-3/4 bg-ground",
+        "blob blob-lime top-1/3 -left-1/6 h-full w-3/4 bg-ground",
+        "blob blob-lilac -top-1/4 left-1/3 h-full w-3/4 bg-ground",
+        "blob top-1/3 left-1/6 h-full w-3/4 bg-ground",
+        "blob blob-lime -top-1/6 -left-1/6 h-full w-3/4 bg-ground",
+    ][seed % 5];
+
+    Ok(view! {
+        if let Some(picture) = picture {
+            <img class="absolute inset-0 size-full object-cover" src=(picture) alt="" loading="lazy">
+        } else {
+            <span class=(class!("absolute inset-0 block", ground)) aria-hidden="true">
+                <span class=(shape)></span>
+            </span>
+        }
+    })
+}
+
+/// The shape of colour behind the title of a screen, past the corner of
+/// the page: `colour` is `blob-lilac`, `blob-lime` or nothing, the peach.
+#[component]
+pub(crate) async fn backdrop(cx: &Cx, colour: &'static str) -> Result<impl View> {
+    Ok(view! {
+        <div
+            class=(class!(
+                "blob -top-36 -right-28 -z-10 h-96 w-96 origin-top-right max-sm:scale-50",
+                colour,
+            ))
+            aria-hidden="true"
+        ></div>
+    })
 }
 
 /// What a command that failed leaves to say above its form: the refusal as
@@ -444,7 +495,9 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         // The name, the screens and the way out on a line above the page.
         // Below `sm`, a phone: the screens leave the line for a bar that
         // floats over the bottom of the page.
-        <div class="min-h-dvh">
+        // What a screen draws behind its title is cut at the edge of the
+        // page, and stays under what the page says.
+        <div class="relative isolate min-h-dvh overflow-x-clip">
             if !cooking {
                 <header
                     class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3 sm:px-10 sm:py-5"
@@ -467,27 +520,29 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         }
                     </nav>
                     // Who is signed in, and the way out, at the end of the
-                    // line: the address where there is room for it.
+                    // line: the address where there is room for it. In the
+                    // ink, which is read over the shape a screen draws
+                    // behind its title.
                     <form
                         class="ml-auto flex min-w-0 items-center gap-4 text-sm"
                         method="post"
                         action=(href!(auth::sign_out))
                     >
-                        <p class="hidden truncate text-ink-muted lg:block" data-account=(email.as_str())>
+                        <p class="hidden truncate lg:block" data-account=(email.as_str())>
                             (email.as_str())
                         </p>
                         // The public pages: www's, where it answers a signed-in
                         // user too. The help is a tap away on a phone as well.
-                        <a class="text-ink-muted hover:text-ink hover:underline" href=(public(cx, "/help"))>
+                        <a class="hover:underline" href=(public(cx, "/help"))>
                             (t!(public_help))
                         </a>
                         <a
-                            class="hidden text-ink-muted hover:text-ink hover:underline lg:block"
+                            class="hidden hover:underline lg:block"
                             href=(public(cx, ""))
                         >
                             (t!(public_about))
                         </a>
-                        <button class="link" type="submit">
+                        <button class="cursor-pointer font-semibold underline underline-offset-2" type="submit">
                             (t!(nav_sign_out))
                         </button>
                     </form>

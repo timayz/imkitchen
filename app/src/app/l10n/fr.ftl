@@ -109,7 +109,7 @@ recipe_delete_confirm = Supprimer la recette
 recipe_deleted = La recette est supprimée.
 recipe_not_deleted = La recette n’a pas été supprimée
 recipe_back = Retour
-recipe_dishes = Dans vos plats :
+recipe_dishes_title = Dans vos plats
 recipe_no_dish = Cette recette n’est dans aucun plat. Une liste générée est tirée de vos plats : faites-en un pour la voir sortir.
 recipe_make_dish = En faire un plat
 recipe_make_dish_new = En faire un nouveau plat
@@ -160,6 +160,8 @@ import_page_too_large = Cette page pèse plus de 4 Mo : elle ne peut pas être i
 
 dishes_meta_title = Plats — imkitchen
 dishes_title = Plats
+dishes_heading_lead = Vos
+dishes_heading_em = plats
 dishes_new = Nouveau plat
 dishes_search_label = Nom d’un plat
 dishes_none = Vous n’avez pas encore de plat. Composez le premier à partir de vos recettes.
@@ -208,6 +210,8 @@ dish_save = Enregistrer le plat
 
 list_meta_title = Cuisine — imkitchen
 list_title = Cuisine
+list_heading_lead = Dans votre
+list_heading_em = cuisine
 list_generate = Générer ma liste
 list_generate_hint = Générer tire vos repas au hasard parmi vos plats, selon vos réglages.
 list_generate_meta_title = Générer ma liste — imkitchen
@@ -252,6 +256,8 @@ pick_more = Seuls les plus récents sont affichés ici : cherchez pour en trouve
 
 groceries_meta_title = Courses — imkitchen
 groceries_title = Courses
+groceries_heading_lead = Vos
+groceries_heading_em = courses
 groceries_text = Les ingrédients de votre liste, additionnés en ce qu’il y a à acheter.
 groceries_none = Votre liste est vide : il n’y a rien à acheter.
 groceries_none_title = Rien à acheter

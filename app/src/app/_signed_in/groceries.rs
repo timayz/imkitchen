@@ -37,10 +37,10 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{StatusCode, error::see_other, href, page, path_param, query_params, route},
-    view::{View, component, view},
+    view::{View, class, component, view},
 };
 
-use super::{Failure, account, asking, failed, fresh, kitchen, tutorial};
+use super::{Failure, account, asking, backdrop, failed, fresh, kitchen, tutorial};
 use crate::aisles::Aisles;
 use crate::api::CommandError;
 use crate::app::{api, db, events, language, t};
@@ -317,18 +317,29 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
 
     Ok(view! {
         // Where the script goes when the list changed under it.
-        <main class="page" data-groceries="" data-changed-at=(changed_at)>
-            <h1 class="h1">(t!(groceries_title))</h1>
-            <p class="small mt-3">(t!(groceries_text))</p>
-            <p class="mt-3">
-                <a class="link text-sm" href=(href!(aisles::show)) data-action="aisles">
+        <main class="page page-wide" data-groceries="" data-changed-at=(changed_at)>
+            backdrop(colour: "")
+            <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                <div>
+                    <h1 class="h1">
+                        (t!(groceries_heading_lead))
+                        " "
+                        <span class="title-em">(t!(groceries_heading_em))</span>
+                    </h1>
+                    <p class="mt-2 max-w-md text-ink-muted">(t!(groceries_text))</p>
+                </div>
+                <a
+                    class=(class!("btn max-sm:w-full", "btn-quiet" if has_aisles))
+                    href=(href!(aisles::show))
+                    data-action="aisles"
+                >
                     if has_aisles {
                         (t!(groceries_aisles))
                     } else {
                         (t!(groceries_sort))
                     }
                 </a>
-            </p>
+            </div>
             if changed {
                 <p
                     class="notice notice-warning mt-6"
@@ -338,7 +349,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     (t!(groceries_changed))
                 </p>
             }
-            <div class="mt-6">failed(failure: failure)</div>
+            <div class="mt-6 empty:hidden">failed(failure: failure)</div>
             // Said by the script, when a command it sent was not done.
             <p
                 class="notice notice-error mt-6"
@@ -350,6 +361,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             </p>
             if total == 0 {
                 <div class="state mt-8" data-empty="">
+                    <span class="blob blob-lime -top-10 -right-10 size-40" aria-hidden="true"></span>
                     <h2 class="state-title">(t!(groceries_none_title))</h2>
                     <p class="state-text">(t!(groceries_none))</p>
                     <p class="mt-2">
@@ -359,9 +371,9 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             } else {
                 // How far along the shop is, which the script keeps up
                 // with what is said.
-                <div class="mt-8">
-                    <p class="flex items-baseline justify-between gap-3" aria-live="polite">
-                        <span class="eyebrow tabular-nums">
+                <div class="mt-8 max-w-md">
+                    <p class="flex items-baseline justify-between gap-3 text-sm" aria-live="polite">
+                        <span class="text-ink-muted tabular-nums">
                             <span data-groceries-checked="">(checked)</span>
                             " / "
                             (total)
@@ -369,7 +381,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             (t!(groceries_in_basket))
                         </span>
                         <span
-                            class="text-sm font-semibold text-done"
+                            class="font-semibold text-done"
                             data-groceries-done=""
                             hidden=((checked < total).then_some(""))
                         >
@@ -377,7 +389,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                         </span>
                     </p>
                     <progress
-                        class="meter mt-2"
+                        class="meter mt-1"
                         max=(total)
                         value=(checked)
                         aria-hidden="true"
@@ -385,13 +397,31 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     ></progress>
                 </div>
             }
-            <div data-items=(total)>
+            // An aisle a card, one beside the other where there is room;
+            // without aisles, one list that keeps a line readable.
+            <div
+                class=(class!(
+                    "mt-6 grid items-start gap-4 sm:gap-6",
+                    "sm:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]" if has_aisles,
+                    "max-w-xl" if !has_aisles,
+                ))
+                data-items=(total)
+            >
             for group in groups {
-            <section class="mt-4" data-aisle=(group.id.as_str())>
+            // What is in no aisle is set into the page: it waits to be
+            // put in one.
+            <section
+                class=(class!(
+                    "rounded-md px-4 pt-4 pb-1",
+                    "bg-surface shadow-md" if !(has_aisles && group.id.is_empty()),
+                    "bg-sunken" if has_aisles && group.id.is_empty(),
+                ))
+                data-aisle=(group.id.as_str())
+            >
             if let Some(name) = group.name {
-                <h2 class="eyebrow mt-6">(name)</h2>
+                <h2 class="px-1 pb-2 font-serif text-xl font-normal wrap-break-word">(name)</h2>
             }
-            <ul class="card mt-2 divide-y divide-line overflow-hidden">
+            <ul class="divide-y divide-line">
                 for row in group.rows {
                     <li
                         class="flex items-stretch"
@@ -411,23 +441,26 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                             // the thumb of the hand that holds the phone,
                             // a basket in the other.
                             <button
-                                class="group flex min-h-16 w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-sunken aria-checked:bg-sunken"
+                                class="group flex min-h-13 w-full cursor-pointer items-center gap-3 px-1 py-2 text-left"
                                 type="submit"
                                 role="checkbox"
                                 aria-checked=(row.checked.to_string())
                             >
                                 <span
-                                    class="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-base font-semibold text-on-tomato group-aria-checked:border-tomato group-aria-checked:bg-tomato"
+                                    class="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-xs font-bold text-on-tomato group-hover:border-tomato group-aria-checked:border-tomato group-aria-checked:bg-tomato"
                                     aria-hidden="true"
                                 >
                                     <span class="invisible group-aria-checked:visible">"✓"</span>
                                 </span>
-                                <span class="min-w-0 flex-1 text-xl wrap-break-word group-aria-checked:text-ink-muted group-aria-checked:line-through">
-                                    (row.name)
+                                <span class="min-w-0 flex-1 wrap-break-word group-aria-checked:text-ink-muted">
+                                    <span class="group-aria-checked:line-through">(row.name)</span>
+                                    <span class="hidden text-xs group-aria-checked:block" aria-hidden="true">
+                                        (t!(groceries_in_basket))
+                                    </span>
                                 </span>
                                 <span class="shrink-0 text-right group-aria-checked:text-ink-muted">
                                     if let Some(amount) = row.amount {
-                                        <span class="text-lg font-semibold tabular-nums" data-amount=(amount.as_str())>
+                                        <span class="font-semibold tabular-nums" data-amount=(amount.as_str())>
                                             (amount.as_str())
                                         </span>
                                     }
@@ -444,7 +477,7 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                         </form>
                         if let Some(place) = row.place {
                             <a
-                                class="flex w-12 shrink-0 items-center justify-center border-l border-line text-lg text-ink-muted hover:bg-sunken"
+                                class="flex w-11 shrink-0 items-center justify-center text-lg text-ink-muted hover:text-ink"
                                 href=(place)
                                 aria-label=(row.place_label)
                                 data-action="place"

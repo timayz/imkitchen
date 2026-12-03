@@ -1528,6 +1528,29 @@ async fn a_service_worker_keeps_what_was_read_for_one_user_alone() {
     api.shutdown().await;
 }
 
+/// Whether the title of `page` names the screen `name`: a screen that
+/// lists says it within a few words ("In your kitchen"), the word that
+/// matters in a `<span>` of its own.
+fn titled(page: &str, name: &str) -> bool {
+    let Some(from) = page.find("<h1") else {
+        return false;
+    };
+    let Some(to) = page[from..].find("</h1>") else {
+        return false;
+    };
+    let mut title = String::new();
+    let mut tag = false;
+    for c in page[from..from + to].chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            c if !tag => title.push(c),
+            _ => {}
+        }
+    }
+    title.trim().to_lowercase().ends_with(&name.to_lowercase())
+}
+
 /// The link of the navigation to `address`, or the first after it, when
 /// the page has one: the name of app, before it, leads to the kitchen too.
 fn link<'a>(page: &'a str, address: &str) -> Option<&'a str> {
@@ -1562,7 +1585,7 @@ async fn the_home_leads_to_the_kitchen_which_is_read_from_what_app_followed() {
         page.starts_with("<!DOCTYPE html><html lang=\"en\""),
         "{page}"
     );
-    assert!(page.contains(">Kitchen</h1>"), "{page}");
+    assert!(titled(&page, "Kitchen"), "{page}");
     // The recipes app followed are someone else's: the kitchen shows none
     // of them, nor how many they are.
     assert!(page.contains("data-empty=\"\""), "{page}");
@@ -1618,7 +1641,7 @@ async fn every_screen_is_reached_from_every_other() {
             page.contains(&format!("<title>{name} — imkitchen</title>")),
             "{page}"
         );
-        assert!(page.contains(&format!(">{name}</h1>")), "{page}");
+        assert!(titled(&page, name), "{page}");
         // Every screen is a link away, and the one being read says so.
         for (other, name, _) in SCREENS {
             let link = link(&page, other).unwrap_or_else(|| panic!("no {other} in {page}"));
@@ -1647,7 +1670,7 @@ async fn the_pages_are_read_in_the_language_of_the_browser() {
     reader.language = "fr-FR,fr;q=0.9,en;q=0.8".to_owned();
     let page = reader.get(&router, KITCHEN).await.body;
     assert!(page.contains("<html lang=\"fr\""), "{page}");
-    assert!(page.contains(">Cuisine</h1>"), "{page}");
+    assert!(titled(&page, "Cuisine"), "{page}");
     assert!(page.contains("Rien n’est encore prévu"), "{page}");
     for (address, _, name) in SCREENS {
         let link = link(&page, address).unwrap();
@@ -1657,14 +1680,14 @@ async fn the_pages_are_read_in_the_language_of_the_browser() {
             status, body: page, ..
         } = reader.get(&router, address).await;
         assert_eq!(status, StatusCode::OK, "{address}");
-        assert!(page.contains(&format!(">{name}</h1>")), "{page}");
+        assert!(titled(&page, name), "{page}");
     }
 
     // English when app speaks none of the languages the browser reads.
     reader.language = "de".to_owned();
     let page = reader.get(&router, KITCHEN).await.body;
     assert!(page.contains("<html lang=\"en\""), "{page}");
-    assert!(page.contains(">Kitchen</h1>"), "{page}");
+    assert!(titled(&page, "Kitchen"), "{page}");
 
     app.stop().await;
     api.shutdown().await;
@@ -1942,7 +1965,7 @@ async fn a_visitor_registers_and_stays_signed_in() {
     // The pages are hers to read.
     let page = alice.get(&router, KITCHEN).await;
     assert_eq!(page.status, StatusCode::OK);
-    assert!(page.body.contains(">Cuisine</h1>"), "{}", page.body);
+    assert!(titled(&page.body, "Cuisine"), "{}", page.body);
     assert!(
         page.body.contains("data-account=\"alice@example.com\""),
         "{}",
@@ -4383,7 +4406,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
     assert!(!tag(&page, "<option value=\"\"").contains("selected"));
     // Every page, the navigation with it, and what the api refuses.
     let page = cook.get(&router, RECIPES).await.body;
-    assert!(page.contains(">Plats</h1>"), "{page}");
+    assert!(titled(&page, "Plats"), "{page}");
     assert!(link(&page, DISHES).unwrap().ends_with(">Plats"), "{page}");
     let page = cook.post(&router, "/settings/list", &refused).await.body;
     assert!(
@@ -4403,7 +4426,7 @@ async fn a_user_sets_how_their_list_is_generated_and_the_language_they_read() {
             page.contains("<html lang=\"fr\"")
         })
         .await;
-    assert!(page.contains(">Cuisine</h1>"), "{page}");
+    assert!(titled(&page, "Cuisine"), "{page}");
 
     // A language the api does not speak is refused, and nothing changes.
     let Answer {
