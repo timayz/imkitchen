@@ -256,13 +256,13 @@ enum Shown<'a> {
 /// of the design (`design/tokens.toml`). A mail client loads no font, so a
 /// family stands for what follows it.
 struct Look {
-    paper: Color,
+    ground: Color,
     surface: Color,
     sunken: Color,
     line: Color,
     ink: Color,
     ink_muted: Color,
-    accent: Color,
+    tomato: Color,
     serif: String,
     sans: String,
     radius: u16,
@@ -293,13 +293,13 @@ static LOOK: LazyLock<Look> = LazyLock::new(|| {
             .join(", ")
     };
     Look {
-        paper: color("paper"),
+        ground: color("ground"),
         surface: color("surface"),
         sunken: color("sunken"),
         line: color("line"),
         ink: color("ink"),
         ink_muted: color("ink-muted"),
-        accent: color("accent"),
+        tomato: color("tomato"),
         serif: font("serif"),
         sans: font("sans"),
         radius: *tokens
@@ -312,13 +312,13 @@ static LOOK: LazyLock<Look> = LazyLock::new(|| {
 /// The HTML of a mail: every style is on its element, as mail clients ask.
 fn html(locale: Locale, subject: &str, lead: &str, shown: Shown<'_>, note: &str) -> String {
     let Look {
-        paper,
+        ground,
         surface,
         sunken,
         line,
         ink,
         ink_muted,
-        accent,
+        tomato,
         serif,
         sans,
         radius,
@@ -343,9 +343,9 @@ fn html(locale: Locale, subject: &str, lead: &str, shown: Shown<'_>, note: &str)
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{subject}</title>
 </head>
-<body style="margin:0;padding:24px 16px;background:{paper};color:{ink};font-family:{sans}">
+<body style="margin:0;padding:24px 16px;background:{ground};color:{ink};font-family:{sans}">
 <div style="max-width:480px;margin:0 auto;padding:32px 24px;background:{surface};border:1px solid {line};border-radius:{radius}px">
-<p style="margin:0 0 24px;font-family:{serif};font-size:20px;line-height:28px;font-weight:600;color:{accent}">imkitchen</p>
+<p style="margin:0 0 24px;font-family:{serif};font-size:20px;line-height:28px;font-weight:400;color:{tomato}">imkitchen</p>
 <p style="margin:0 0 16px;font-size:16px;line-height:24px">{lead}</p>
 {shown}
 <p style="margin:0;font-size:14px;line-height:20px;color:{ink_muted}">{note}</p>
