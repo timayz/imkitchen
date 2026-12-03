@@ -18,9 +18,13 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/mobile.yaml"
+  # On alpha too, where the pull requests are merged: a pull request reads
+  # the caches of its base branch and of no other pull request, and without
+  # a run there each one saved the npm cache again for itself.
   push:
     branches:
       - main
+      - alpha
     paths:
       - "mobile/**"
       - ".github/workflows/mobile.yaml"
