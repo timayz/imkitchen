@@ -252,30 +252,49 @@ enum Shown<'a> {
     Message(&'a str),
 }
 
-/// What the HTML of a mail is drawn with: the light colours and the fonts
-/// of the design (`design/tokens.toml`). A mail client loads no font, so a
-/// family stands for what follows it.
-struct Look {
+/// The colours a mail is drawn with, in light or in dark.
+struct Palette {
     ground: Color,
     surface: Color,
-    sunken: Color,
-    line: Color,
+    quiet: Color,
+    sun_soft: Color,
     ink: Color,
     ink_muted: Color,
     tomato: Color,
+}
+
+/// What the HTML of a mail is drawn with: the colours, the fonts and the
+/// corners of the design (`design/tokens.toml`). A mail client loads no
+/// font, so a family stands for what follows it.
+struct Look {
+    light: Palette,
+    /// For a mail client that follows the system: the others draw the
+    /// light colours, or darken them their own way.
+    dark: Palette,
     serif: String,
     sans: String,
+    /// The corners of what is set apart in the card, and of the card.
     radius: u16,
+    radius_card: u16,
 }
 
 static LOOK: LazyLock<Look> = LazyLock::new(|| {
     let tokens = Tokens::load();
-    let color = |name: &str| {
-        *tokens
-            .color
-            .light
-            .get(name)
-            .unwrap_or_else(|| panic!("no colour `{name}` in the design"))
+    let palette = |colors: &imkitchen_design::Entries<Color>| {
+        let color = |name: &str| {
+            *colors
+                .get(name)
+                .unwrap_or_else(|| panic!("no colour `{name}` in the design"))
+        };
+        Palette {
+            ground: color("ground"),
+            surface: color("surface"),
+            quiet: color("quiet"),
+            sun_soft: color("sun-soft"),
+            ink: color("ink"),
+            ink_muted: color("ink-muted"),
+            tomato: color("tomato"),
+        }
     };
     let font = |name: &str| {
         let font = tokens
@@ -292,64 +311,128 @@ static LOOK: LazyLock<Look> = LazyLock::new(|| {
             .collect::<Vec<_>>()
             .join(", ")
     };
+    let radius = |name: &str| {
+        *tokens
+            .radius
+            .get(name)
+            .unwrap_or_else(|| panic!("no radius `{name}` in the design"))
+    };
     Look {
-        ground: color("ground"),
-        surface: color("surface"),
-        sunken: color("sunken"),
-        line: color("line"),
-        ink: color("ink"),
-        ink_muted: color("ink-muted"),
-        tomato: color("tomato"),
+        light: palette(&tokens.color.light),
+        dark: palette(&tokens.color.dark),
         serif: font("serif"),
         sans: font("sans"),
-        radius: *tokens
-            .radius
-            .get("md")
-            .expect("no radius `md` in the design"),
+        radius: radius("md"),
+        radius_card: radius("lg"),
     }
 });
 
-/// The HTML of a mail: every style is on its element, as mail clients ask.
+/// The HTML of a mail: the name of imkitchen, a card with no edge that
+/// holds what the mail says, and a line about imkitchen under it.
+///
+/// Laid out with tables and every style on its element, as mail clients
+/// ask. The dark colours are in the one stylesheet a mail has, by class:
+/// a client that reads none keeps the light ones.
 fn html(locale: Locale, subject: &str, lead: &str, shown: Shown<'_>, note: &str) -> String {
     let Look {
-        ground,
-        surface,
-        sunken,
-        line,
-        ink,
-        ink_muted,
-        tomato,
+        light,
+        dark,
         serif,
         sans,
         radius,
+        radius_card,
     } = &*LOOK;
+    let Palette {
+        ground,
+        surface,
+        quiet,
+        sun_soft,
+        ink,
+        ink_muted,
+        tomato,
+    } = light;
     let lang = locale.as_str();
     let (subject, lead, note) = (escape(subject), escape(lead), escape(note));
-    let shown = match shown {
-        Shown::Code(code) => format!(
-            r#"<p style="margin:0 0 24px;padding:16px;background:{sunken};border-radius:{radius}px;font-family:ui-monospace, Menlo, Consolas, monospace;font-size:32px;line-height:40px;font-weight:600;letter-spacing:0.2em;text-align:center">{}</p>"#,
-            escape(code)
+    let tagline = escape(
+        &locale
+            .sentence("mails.tagline")
+            .expect("api/locales words every mail"),
+    );
+    // A code is what its mail is for: its sentence is a title, and the
+    // code is on the tint of the sun, large enough to read at a glance. A
+    // message is read: its sentence says who wrote, in the text.
+    let (lead, shown) = match shown {
+        Shown::Code(code) => (
+            format!(
+                r#"<p class="ik-ink" style="margin:0 0 20px;font-family:{serif};font-size:24px;line-height:30px;font-weight:400;color:{ink}">{lead}</p>"#
+            ),
+            format!(
+                r#"<p class="ik-code" style="margin:0 0 24px;padding:20px 16px;background:{sun_soft};border-radius:{radius}px;font-size:36px;line-height:44px;font-weight:700;letter-spacing:0.12em;text-align:center;color:{ink}">{}</p>"#,
+                escape(code)
+            ),
         ),
-        Shown::Message(message) => format!(
-            r#"<p style="margin:0 0 24px;padding:16px;background:{sunken};border-radius:{radius}px;font-size:16px;line-height:24px">{}</p>"#,
-            escape(message).replace('\n', "<br>\n")
+        Shown::Message(message) => (
+            format!(
+                r#"<p class="ik-ink" style="margin:0 0 16px;font-size:17px;line-height:26px;color:{ink}">{lead}</p>"#
+            ),
+            format!(
+                r#"<p class="ik-message" style="margin:0 0 24px;padding:16px 20px;background:{quiet};border-radius:{radius}px;font-size:17px;line-height:26px;color:{ink}">{}</p>"#,
+                escape(message).replace('\n', "<br>\n")
+            ),
         ),
     };
+    let Palette {
+        ground: dark_ground,
+        surface: dark_surface,
+        quiet: dark_quiet,
+        sun_soft: dark_sun_soft,
+        ink: dark_ink,
+        ink_muted: dark_ink_muted,
+        tomato: dark_tomato,
+    } = dark;
     format!(
         r#"<!doctype html>
 <html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>{subject}</title>
+<style>
+@media (prefers-color-scheme: dark) {{
+.ik-ground {{ background: {dark_ground} !important; }}
+.ik-card {{ background: {dark_surface} !important; }}
+.ik-ink {{ color: {dark_ink} !important; }}
+.ik-muted {{ color: {dark_ink_muted} !important; }}
+.ik-brand {{ color: {dark_tomato} !important; }}
+.ik-code {{ background: {dark_sun_soft} !important; color: {dark_ink} !important; }}
+.ik-message {{ background: {dark_quiet} !important; color: {dark_ink} !important; }}
+}}
+</style>
 </head>
-<body style="margin:0;padding:24px 16px;background:{ground};color:{ink};font-family:{sans}">
-<div style="max-width:480px;margin:0 auto;padding:32px 24px;background:{surface};border:1px solid {line};border-radius:{radius}px">
-<p style="margin:0 0 24px;font-family:{serif};font-size:20px;line-height:28px;font-weight:400;color:{tomato}">imkitchen</p>
-<p style="margin:0 0 16px;font-size:16px;line-height:24px">{lead}</p>
+<body class="ik-ground" style="margin:0;padding:0;background:{ground};font-family:{sans}">
+<table role="presentation" class="ik-ground" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{ground}">
+<tr>
+<td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px">
+<tr>
+<td class="ik-brand" style="padding:0 8px 20px;font-family:{serif};font-size:26px;line-height:32px;font-weight:400;color:{tomato}">imkitchen</td>
+</tr>
+<tr>
+<td class="ik-card" style="padding:32px 24px;background:{surface};border-radius:{radius_card}px;font-family:{sans}">
+{lead}
 {shown}
-<p style="margin:0;font-size:14px;line-height:20px;color:{ink_muted}">{note}</p>
-</div>
+<p class="ik-muted" style="margin:0;font-size:15px;line-height:22px;color:{ink_muted}">{note}</p>
+</td>
+</tr>
+<tr>
+<td class="ik-muted" style="padding:20px 8px 0;font-family:{sans};font-size:13px;line-height:18px;color:{ink_muted}">imkitchen · {tagline}</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
 </body>
 </html>
 "#
@@ -528,6 +611,41 @@ mod tests {
         subjects.sort();
         subjects.dedup();
         assert_eq!(subjects.len(), said, "a subject of its own each");
+    }
+
+    #[test]
+    fn a_mail_is_drawn_with_the_design_in_light_and_in_dark() {
+        let tokens = Tokens::load();
+        let color = |colors: &imkitchen_design::Entries<Color>, name: &str| {
+            colors.get(name).unwrap().to_string()
+        };
+        let code = Written::of(&mail(ChallengePurpose::SignIn, Some("fr"))).html;
+        let message = Written::contact(&contact("en")).html;
+        for html in [&code, &message] {
+            // The light colours on the elements, the dark ones in the one
+            // stylesheet, for a client that follows the system.
+            let ground = color(&tokens.color.light, "ground");
+            assert!(html.contains(&format!("background:{ground}")), "{html}");
+            let (_, dark) = html.split_once("prefers-color-scheme: dark").unwrap();
+            let (dark, _) = dark.split_once("</style>").unwrap();
+            for name in ["ground", "surface", "ink", "ink-muted", "tomato"] {
+                let named = color(&tokens.color.dark, name);
+                assert!(dark.contains(&named), "{name} in {dark}");
+            }
+            assert!(html.contains(r#"<meta name="color-scheme" content="light dark">"#));
+        }
+        // A code on the tint of the sun, and under the card what imkitchen
+        // is, in the language of the mail.
+        let sun = color(&tokens.color.light, "sun-soft");
+        assert!(code.contains(&format!("background:{sun}")), "{code}");
+        assert!(
+            code.contains("imkitchen · Votre livre de cuisine"),
+            "{code}"
+        );
+        assert!(
+            message.contains("imkitchen · Your own cookbook"),
+            "{message}"
+        );
     }
 
     #[test]

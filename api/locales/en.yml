@@ -78,6 +78,7 @@ fields:
   exclusive: A meal is a recipe or a plat, not both.
 
 mails:
+  tagline: Your own cookbook, from the recipe to the groceries.
   code:
     register:
       subject: Your imkitchen code to create your account

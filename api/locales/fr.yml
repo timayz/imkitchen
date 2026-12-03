@@ -75,6 +75,7 @@ fields:
   exclusive: Un repas est une recette ou un plat, pas les deux.
 
 mails:
+  tagline: Votre livre de cuisine, de la recette aux courses.
   code:
     register:
       subject: Votre code imkitchen pour créer votre compte
