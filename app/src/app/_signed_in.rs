@@ -505,8 +505,12 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     <a class="brand" href=(brand) aria-label=(t!(nav_home))>
                         "imkitchen"
                     </a>
+                    // Between a phone and a desk, the screens take a line
+                    // of their own under the name: beside it, the line
+                    // would break where a language is longer.
+                    <div class="hidden basis-full sm:max-lg:order-last sm:max-lg:block" aria-hidden="true"></div>
                     <nav
-                        class="nav fixed inset-x-5 bottom-5 z-10 sm:static"
+                        class="nav fixed inset-x-5 bottom-5 z-10 sm:static sm:max-lg:order-last sm:max-lg:mr-auto"
                         aria-label=(t!(nav_screens))
                     >
                         for screen in screens {
@@ -520,15 +524,18 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         }
                     </nav>
                     // Who is signed in, and the way out, at the end of the
-                    // line: the address where there is room for it. In the
+                    // line. The line is no wider on a wider screen: the
+                    // address is said, not shown (the settings show it),
+                    // and the way to the public pages shows only where
+                    // the line holds it in every language. In the
                     // ink, which is read over the shape a screen draws
                     // behind its title.
                     <form
-                        class="ml-auto flex min-w-0 items-center gap-4 text-sm"
+                        class="ml-auto flex min-w-0 items-center gap-4 text-sm whitespace-nowrap"
                         method="post"
                         action=(href!(auth::sign_out))
                     >
-                        <p class="hidden truncate lg:block" data-account=(email.as_str())>
+                        <p class="sr-only" data-account=(email.as_str())>
                             (email.as_str())
                         </p>
                         // The public pages: www's, where it answers a signed-in
@@ -537,7 +544,7 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             (t!(public_help))
                         </a>
                         <a
-                            class="hidden hover:underline lg:block"
+                            class="hidden hover:underline xl:block"
                             href=(public(cx, ""))
                         >
                             (t!(public_about))
