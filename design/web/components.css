@@ -22,7 +22,7 @@
 
   /* What the keyboard is on has to be seen, on any surface. */
   :focus-visible {
-    outline: 2px solid var(--color-tomato);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 
@@ -37,14 +37,14 @@
   }
 
   ::file-selector-button {
-    @apply mr-3 cursor-pointer rounded-sm border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink;
+    @apply mr-3 cursor-pointer rounded-full border-0 bg-quiet px-4 py-2 text-sm font-semibold text-ink;
   }
 }
 
 @layer components {
   /* The name of the product, where a page starts. */
   .brand {
-    @apply font-serif text-xl font-normal tracking-tight text-ink;
+    @apply font-serif text-2xl font-normal tracking-tight text-tomato;
   }
 
   /* The body of a page: a column that keeps a line of text readable. */
@@ -52,9 +52,14 @@
     @apply mx-auto w-full max-w-3xl px-4 py-8 md:px-8 md:py-12;
   }
 
-  /* Titles are set in the serif, tight. */
+  /* Titles are set in the serif, tight. The words of a title that matter
+     are in the tomato: `title-em` around them. */
   .h1 {
     @apply font-serif text-3xl font-normal tracking-tight text-ink md:text-4xl;
+  }
+
+  .title-em {
+    @apply text-tomato;
   }
 
   /* The title of a part of a page. */
@@ -75,89 +80,165 @@
   /* What names what follows, above it: a part of a card, the step being
      read. */
   .eyebrow {
-    @apply text-sm font-semibold text-tomato;
+    @apply text-sm font-semibold text-tomato-strong;
   }
 
   /* A link within a text is told by more than its colour. */
   .link {
-    @apply cursor-pointer font-medium text-tomato underline underline-offset-2 hover:text-tomato-strong;
+    @apply cursor-pointer font-semibold text-tomato underline underline-offset-2 hover:text-tomato-strong;
   }
 
-  /* What acts: the tomato. `btn-quiet` for what a page offers beside it,
-     `btn-danger` for what cannot be taken back. */
+  /* What acts is a pill with no edge. The main action of a page is in the
+     ink; `btn-quiet` for what a page offers beside it, `btn-sun` for what
+     starts or follows the cooking, `btn-danger` for what cannot be taken
+     back. */
   .btn {
-    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md bg-tomato px-5 py-2 text-center text-base font-semibold text-on-tomato transition-colors hover:bg-tomato-strong disabled:cursor-default disabled:opacity-50;
+    @apply inline-flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-ink px-6 py-2 text-center text-base font-semibold text-ground no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .btn-quiet {
-    @apply border border-line-strong bg-surface text-ink hover:border-ink hover:bg-surface;
+    @apply bg-quiet text-ink;
+  }
+
+  .btn-sun {
+    @apply bg-sun text-on-sun;
   }
 
   .btn-danger {
-    @apply bg-danger text-ground hover:bg-danger hover:opacity-90;
+    @apply bg-danger-soft text-danger;
   }
 
   .btn-sm {
-    @apply min-h-9 rounded-sm px-3 py-1 text-sm;
+    @apply min-h-10 px-4 py-1 text-sm;
   }
 
   /* A field: its name, the control, then what is said of it. The edge of a
      control has to be seen: the strong line. */
   .label {
-    @apply mb-2 block text-sm font-semibold text-ink;
+    @apply mb-1 block pl-1 text-sm font-semibold text-ink;
   }
 
   .input {
-    @apply block min-h-12 w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-base text-ink placeholder:text-ink-muted;
+    @apply block min-h-13 w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-base text-ink placeholder:text-ink-muted;
+    border-width: 1.5px;
   }
 
   .input[aria-invalid="true"] {
-    @apply border-danger;
+    @apply border-2 border-danger;
   }
 
   .field-error {
-    @apply mt-2 text-sm text-danger;
+    @apply mt-1 pl-1 text-xs font-semibold text-danger;
   }
 
-  /* What a page says of what was just asked: done, to look at, or refused. */
+  /* What a page says of what was just asked: done, to look at, or refused.
+     The tint says which, and so does its first word, in `notice-word`. */
   .notice {
-    @apply rounded-md px-4 py-3 text-base;
+    @apply rounded-md bg-tomato-soft px-4 py-3 text-sm text-ink;
+  }
+
+  .notice-word {
+    @apply font-semibold text-tomato-strong;
   }
 
   .notice-done {
-    @apply bg-done-soft text-done;
+    @apply bg-done-soft;
+  }
+
+  .notice-done .notice-word {
+    @apply text-done;
   }
 
   .notice-warning {
-    @apply bg-sun-soft text-sun-ink;
+    @apply bg-sun-soft;
+  }
+
+  .notice-warning .notice-word {
+    @apply text-sun-ink;
   }
 
   .notice-error {
-    @apply bg-danger-soft text-danger;
+    @apply bg-danger-soft;
   }
 
-  /* What is laid on the page. */
+  .notice-error .notice-word {
+    @apply text-danger;
+  }
+
+  /* What is lifted off the page: its shadow says so, no edge does. */
   .card {
-    @apply rounded-lg border border-line bg-surface;
+    @apply rounded-md bg-surface shadow-md;
   }
 
-  /* What shows where there is nothing yet. */
+  /* What shows where there is nothing yet: set into the page. */
   .empty {
-    @apply rounded-lg border border-line px-5 py-8 text-center text-ink-muted;
+    @apply rounded-lg bg-sunken px-6 py-8 text-ink-muted;
   }
 
   /* The same with a title and a way out of it: a list with nothing in it
-     yet, a page that is not there, a thing that could not be read. */
+     yet, a page that is not there, a thing that could not be read. A blob
+     may sit behind what it says. */
   .state {
-    @apply flex flex-col items-center gap-3 rounded-lg border border-line px-5 py-10 text-center;
+    @apply relative flex flex-col items-start gap-3 overflow-hidden rounded-lg bg-sunken p-8;
+  }
+
+  .state > :not(.blob) {
+    @apply relative;
   }
 
   .state-title {
-    @apply font-serif text-xl font-normal text-ink;
+    @apply font-serif text-2xl font-normal text-balance text-ink;
   }
 
   .state-text {
-    @apply max-w-md text-ink-muted;
+    @apply max-w-md text-ink;
+  }
+
+  /* A shape of colour behind a title or in place of a photo: it says
+     nothing, and is placed and sized where it is used. */
+  .blob {
+    @apply pointer-events-none absolute bg-blob-peach;
+    border-radius: 58% 42% 55% 45% / 48% 56% 44% 52%;
+  }
+
+  .blob-lilac {
+    @apply bg-blob-lilac;
+    border-radius: 46% 54% 42% 58% / 55% 44% 56% 45%;
+  }
+
+  .blob-lime {
+    @apply bg-blob-lime;
+    border-radius: 52% 48% 60% 40% / 42% 58% 42% 58%;
+  }
+
+  .blob-sun {
+    @apply bg-sun;
+    border-radius: 50%;
+  }
+
+  /* A word or two beside a thing: what it is, the state it is in. */
+  .chip {
+    @apply inline-flex min-h-7 items-center rounded-full bg-tomato-soft px-3 text-xs font-semibold whitespace-nowrap text-tomato-strong;
+  }
+
+  .chip-quiet {
+    @apply bg-quiet text-ink-muted;
+  }
+
+  .chip-sun {
+    @apply bg-sun text-on-sun;
+  }
+
+  .chip-done {
+    @apply bg-done-soft text-done;
+  }
+
+  .chip-warning {
+    @apply bg-sun-soft text-sun-ink;
+  }
+
+  .chip-danger {
+    @apply bg-danger-soft text-danger;
   }
 
   /* How much of what, beside the step that uses it. */
@@ -184,21 +265,35 @@
 
   /* What can be opened to do what cannot be taken back. */
   .disclosure {
-    @apply rounded-md border border-line-strong bg-surface px-4 py-3;
+    @apply rounded-md bg-surface px-4 py-3 shadow-sm;
   }
 
   .disclosure > summary {
     @apply cursor-pointer font-semibold text-danger;
   }
 
+  /* The screens of an application: a pill lifted off the page, the screen
+     being read filled with the tomato. */
+  .nav {
+    @apply flex gap-1 rounded-full bg-surface p-2 shadow-lg;
+  }
+
+  .nav-item {
+    @apply flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-muted no-underline hover:text-ink sm:flex-none sm:px-5;
+  }
+
+  .nav-item[aria-current="page"] {
+    @apply bg-tomato text-on-tomato hover:text-on-tomato;
+  }
+
   /* A choice among the ways a list is read: the one being read is told by
      more than its colour. */
   .tab {
-    @apply rounded-full border border-line-strong px-3 py-1 text-sm text-ink hover:border-ink;
+    @apply inline-flex min-h-9 items-center rounded-full bg-quiet px-4 text-sm font-semibold text-ink-muted no-underline hover:text-ink;
   }
 
   .tab-current {
-    @apply border-tomato bg-tomato-soft font-semibold text-tomato-strong;
+    @apply bg-ink text-ground hover:text-ground;
   }
 
   /* Facts, each under its name. */
@@ -210,36 +305,40 @@
     @apply text-ink-muted;
   }
 
-  /* A list as a table. On a phone it is wider than the page: `table-scroll`
-     around it lets it be read sideways. */
+  /* A list as a table, on a surface of its own. On a phone it is wider
+     than the page: `table-scroll` around it lets it be read sideways. */
   .table-scroll {
-    @apply overflow-x-auto;
+    @apply overflow-x-auto rounded-sm bg-surface shadow-md;
   }
 
   .table {
-    @apply w-full border-collapse text-left text-sm;
+    @apply w-full border-collapse text-left text-sm tabular-nums;
   }
 
   .table th {
-    @apply border-b border-line-strong px-3 py-2 font-medium whitespace-nowrap text-ink-muted;
+    @apply border-b border-line px-4 py-3 text-xs font-semibold whitespace-nowrap text-ink-muted;
   }
 
   .table td {
-    @apply border-b border-line px-3 py-2 align-top;
+    @apply border-b border-line px-4 py-3 align-top;
+  }
+
+  .table tr:last-child td {
+    @apply border-b-0;
   }
 
   /* Admin is read at a desk: its controls are lower, its text smaller, so
      more of a table or a form is seen at once. */
   .dense .btn {
-    @apply min-h-10 rounded-sm px-4 text-sm;
+    @apply min-h-10 px-5 text-sm;
   }
 
   .dense .input {
     @apply min-h-10 rounded-sm px-3 py-2 text-sm;
   }
 
-  .dense .notice {
-    @apply text-sm;
+  .dense .chip {
+    @apply min-h-6;
   }
 
   .dense .page {
