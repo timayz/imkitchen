@@ -352,17 +352,17 @@ pub(crate) async fn pager(
 ) -> Result<impl View> {
     Ok(view! {
         <nav
-            class="mt-6 flex items-center justify-between text-sm text-ink-muted"
+            class="mt-4 flex items-center justify-between gap-3 text-sm text-ink-muted"
             aria-label="Pages"
             data-total=(pages.total)
         >
             <p>(pages.total) " in all · page " (pages.page) " of " (pages.pages)</p>
-            <p class="flex gap-4">
+            <p class="flex gap-2">
                 if let Some(previous) = previous {
-                    <a class="link" href=(previous) rel="prev">"Previous"</a>
+                    <a class="btn btn-quiet btn-sm" href=(previous) rel="prev">"Previous"</a>
                 }
                 if let Some(next) = next {
-                    <a class="link" href=(next) rel="next">"Next"</a>
+                    <a class="btn btn-quiet btn-sm" href=(next) rel="next">"Next"</a>
                 }
             </p>
         </nav>
@@ -381,7 +381,7 @@ pub(crate) async fn search(
     kept: Vec<(&'static str, String)>,
 ) -> Result<impl View> {
     Ok(view! {
-        <form class="mt-6 flex gap-2" method="get" action=(action) role="search">
+        <form class="mt-4 flex gap-2" method="get" action=(action) role="search">
             for (name, value) in kept {
                 <input type="hidden" name=(name) value=(value)>
             }
@@ -425,33 +425,49 @@ async fn signed_in(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         (href!(messages::list).resolve(cx), "Messages"),
     ]
     .map(|(address, name)| (current(&address), address, name));
+    let open = read(crate::messages::count(db(cx), crate::messages::Status::Open).await)?;
 
     Ok(view! {
+        // One line: the name, the sections, who is signed in and the way
+        // out. The section being read is filled with the tomato.
         <header class="border-b border-line bg-surface">
-            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 md:px-8">
-                <a class="brand" href=(href!(dashboard))>
-                    "imkitchen admin"
+            <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-8">
+                <a class="inline-flex items-baseline gap-2" href=(href!(dashboard)) aria-label="imkitchen admin">
+                    <span class="font-serif text-xl font-normal text-tomato">"imkitchen"</span>
+                    <span class="text-xs font-semibold text-ink-muted">"admin"</span>
                 </a>
-                <div class="flex items-center gap-4 text-sm">
-                    <span class="text-ink-muted" data-account=(account.email.as_str())>
+                // Under the name where they do not fit beside it.
+                <nav
+                    class="order-last flex basis-full flex-wrap gap-1 text-sm font-semibold lg:order-none lg:flex-1 lg:basis-auto"
+                    aria-label="Sections"
+                >
+                    for (current, address, name) in sections {
+                        <a
+                            class=(class!(
+                                "inline-flex min-h-9 items-center gap-2 rounded-full px-3",
+                                "bg-tomato text-on-tomato" if current,
+                                "text-ink-muted hover:text-ink" if !current,
+                            ))
+                            aria-current=(current.then_some("page"))
+                            href=(address)
+                        >
+                            (name)
+                            // How many messages wait for an answer.
+                            if name == "Messages" && open > 0 {
+                                <span class="chip chip-quiet min-h-5 px-2 tabular-nums" data-open=(open)>(open)</span>
+                            }
+                        </a>
+                    }
+                </nav>
+                <div class="ml-auto flex items-center gap-4 text-sm">
+                    <span class="text-ink-muted max-lg:hidden" data-account=(account.email.as_str())>
                         (account.email.as_str())
                     </span>
                     <form method="post" action=(href!(sign_out))>
-                        <button class="link" type="submit">"Sign out"</button>
+                        <button class="btn btn-quiet btn-sm min-h-9" type="submit">"Sign out"</button>
                     </form>
                 </div>
             </div>
-            <nav class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-4 pb-3 text-sm md:px-8" aria-label="Sections">
-                for (current, address, name) in sections {
-                    <a
-                        class=(class!("hover:underline", "font-semibold text-tomato" if current, "text-ink-muted" if !current))
-                        aria-current=(current.then_some("page"))
-                        href=(address)
-                    >
-                        (name)
-                    </a>
-                }
-            </nav>
         </header>
         error_boundary(
             fallback: |error| {
@@ -546,7 +562,7 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main class="page">
             <h1 class="h1">"Dashboard"</h1>
-            <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <dl class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 for (key, name, number, address) in numbers {
                     <div class="card p-4">
                         <dt class="text-sm text-ink-muted">

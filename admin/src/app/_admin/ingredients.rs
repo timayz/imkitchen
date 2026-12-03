@@ -170,7 +170,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 <input type="hidden" name="q" value=(q.unwrap_or_default())>
                 <input type="hidden" name="page" value=(pages.page)>
             </form>
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>

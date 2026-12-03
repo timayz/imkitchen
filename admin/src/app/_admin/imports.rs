@@ -82,7 +82,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                     <a class="link" href=(href!(list))>"every site"</a>
                 </p>
             }
-            <nav class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Which imports">
+            <nav class="tabs mt-4" aria-label="Which imports">
                 <a
                     class=(class!("tab", "tab-current" if !filter.failed))
                     href=(every)
@@ -97,7 +97,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 </a>
                 <a class="tab" href=(href!(sources))>"Sources"</a>
             </nav>
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>
@@ -159,7 +159,7 @@ pub async fn sources(cx: &Cx) -> Result<impl View> {
             <p class="mt-2 text-ink-muted">
                 "The sites recipes are imported from, the most tried first."
             </p>
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>

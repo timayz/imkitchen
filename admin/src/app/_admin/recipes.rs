@@ -64,7 +64,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                 label: "Title or ingredient",
                 kept: Vec::new(),
             )
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>

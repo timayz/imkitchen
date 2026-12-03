@@ -146,9 +146,12 @@ async fn content(cx: &Cx, email: String, asks_code: bool, outcome: Outcome) -> R
     Ok(view! {
         (status)
         <main class="mx-auto max-w-sm px-4 py-16">
-            <p class="brand">"imkitchen admin"</p>
+            <p class="inline-flex items-baseline gap-2">
+                <span class="font-serif text-xl font-normal text-tomato">"imkitchen"</span>
+                <span class="text-xs font-semibold text-ink-muted">"admin"</span>
+            </p>
             <h1 class="h1 mt-8">"Sign in"</h1>
-            <form class="mt-8 grid gap-5" method="post" action=(href!(submit))>
+            <form class="card mt-6 grid gap-4 p-5" method="post" action=(href!(submit))>
                 if let Some((what, message)) = refused {
                     <p
                         class="notice notice-error"

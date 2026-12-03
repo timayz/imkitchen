@@ -85,7 +85,7 @@ pub async fn list(cx: &Cx) -> Result<impl View> {
                     "Shared"
                 </a>
             </nav>
-            <div class="table-scroll mt-6">
+            <div class="table-scroll mt-4">
                 <table class="table">
                     <thead>
                         <tr>
