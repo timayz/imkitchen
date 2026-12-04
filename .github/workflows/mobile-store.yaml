@@ -20,6 +20,8 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - feat/mobile-store-779
   workflow_dispatch:
 
 concurrency:
