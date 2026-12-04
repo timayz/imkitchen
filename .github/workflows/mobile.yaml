@@ -8,7 +8,7 @@ name: Mobile
 #
 # There is no Mac in the dev environment, so the `ios` job is the only place
 # the iOS shell is compiled and started: it runs `pod install` against
-# mobile/ios/Podfile, builds the simulator app with code signing off and
+# mobile/ios/Podfile, builds the simulator app signed ad hoc (no team) and
 # uploads the Podfile.lock it resolved plus the full build log. It then boots
 # a simulator, launches the app in light and in dark mode, on its first page
 # then on each section of the component gallery, fails if it dies or if a
@@ -178,6 +178,9 @@ jobs:
         working-directory: mobile/ios
         # arm64 only: that is the runner's native simulator architecture, and a
         # generic destination would otherwise compile every pod for x86_64 too.
+        # Signed ad hoc, which needs no team and no certificate: an app that is
+        # not signed at all has no entitlement, and the Keychain, where the
+        # session is kept, answers it nothing.
         run: |
           set -o pipefail
           if command -v xcbeautify >/dev/null; then filter="xcbeautify --renderer github-actions"; else filter="cat"; fi
@@ -189,7 +192,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" \
             build 2>&1 | tee build.log | $filter
       - uses: actions/cache/save@v6
         if: steps.pods.outputs.cache-hit != 'true'
@@ -227,7 +230,8 @@ jobs:
         # bundle, QuickJS error) shows up as the app process being gone once
         # the splash is over; a page that throws in main-thread.js, or asks
         # for a UI the host has not registered, keeps the process alive and
-        # renders nothing, so its errors are read from the app's output.
+        # renders nothing, so its errors are read from the app's output, and
+        # so is a secure store that does not answer (nobody could sign in).
         run: |
           set -euo pipefail
           app=build/Build/Products/Debug-iphonesimulator/SparklingGo.app
@@ -294,7 +298,7 @@ jobs:
               xcrun simctl io "$udid" screenshot "smoke/gallery-$section-$appearance.png"
             done
           done
-          perl -ne 'while (/(main-thread\.js exception: [^"\\]+|LynxCreateUIException:[^"\\]+)/g) { print "$1\n" }' \
+          perl -ne 'while (/(main-thread\.js exception: [^"\\]+|LynxCreateUIException:[^"\\]+|secure store, [^"\\]+)/g) { print "$1\n" }' \
             smoke/app-*.log | tr -d '\r' | sed 's/ *backtrace:.*//; s/ *$//' | grep -v '^$' | sort -u \
             > smoke/lynx-errors.log || true
           while read -r line; do echo "::error::iOS page error: $line"; done < smoke/lynx-errors.log
