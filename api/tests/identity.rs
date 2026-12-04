@@ -67,7 +67,7 @@ async fn a_user_registers_signs_out_and_signs_in() {
         (StatusCode::UNAUTHORIZED, refusal("signed_out"))
     );
 
-    // Signing in: the password, then the code it had mailed.
+    // Signing in: the password alone, and no mail for it.
     let (status, body) = api
         .post(
             "/v1/auth/sign-in",
@@ -75,16 +75,8 @@ async fn a_user_registers_signs_out_and_signs_in() {
             credentials("alice@example.com", PASSWORD, None),
         )
         .await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let code = outbox.code("alice@example.com", 1).await;
-    let (status, body) = api
-        .post(
-            "/v1/auth/sign-in",
-            None,
-            credentials("alice@example.com", PASSWORD, Some(&code)),
-        )
-        .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(outbox.mails_to("alice@example.com").len(), 1);
     let again = body["token"].as_str().unwrap();
     assert_ne!(again, token);
     let (status, _) = api.get("/v1/account", Some(again)).await;
@@ -462,6 +454,64 @@ async fn admin_endpoints_refuse_who_is_not_an_administrator() {
 }
 
 #[tokio::test]
+async fn an_administrator_signs_in_with_a_mailed_code_too() {
+    let (api, outbox, _node, _dir) = start().await;
+    let email = "alice@example.com";
+    let (_, alice_id) = register(&api, &outbox, email).await;
+    let root = sign_in_root(&api).await;
+    let role = format!("/v1/admin/users/{alice_id}/role");
+    let sign_in = |code: Option<&'static str>| {
+        let credentials = credentials(email, PASSWORD, code);
+        async { api.post("/v1/auth/sign-in", None, credentials).await }
+    };
+
+    // Like anyone, with her password alone.
+    let (status, body) = sign_in(None).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["user"]["role"], "user");
+    assert_eq!(outbox.mails_to(email).len(), 1, "the code that registered");
+
+    // An administrator: the password has a code mailed, and opens nothing.
+    let admin = Some(json!({ "role": "admin" }));
+    let (status, _) = api.call(Method::PUT, &role, Some(&root), admin).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = sign_in(None).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::ACCEPTED, json!({ "status": "code_sent" }))
+    );
+    let code = outbox.code(email, 1).await;
+    // A wrong password mails nothing, and a wrong code opens nothing.
+    let wrong = credentials(email, "not the password", None);
+    let (status, body) = api.post("/v1/auth/sign-in", None, wrong).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            refusal("invalid_credentials")
+        )
+    );
+    assert_eq!(outbox.mails_to(email).len(), 2);
+    let (status, body) = sign_in(Some("000000")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "invalid_code");
+    let with_code = credentials(email, PASSWORD, Some(&code));
+    let (status, body) = api.post("/v1/auth/sign-in", None, with_code).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["user"]["role"], "admin");
+
+    // An administrator no more, she is asked none again.
+    let user = Some(json!({ "role": "user" }));
+    let (status, _) = api.call(Method::PUT, &role, Some(&root), user).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = sign_in(None).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(outbox.mails_to(email).len(), 2);
+
+    api.shutdown().await;
+}
+
+#[tokio::test]
 async fn an_administrator_suspends_a_user_and_reactivates_them() {
     let (api, outbox, _node, _dir) = start().await;
     let (alice, alice_id) = register(&api, &outbox, "alice@example.com").await;
@@ -478,7 +528,7 @@ async fn an_administrator_suspends_a_user_and_reactivates_them() {
     };
 
     // Suspended, as often as asked: bob is signed out everywhere, and not
-    // signed in again, though the password is his. No code is mailed.
+    // signed in again, though the password is his.
     for _ in 0..2 {
         let (status, body) = api
             .call(Method::PUT, &suspension(&bob_id), Some(&alice), None)
@@ -532,10 +582,6 @@ async fn an_administrator_suspends_a_user_and_reactivates_them() {
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     }
     let (status, body) = sign_in().await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let code = outbox.code("bob@example.com", mailed + 1).await;
-    let bob = credentials("bob@example.com", PASSWORD, Some(&code));
-    let (status, body) = api.post("/v1/auth/sign-in", None, bob).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
     // Nobody suspends themself, root or someone who does not exist, and
@@ -584,18 +630,10 @@ async fn a_user_manages_their_account() {
     let (first, _) = register(&api, &outbox, email).await;
 
     // A second session, as from another device.
-    let (status, _) = api
+    let (status, body) = api
         .post("/v1/auth/sign-in", None, credentials(email, PASSWORD, None))
         .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    let code = outbox.code(email, 1).await;
-    let (_, body) = api
-        .post(
-            "/v1/auth/sign-in",
-            None,
-            credentials(email, PASSWORD, Some(&code)),
-        )
-        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     let second = body["token"].as_str().unwrap().to_owned();
 
     let (status, _) = api
@@ -684,27 +722,14 @@ async fn a_user_manages_their_account() {
 }
 
 /// Signs `email` in with [`PASSWORD`] from a device that names itself
-/// `user_agent`, the code being the `nth` mailed to the address; its token.
-async fn sign_in_from(
-    api: &Api,
-    outbox: &Outbox,
-    email: &str,
-    nth: usize,
-    user_agent: &str,
-) -> String {
-    let (status, body) = api
-        .post("/v1/auth/sign-in", None, credentials(email, PASSWORD, None))
-        .await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    let code = outbox.code(email, nth).await;
+/// `user_agent`; its token.
+async fn sign_in_from(api: &Api, email: &str, user_agent: &str) -> String {
     let request = Request::builder()
         .method(Method::POST)
         .uri("/v1/auth/sign-in")
         .header(CONTENT_TYPE, "application/json")
         .header(USER_AGENT, user_agent)
-        .body(Body::from(
-            credentials(email, PASSWORD, Some(&code)).to_string(),
-        ))
+        .body(Body::from(credentials(email, PASSWORD, None).to_string()))
         .unwrap();
     let (status, _, bytes) = api.send(request).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -740,8 +765,8 @@ async fn a_user_sees_their_devices_and_signs_one_out() {
     let email = "alice@example.com";
     // The session of the registration names no device.
     let (first, _) = register(&api, &outbox, email).await;
-    let laptop = sign_in_from(&api, &outbox, email, 1, FIREFOX).await;
-    let phone = sign_in_from(&api, &outbox, email, 2, PHONE).await;
+    let laptop = sign_in_from(&api, email, FIREFOX).await;
+    let phone = sign_in_from(&api, email, PHONE).await;
     let (bob, _) = register(&api, &outbox, "bob@example.com").await;
 
     // Each of hers, the one that asks first: read as the sign-ins left
@@ -872,7 +897,7 @@ async fn a_user_deletes_their_account() {
     let (api, outbox, _node, _dir) = start().await;
     let email = "alice@example.com";
     let (first, alice_id) = register(&api, &outbox, email).await;
-    let second = sign_in_from(&api, &outbox, email, 1, PHONE).await;
+    let second = sign_in_from(&api, email, PHONE).await;
     let (bob, _) = register(&api, &outbox, "bob@example.com").await;
     let recipe = json!({ "title": "Soup", "servings": 2, "ingredients": [{ "name": "leek" }] });
     let (status, soup) = api.post("/v1/recipes", Some(&first), recipe).await;
@@ -948,7 +973,7 @@ async fn a_user_deletes_their_account() {
         (status == StatusCode::ACCEPTED).then_some(())
     });
     again.await;
-    let code = outbox.code(email, 2).await;
+    let code = outbox.code(email, 1).await;
     let (status, body) = api
         .post(
             "/v1/auth/register",
@@ -1068,7 +1093,7 @@ async fn a_forgotten_password_is_reset_with_a_code() {
             credentials(email, new_password, None),
         )
         .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(status, StatusCode::CREATED);
 
     api.shutdown().await;
 }

@@ -29,14 +29,17 @@ password_reset_meta_title = Forgotten password — imkitchen
 password_reset_title = Forgotten password
 password_reset_ask = Mail me a code
 password_reset_submit = Change my password
-password_reset_code_sent = If this address has an account, a code was mailed to it. Type it below, with a new password.
+password_reset_code_sent = If { $email } has an account, a code was mailed to it. Type it below.
 password_reset_to_sign_in = Back to sign in
 
 auth_email = Email
 auth_password = Password
 auth_new_password = New password
 auth_code = Code
-auth_code_sent = A code was mailed to this address. Type it below, with your password again.
+auth_code_sent = A code was mailed to { $email }. Type it below.
+auth_code_again = Mail me another code
+auth_code_other_address = Use another address
+auth_code_expired = This took too long. Start again.
 auth_failed = This is not possible right now. Try again in a moment.
 
 ## What a user does, handed to the api

@@ -333,15 +333,16 @@ export const fr: Record<MessageKey, string> = {
   'auth.reset.submit': 'Changer mon mot de passe',
   'auth.reset.to_sign_in': 'Retour à la connexion',
   'auth.reset.code_sent':
-    'Si cette adresse a un compte, un code lui a été envoyé. Saisissez-le ci-dessous, avec un nouveau mot de passe.',
+    'Si %{email} a un compte, un code lui a été envoyé. Saisissez-le ci-dessous.',
   'auth.reset.password': 'Nouveau mot de passe',
   'auth.email': 'Adresse e-mail',
   'auth.password': 'Mot de passe',
   'auth.password.hint': 'Au moins 8 caractères.',
   'auth.code': 'Code',
-  'auth.code_sent': 'Un code a été envoyé à cette adresse. Saisissez-le ci-dessous.',
+  'auth.code_sent': 'Un code a été envoyé à %{email}. Saisissez-le ci-dessous.',
   'auth.code.missing': 'Saisissez le code que vous avez reçu.',
   'auth.code.resend': 'Envoyer un nouveau code',
+  'auth.code.other_address': 'Utiliser une autre adresse',
 
   'offline.banner': 'Vous êtes hors ligne.',
   'error.offline': 'imkitchen est injoignable. Vérifiez votre connexion et réessayez.',

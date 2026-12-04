@@ -16,6 +16,10 @@
 //! A third one is kept a few seconds by a browser that just handed a
 //! command ([`CHANGED`]): the pages read meanwhile do not go by what app
 //! has followed, which is a moment behind what the command did.
+//!
+//! A visitor who was mailed a code keeps a fourth one meanwhile
+//! ([`Pending`]): what they typed before it, for the page that asks the
+//! code to ask nothing else.
 
 use serde::{Deserialize, Serialize};
 use timada_core::unix_now;
@@ -43,6 +47,17 @@ pub const CHANGED: &str = "changed";
 /// How long a browser keeps it, in seconds: longer than app takes to follow
 /// what a command wrote, a second or two.
 const CHANGED_FOR_SECS: u64 = 10;
+
+/// The cookie of what a visitor typed before a code was mailed to them.
+const PENDING: &str = "pending";
+
+/// The pages it is sent back to: the ones a visitor signs in on, registers
+/// on and sets a new password on.
+const PENDING_PATH: &str = "/auth";
+
+/// How long a browser keeps it, in seconds: a little longer than a code
+/// lasts.
+const PENDING_FOR_SECS: u64 = 15 * 60;
 
 /// How the browsers keep their sessions.
 pub struct Sessions {
@@ -86,9 +101,19 @@ pub struct Kept {
 
 /// How the two cookies are written over `jar`, kept for `max_age_secs`.
 fn written<'a>(cx: &Cx, jar: impl Cookies + 'a, max_age_secs: u64) -> impl Cookies + 'a {
+    written_under(cx, jar, max_age_secs, "/")
+}
+
+/// How a cookie only sent back under `path` is written over `jar`.
+fn written_under<'a>(
+    cx: &Cx,
+    jar: impl Cookies + 'a,
+    max_age_secs: u64,
+    path: &'static str,
+) -> impl Cookies + 'a {
     let max_age = i64::try_from(max_age_secs).unwrap_or(i64::MAX);
     jar.default_same_site(SameSite::Lax)
-        .default_path("/")
+        .default_path(path)
         .default_http_only(true)
         .default_secure(context::<Secure>(cx).0)
         .default_max_age(time::Duration::seconds(max_age))
@@ -142,4 +167,46 @@ pub fn changed(cx: &Cx) -> bool {
 /// in the next seconds.
 pub fn change(cx: &Cx) {
     written(cx, cookies(cx), CHANGED_FOR_SECS).add(Cookie::new(CHANGED, MARKED));
+}
+
+/// What a visitor typed before a code was mailed to them: the page that
+/// asks the code hands it to the api again, with the code. Kept by the
+/// browser like the session is, in a private cookie no script reads, and
+/// never written into a page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pending {
+    /// The form it was typed in: what one kept is no use to another.
+    pub form: Form,
+    pub email: String,
+    pub password: String,
+}
+
+/// Which of the three a form of `/auth` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Form {
+    SigningIn,
+    Registering,
+    /// Setting a new password for an account.
+    Resetting,
+}
+
+fn pending_store(cx: &Cx, max_age_secs: u64) -> UnparsedCookieStore<Pending, impl Cookies + '_> {
+    let jar = written_under(cx, private_cookies(cx), max_age_secs, PENDING_PATH);
+    cookie_store(jar, PENDING)
+}
+
+/// What this browser keeps of a form a code was mailed for, if anything.
+pub fn pending(cx: &Cx) -> Option<Pending> {
+    Some(pending_store(cx, 0).parse().ok()??.get())
+}
+
+/// Keeps `pending` on this browser for as long as its code may be typed.
+pub fn keep_pending(cx: &Cx, pending: Pending) -> topcoat::Result<()> {
+    pending_store(cx, PENDING_FOR_SECS).set(pending).commit()?;
+    Ok(())
+}
+
+/// Forgets what this browser kept of a form.
+pub fn forget_pending(cx: &Cx) {
+    pending_store(cx, 0).remove();
 }

@@ -26,9 +26,10 @@ or not, and catches up with its events once the api answers:
 Nobody signs in while the api is away; who is signed in goes on reading.
 
 <http://localhost:3030> sends a browser that is not signed in to
-`/auth/sign-in`. Root (`auth.root` of the api) signs in with its password
-alone; anyone else registers at `/auth/register` and types the code the api
-mails (`[mail]` of the api: locally the maildev of `compose.yml`).
+`/auth/sign-in`, where an address and its password sign in. Root
+(`auth.root` of the api) is there from the start; anyone else registers at
+`/auth/register` and types the code the api mails (`[mail]` of the api:
+locally the maildev of `compose.yml`).
 
 With `make up` (Traefik, after `make cert` once) app is at
 <https://imkitchen.localhost>, the main domain, which it shares with www
@@ -193,15 +194,23 @@ No search engine is to list a page (`noindex, nofollow`).
 
 Signing in is the api's (`api/README.md`): app hands it what the forms of
 `/auth/sign-in` and `/auth/register` post and keeps the token it answers.
-Both take an address and a password, then the code the api mails to the
-address.
+Signing in takes an address and its password, and no mail, but for an
+administrator, whom the api mails a code as well. Registering takes an
+address and a password, then the code the api mails to the address.
 
 Who forgot their password sets a new one at `/auth/password-reset`, linked
-from the form that signs in: the address has a code mailed to it, and the
-code with a new password changes it, signs them in and ends their sessions
-everywhere else (`POST /v1/auth/password-reset`). An address nobody
-registered is answered the same, so the page tells nothing of who has an
-account.
+from the form that signs in, the way an account is created: the address and
+the new password, then the code mailed to the address, which changes the
+password, signs them in and ends their sessions everywhere else
+(`POST /v1/auth/password-reset`). An address nobody registered is answered
+the same, so the page tells nothing of who has an account.
+
+The page that asks a code asks nothing else. What was typed before it
+stays with the browser for the fifteen minutes that follow, in a private
+cookie sent back to `/auth` only (`pending`, `src/session.rs`), and goes to
+the api again with the code: the password is in no page. From there a
+visitor has another code mailed, or starts the form over to correct the
+address.
 
 A signed-in browser keeps two cookies, for as long as the api says the
 session lasts, closed or not:

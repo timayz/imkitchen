@@ -30,7 +30,8 @@ async fn submit(cx: &Cx, Form(posted): Form<Posted>) -> Result<impl View> {
 async fn content(cx: &Cx, filled: Filled) -> Result<impl View> {
     let action = href!(submit).resolve(cx).to_string();
     let other = href!(sign_in::sign_in).resolve(cx).to_string();
-    // The address first, which has the code mailed; then the new password.
+    // The address and the new password first, which has the code mailed;
+    // then the code.
     let button = if filled.asks_code {
         t!(password_reset_submit)
     } else {

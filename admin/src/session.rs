@@ -11,6 +11,17 @@ use topcoat::{
     cookie::{Cookies, Key, SameSite, UnparsedCookieStore, cookie_store, private_cookies, time},
 };
 
+/// The cookie of what an administrator typed before a code was mailed to
+/// them.
+const PENDING: &str = "pending";
+
+/// The page it is sent back to: the one that signs in.
+const PENDING_PATH: &str = "/sign-in";
+
+/// How long a browser keeps it, in seconds: a little longer than a code
+/// lasts.
+const PENDING_FOR_SECS: u64 = 15 * 60;
+
 use crate::config::{ServerConfig, SessionConfig};
 
 const COOKIE: &str = "session";
@@ -86,4 +97,43 @@ pub fn keep(cx: &Cx, session: Kept) -> topcoat::Result<()> {
 /// Forgets the session this browser keeps.
 pub fn forget(cx: &Cx) {
     store(cx, 0).remove();
+}
+
+/// What an administrator typed before a code was mailed to them: the page
+/// that asks the code hands it to the api again, with the code. Kept by the
+/// browser like the session is, in a private cookie no script reads, and
+/// never written into a page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pending {
+    pub email: String,
+    pub password: String,
+}
+
+fn pending_store(cx: &Cx, max_age_secs: u64) -> UnparsedCookieStore<Pending, impl Cookies + '_> {
+    let max_age = i64::try_from(max_age_secs).unwrap_or(i64::MAX);
+    cookie_store(
+        private_cookies(cx)
+            .default_same_site(SameSite::Lax)
+            .default_path(PENDING_PATH)
+            .default_http_only(true)
+            .default_secure(context::<Secure>(cx).0)
+            .default_max_age(time::Duration::seconds(max_age)),
+        PENDING,
+    )
+}
+
+/// What this browser keeps of the form a code was mailed for, if anything.
+pub fn pending(cx: &Cx) -> Option<Pending> {
+    Some(pending_store(cx, 0).parse().ok()??.get())
+}
+
+/// Keeps `pending` on this browser for as long as its code may be typed.
+pub fn keep_pending(cx: &Cx, pending: Pending) -> topcoat::Result<()> {
+    pending_store(cx, PENDING_FOR_SECS).set(pending).commit()?;
+    Ok(())
+}
+
+/// Forgets what this browser kept of the form.
+pub fn forget_pending(cx: &Cx) {
+    pending_store(cx, 0).remove();
 }

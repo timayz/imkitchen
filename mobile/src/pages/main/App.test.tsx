@@ -423,6 +423,10 @@ describe('main, signed in', () => {
 });
 
 describe('main, signed out', () => {
+  /** The api mails no other code so soon after one. */
+  const RECENTLY =
+    '{"error":{"code":"code_recently_sent","message":"A code was sent a moment ago. Wait before asking for another."}}';
+
   async function signedOutApp() {
     const rendered = render(<App />);
     await waitFor(() => expect(find('auth-submit')).not.toBeNull());
@@ -437,34 +441,46 @@ describe('main, signed out', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('signs in with the mailed code and opens the shell', async () => {
+  it('signs in with the address and the password, and opens the shell', async () => {
     await signedOutApp();
     type('auth-email', 'alice@example.com');
     type('auth-password', 'correct horse');
 
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
-    await waitFor(() => expect(find('auth-code')).not.toBeNull());
-    expect(find('auth-code-sent')).not.toBeNull();
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
+    // One step: no code was asked for.
     expect(asked(0)).toEqual({
       url: 'http://api.test/v1/auth/sign-in',
       body: { email: 'alice@example.com', password: 'correct horse' },
     });
+    expect(JSON.parse(store.get('session')!).token).toBe('tok');
+  });
+
+  it('asks an administrator the code the api mails them, alone', async () => {
+    await signedOutApp();
+    type('auth-email', 'alice@example.com');
+    type('auth-password', 'correct horse');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    expect(find('auth-title')!.textContent).toBe('Sign in');
+    expect(find('auth-email')).toBeNull();
+    expect(find('auth-password')).toBeNull();
 
     type('auth-code', '123456');
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
     await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
-    expect(asked(1).body).toEqual({
-      email: 'alice@example.com',
-      password: 'correct horse',
-      code: '123456',
+    expect(asked(1)).toEqual({
+      url: 'http://api.test/v1/auth/sign-in',
+      body: { email: 'alice@example.com', password: 'correct horse', code: '123456' },
     });
-    expect(JSON.parse(store.get('session')!).token).toBe('tok');
   });
 
-  it('creates an account from the other form', async () => {
-    await signedOutApp();
+  /** The form that creates an account, filled and sent: a code was mailed. */
+  async function registering() {
+    const rendered = await signedOutApp();
     tap('auth-turn');
     expect(find('auth-title')!.textContent).toBe('Create an account');
     type('auth-email', 'alice@example.com');
@@ -472,7 +488,35 @@ describe('main, signed out', () => {
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
     tap('auth-submit');
     await waitFor(() => expect(find('auth-code')).not.toBeNull());
-    expect(asked(0).url).toBe('http://api.test/v1/auth/register');
+    return rendered;
+  }
+
+  it('creates an account from the other form, the code asked alone', async () => {
+    await registering();
+    expect(asked(0)).toEqual({
+      url: 'http://api.test/v1/auth/register',
+      body: { email: 'alice@example.com', password: 'correct horse' },
+    });
+    // The screen of the code: where it went, and nothing else of the form.
+    expect(find('auth-code-sent')!.textContent).toBe(
+      'A code was mailed to alice@example.com. Type it below.'
+    );
+    expect(find('auth-email')).toBeNull();
+    expect(find('auth-password')).toBeNull();
+    expect(find('auth-turn')).toBeNull();
+    expect(find('auth-forgot')).toBeNull();
+
+    type('auth-code', '123456');
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    tap('auth-submit');
+    await waitFor(() => expect(find('tab-dishes')).not.toBeNull());
+    // What was typed before goes with the code.
+    expect(asked(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'correct horse',
+      code: '123456',
+    });
+    expect(JSON.parse(store.get('session')!).token).toBe('tok');
   });
 
   it('says what the api refuses, in the language it was asked in', async () => {
@@ -533,12 +577,7 @@ describe('main, signed out', () => {
   });
 
   it('asks for the code before sending the form again without it', async () => {
-    const { container } = await signedOutApp();
-    type('auth-email', 'alice@example.com');
-    type('auth-password', 'correct horse');
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
-    tap('auth-submit');
-    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    const { container } = await registering();
 
     tap('auth-submit');
     await waitFor(() => expect(container.querySelector('.field__error')).not.toBeNull());
@@ -549,25 +588,62 @@ describe('main, signed out', () => {
   });
 
   it('asks the api for a new code', async () => {
-    await signedOutApp();
-    type('auth-email', 'alice@example.com');
-    type('auth-password', 'correct horse');
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
-    tap('auth-submit');
-    await waitFor(() => expect(find('auth-resend')).not.toBeNull());
+    await registering();
 
     type('auth-code', '111111');
-    fetchMock.mockResolvedValueOnce(
-      answer(
-        429,
-        '{"error":{"code":"code_recently_sent","message":"A code was sent a moment ago. Wait before asking for another."}}'
-      )
-    );
+    fetchMock.mockResolvedValueOnce(answer(429, RECENTLY));
     tap('auth-resend');
     await waitFor(() => expect(find('auth-error')).not.toBeNull());
     expect(asked(1).body).toEqual({ email: 'alice@example.com', password: 'correct horse' });
     expect(find('auth-error')!.textContent).toBe(
       'A code was sent a moment ago. Wait before asking for another.'
+    );
+    // Still the screen of the code.
+    expect(find('auth-code')).not.toBeNull();
+    expect(find('auth-password')).toBeNull();
+  });
+
+  it('goes back from the code to correct the address, the password typed anew', async () => {
+    await registering();
+
+    tap('auth-correct');
+    expect(find('auth-code')).toBeNull();
+    expect(find('auth-email')).not.toBeNull();
+    expect(find('auth-title')!.textContent).toBe('Create an account');
+    type('auth-email', 'alice@example.org');
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    tap('auth-submit');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(asked(1).body).toEqual({ email: 'alice@example.org', password: '' });
+  });
+
+  it('shows the form again when the api refuses a field of it at the code', async () => {
+    const { container } = await registering();
+
+    type('auth-code', '123456');
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        422,
+        JSON.stringify({
+          error: {
+            code: 'validation_failed',
+            message: 'Some fields are not valid.',
+            fields: [
+              {
+                field: 'email',
+                code: 'invalid_email',
+                message: 'This is not a valid e-mail address.',
+              },
+            ],
+          },
+        })
+      )
+    );
+    tap('auth-submit');
+    await waitFor(() => expect(find('auth-email')).not.toBeNull());
+    expect(find('auth-code')).toBeNull();
+    expect(container.querySelector('.field__error')!.textContent).toBe(
+      'This is not a valid e-mail address.'
     );
   });
 
@@ -577,24 +653,26 @@ describe('main, signed out', () => {
     type('auth-password', 'not the one');
     tap('auth-forgot');
     expect(find('auth-title')!.textContent).toBe('Forgotten password');
-    // The address first: the new password comes with the code.
-    expect(find('auth-password')).toBeNull();
+    // The address and the new password first, as an account is created.
+    expect(find('auth-password')).not.toBeNull();
     expect(find('auth-forgot')).toBeNull();
     expect(find('auth-submit')!.textContent).toBe('Mail me a code');
 
+    type('auth-password', 'a new password');
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
     tap('auth-submit');
     await waitFor(() => expect(find('auth-code')).not.toBeNull());
     expect(asked(0)).toEqual({
       url: 'http://api.test/v1/auth/password-reset',
-      body: { email: 'alice@example.com' },
+      body: { email: 'alice@example.com', password: 'a new password' },
     });
     expect(find('auth-code-sent')!.textContent).toBe(
-      'If this address has an account, a code was mailed to it. Type it below, with a new password.'
+      'If alice@example.com has an account, a code was mailed to it. Type it below.'
     );
+    expect(find('auth-email')).toBeNull();
+    expect(find('auth-password')).toBeNull();
     expect(find('auth-submit')!.textContent).toBe('Change my password');
 
-    type('auth-password', 'a new password');
     type('auth-code', '123456');
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
     tap('auth-submit');
@@ -607,53 +685,48 @@ describe('main, signed out', () => {
     expect(JSON.parse(store.get('session')!).token).toBe('tok');
   });
 
-  it('asks a new code for a forgotten password with the address alone', async () => {
+  it('asks a new code for a forgotten password', async () => {
     await signedOutApp();
     tap('auth-forgot');
     type('auth-email', 'alice@example.com');
+    type('auth-password', 'a new password');
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
     tap('auth-submit');
     await waitFor(() => expect(find('auth-resend')).not.toBeNull());
 
-    type('auth-password', 'a new password');
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
     tap('auth-resend');
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(asked(1).body).toEqual({ email: 'alice@example.com' });
+    expect(asked(1).body).toEqual({ email: 'alice@example.com', password: 'a new password' });
   });
 
   it('still asks for the code the api mailed a moment ago', async () => {
     await signedOutApp();
     tap('auth-forgot');
     type('auth-email', 'alice@example.com');
-    fetchMock.mockResolvedValueOnce(
-      answer(
-        429,
-        '{"error":{"code":"code_recently_sent","message":"A code was sent a moment ago. Wait before asking for another."}}'
-      )
-    );
+    type('auth-password', 'a new password');
+    fetchMock.mockResolvedValueOnce(answer(429, RECENTLY));
     tap('auth-submit');
     await waitFor(() => expect(find('auth-error')).not.toBeNull());
     expect(find('auth-code')).not.toBeNull();
-    expect(find('auth-password')).not.toBeNull();
+    expect(find('auth-password')).toBeNull();
   });
 
   it('goes back to signing in with an empty password', async () => {
     await signedOutApp();
-    tap('auth-forgot');
     type('auth-email', 'alice@example.com');
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
-    tap('auth-submit');
-    await waitFor(() => expect(find('auth-code')).not.toBeNull());
+    tap('auth-forgot');
     type('auth-password', 'a new password');
 
     tap('auth-turn');
     expect(find('auth-title')!.textContent).toBe('Sign in');
     expect(find('auth-code')).toBeNull();
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    fetchMock.mockResolvedValueOnce(
+      answer(401, '{"error":{"code":"invalid_credentials","message":"Not right."}}')
+    );
     tap('auth-submit');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(asked(1)).toEqual({
+    await waitFor(() => expect(find('auth-error')).not.toBeNull());
+    expect(asked(0)).toEqual({
       url: 'http://api.test/v1/auth/sign-in',
       body: { email: 'alice@example.com', password: '' },
     });

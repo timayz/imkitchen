@@ -1,12 +1,15 @@
 //! `/v1/auth/*` and `/v1/account/*`: creating an account, signing in and out, and
 //! what a user does with their own account.
 //!
-//! An address is proven with a mailed code before it creates an account,
-//! signs in or gets a new password. Each of the three takes the same two
-//! steps on one route: asked without a `code`, it mails one and answers 202;
-//! asked again with it, it answers 201 and the session ([`SignedIn`]). The
-//! root account is the exception: its configured password signs it in at
-//! once, so root gets in while no mail leaves.
+//! An address is proven with a mailed code before it creates an account or
+//! gets a new password. Each of the two takes the same two steps on one
+//! route: asked without a `code`, it mails one and answers 202; asked again
+//! with it, it answers 201 and the session ([`SignedIn`]). Signing in takes
+//! the address and its password and no code: no mail leaves for it. An
+//! administrator is the exception: what their session reaches is everyone's,
+//! and they sign in with a mailed code too, in the same two steps. Not the
+//! root account, whose configured password signs it in at once, so root
+//! gets in while no mail leaves.
 //!
 //! A user sees the devices they are signed in on ([`sessions`]) and signs
 //! one of them out; and deletes their own account, their password checked
@@ -27,8 +30,8 @@ use serde::{Deserialize, Serialize};
 use timada_core::unix_now;
 use timada_identity::{
     ChallengePurpose, ChangePassword, IdentityError, PASSWORD_MAX_LEN, PASSWORD_MIN_LEN,
-    RegisterWithPassword, ResetPassword, SignInRoot, SignInWithPassword, hash_password,
-    normalize_email, session_id, session_projection, verify_password,
+    RegisterWithPassword, ResetPassword, SignInRoot, SignInWithPassword, SignInWithPasswordOnly,
+    hash_password, normalize_email, session_id, session_projection, verify_password,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -192,24 +195,26 @@ async fn register(
 struct Credentials {
     email: String,
     password: String,
-    /// The mailed code: left out to ask for it, given to finish.
+    /// The mailed code, for an administrator: left out to ask for it, given
+    /// to finish. Nobody else is asked one.
     code: Option<String>,
 }
 
 /// Signs in with an address and its password
 ///
-/// The password is checked at both steps, the mailed code finishes the
-/// second: without `code` the answer is 202, with it 201 and the session.
-/// The root account needs no code. An address is counted before its
-/// password is looked at, so a password cannot be guessed by trying. A user
-/// an administrator suspended is refused (`account_suspended`).
+/// One step, and no mailed code: the answer is 201 and the session. An
+/// administrator takes two, as an account is created: without `code` the
+/// answer is 202 and a code is mailed, with it 201 and the session; the
+/// root account needs none. An address is counted before its password is
+/// looked at, so a password cannot be guessed by trying. A user an
+/// administrator suspended is refused (`account_suspended`).
 #[utoipa::path(
     post,
     path = "/auth/sign-in",
     tag = AUTH,
     request_body = Credentials,
     responses(
-        (status = ACCEPTED, description = "The code is on its way", body = CodeSent),
+        (status = ACCEPTED, description = "An administrator: the code is on its way", body = CodeSent),
         (status = CREATED, description = "Signed in", body = SignedIn),
     )
 )]
@@ -245,6 +250,18 @@ async fn sign_in_with_password(
         return Ok(created(sign_in(&state, &done.user_id, context).await?));
     }
 
+    if !administrator(&state, &form.email).await? {
+        let done = identity
+            .sign_in_with_password_only(SignInWithPasswordOnly {
+                email: form.email,
+                password: form.password,
+                session_user_id: None,
+                context: context.clone(),
+            })
+            .await?;
+        return Ok(created(sign_in(&state, &done.user_id, context).await?));
+    }
+
     let owner = identity.check_password(&form.email, &form.password).await?;
     // Said to who knows the password, before a code is mailed for nothing.
     suspension::refuse_suspended(&state.executor, &owner.user_id).await?;
@@ -275,6 +292,21 @@ async fn sign_in_with_password(
         )
         .await?;
     Ok(created(sign_in(&state, &done.user_id, context).await?))
+}
+
+/// Whether `email` is the address of an administrator, who signs in with a
+/// mailed code too. Looked at before the password is: an address that is
+/// not one, or nobody's, is answered by the password alone.
+async fn administrator(state: &AppState, email: &str) -> ApiResult<bool> {
+    let Ok(email) = normalize_email(email) else {
+        return Ok(false);
+    };
+    let identity = state.identity();
+    let Some(account) = identity.load_email_account(&email).await? else {
+        return Ok(false);
+    };
+    let user = identity.load_user(&account.user_id).await?;
+    Ok(user.is_some_and(|user| user.is_admin))
 }
 
 #[derive(Deserialize, Validate, ToSchema)]
