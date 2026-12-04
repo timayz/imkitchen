@@ -196,9 +196,10 @@ enum SecureStoreKeychain {
 @objc(SecureStoreEntryParamModel)
 public class SecureStoreEntryParamModel: SPKMethodModel {
     // `key` is the JSON key; the property stays clear of key-value coding's names.
+    // Not among `requiredKeyPaths`: Sparkling looks for those under the JSON
+    // key, then again under the name of the property, and refuses the call
+    // when the two differ. `call` refuses an empty key itself.
     @objc public var entry: String?
-
-    public override class func requiredKeyPaths() -> Set<String>? { ["key"] }
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["entry": "key"]
@@ -210,8 +211,6 @@ public class SecureStoreSetParamModel: SPKMethodModel {
     @objc public var entry: String?
     // `value` is the JSON key, for the same reason.
     @objc public var secret: String?
-
-    public override class func requiredKeyPaths() -> Set<String>? { ["key", "value"] }
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["entry": "key", "secret": "value"]
@@ -225,6 +224,16 @@ public class SecureStoreGetResultModel: SPKMethodModel {
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["found": "found", "secret": "value"]
+    }
+
+    // The answer is written from the names of the properties, not from the
+    // JSON keys above.
+    public override func toDict() throws -> [String: Any]? {
+        var dict: [String: Any] = ["found": found]
+        if let secret = secret {
+            dict["value"] = secret
+        }
+        return dict
     }
 }
 
