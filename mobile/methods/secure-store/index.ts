@@ -34,11 +34,16 @@ export interface DoneResponse {
   msg: string
 }
 
-/** Raw bridge answer: `code` 1 = ok, anything else failed (`msg`); result fields come back under `data`. */
+/**
+ * Raw bridge answer: `code` 1 = ok, anything else failed (`msg`); result fields come back under `data`.
+ * iOS sends no `msg`: what the method said of a failure is among the result fields, and the code tells
+ * a method that failed (0) from one the host does not have (-2).
+ */
 function unwrap<T>(v: unknown): { code: number; msg: string; data: Partial<T> } {
-  const response = v as { code?: number; msg?: string; data?: Partial<T> } | null
+  const response = v as { code?: number; msg?: string; data?: Partial<T> & { __status_message__?: string } } | null
   const code = response?.code ?? -1
-  return { code, msg: response?.msg ?? (code === 1 ? 'ok' : 'Unknown error'), data: response?.data ?? {} }
+  const said = response?.msg ?? response?.data?.__status_message__
+  return { code, msg: code === 1 ? (said ?? 'ok') : `${said ?? 'no message'} (code ${code})`, data: response?.data ?? {} }
 }
 
 /** What `key` holds. */
