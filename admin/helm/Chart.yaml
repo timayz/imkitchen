@@ -5,7 +5,7 @@ type: application
 version: 0.1.0
 # The version of admin deployed when image.tag is left empty (admin-<it>).
 # Moved by the release (.github/workflows/release.yaml), not by hand.
-appVersion: "2.0.0-alpha.1"
+appVersion: "2.0.0-alpha.2"
 home: https://imkitchen.app
 sources:
   - https://github.com/timayz/imkitchen
