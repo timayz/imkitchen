@@ -1,4 +1,4 @@
-.PHONY: start dev run migrate reset dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens icons machete l10n check
+.PHONY: start dev run migrate reset dev.all cluster.all www.dev www.run www.migrate admin.dev admin.run admin.migrate app.dev app.run app.migrate cert cert.install up stop down health ready lint fmt-check fmt test test.api.unit test.www test.admin test.app test.design tokens icons machete l10n mobile.ci check
 
 # Traefik and the mail catcher, then the api: what a bare `make` runs.
 start: up dev
@@ -269,6 +269,19 @@ machete:
 l10n:
 	topcoat l10n check -p imkitchen-www
 	topcoat l10n check -p imkitchen-app
+
+# Build the mobile app on GitHub (the Mobile workflow, by hand): the Android
+# debug APK and the iOS simulator app (`ios-simulator-app`, the zip a service
+# that streams a simulator takes), talking to production unless told
+# otherwise. The branch has to be pushed: the run builds what GitHub has.
+#   make mobile.ci
+#   make mobile.ci MOBILE_REF=alpha MOBILE_API_URL=https://… MOBILE_WWW_URL=https://…
+MOBILE_REF ?= $(shell git rev-parse --abbrev-ref HEAD)
+MOBILE_API_URL ?= https://api.imkitchen.app
+MOBILE_WWW_URL ?= https://about.imkitchen.app
+mobile.ci:
+	gh workflow run mobile.yaml --ref $(MOBILE_REF) -f api_url=$(MOBILE_API_URL) -f www_url=$(MOBILE_WWW_URL)
+	@echo "Follow it with: gh run watch \$$(gh run list --workflow mobile.yaml --event workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')"
 
 # Run all checks: format, lint, machete, the sentences and test (CI-ready)
 check: fmt-check lint machete l10n test
