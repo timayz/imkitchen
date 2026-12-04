@@ -421,6 +421,12 @@ it without fetching anything (`POST /v1/recipes/import`).
   read (`HostGlobalProps` in `SparklingSwiftVC.swift`, fixed upstream in
   2.1); pages go through `hostProps()` (`src/lib/device.ts`) all the same.
   A new field of `GlobalProps` (`src/typing.d.ts`) must be added there too.
+- Sparkling 2.0.1 (iOS) does not compile with Xcode 26.4 and later, which
+  the App Store asks for: it names the services it starts with in a section
+  of its binary, from Swift, in a way that compiler refuses. The `Podfile`
+  rewrites those two declarations in Objective-C after `pod install`
+  (`post_install`), and fails if the pod is no longer written as 2.0.1 is;
+  fixed upstream in 2.1.
 - Sparkling 2.0.1 (iOS) only loads the images that are files of the app
   bundle. `HostImageFetcher.swift` loads the ones inlined in a Lynx bundle
   (`data:`, the tab icons) and the ones behind a URL.
