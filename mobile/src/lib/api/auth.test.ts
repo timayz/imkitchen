@@ -51,17 +51,42 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('signing in', () => {
-  it('asks for the code first, then opens the session with it', async () => {
+  it('opens the session with the address and the password, and no code', async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    const opening = await signIn({ email: ' alice@example.com ', password: 'correct horse' });
+    expect(sent().url).toBe('http://api.test/v1/auth/sign-in');
+    expect(sent().body).toEqual({ email: 'alice@example.com', password: 'correct horse' });
+    expect(opening).toMatchObject({ status: 'signed_in', session: { token: 'tok' } });
+    expect(currentSession()?.token).toBe('tok');
+  });
+
+  it('sends the code an administrator was mailed', async () => {
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
-    expect(await signIn({ email: ' alice@example.com ', password: 'correct horse' })).toEqual({
+    expect(await signIn({ email: 'alice@example.com', password: 'correct horse' })).toEqual({
       status: 'code_sent',
     });
-    expect(sent().url).toBe('http://api.test/v1/auth/sign-in');
+    expect(currentSession()).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(answer(201, signedIn));
+    await signIn({ email: 'alice@example.com', password: 'correct horse', code: ' 123456 ' });
+    expect(sent(1).body).toEqual({
+      email: 'alice@example.com',
+      password: 'correct horse',
+      code: '123456',
+    });
+  });
+
+  it('registers on its own address, the code at the second step', async () => {
+    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
+    expect(await register({ email: ' alice@example.com ', password: 'correct horse' })).toEqual({
+      status: 'code_sent',
+    });
+    expect(sent().url).toBe('http://api.test/v1/auth/register');
     expect(sent().body).toEqual({ email: 'alice@example.com', password: 'correct horse' });
     expect(currentSession()).toBeNull();
 
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
-    const opening = await signIn({
+    const opening = await register({
       email: 'alice@example.com',
       password: 'correct horse',
       code: ' 123456 ',
@@ -81,31 +106,33 @@ describe('signing in', () => {
     expect(await loadSession()).toEqual({ token: 'tok', expiresAt: 4_000_000_000, user: alice });
   });
 
-  it('registers on its own address', async () => {
-    fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
-    await register({ email: 'alice@example.com', password: 'correct horse' });
-    expect(sent().url).toBe('http://api.test/v1/auth/register');
-  });
-
   it('signs nobody in when the api refuses', async () => {
     fetchMock.mockResolvedValueOnce(
-      answer(422, '{"error":{"code":"invalid_code","message":"This code is not right."}}')
+      answer(
+        422,
+        '{"error":{"code":"invalid_credentials","message":"The address or the password is not right."}}'
+      )
     );
     await expect(
-      signIn({ email: 'alice@example.com', password: 'correct horse', code: '000000' })
-    ).rejects.toMatchObject({ code: 'invalid_code', message: 'This code is not right.' });
+      signIn({ email: 'alice@example.com', password: 'not the one' })
+    ).rejects.toMatchObject({
+      code: 'invalid_credentials',
+      message: 'The address or the password is not right.',
+    });
     expect(currentSession()).toBeNull();
   });
 });
 
 describe('a forgotten password', () => {
-  it('asks for the code with the address alone, then sets the new password', async () => {
+  it('asks for the code with the address and the new password, then sets it', async () => {
     fetchMock.mockResolvedValueOnce(answer(202, '{"status":"code_sent"}'));
     expect(
-      await resetPassword({ email: ' alice@example.com ', password: 'typed too soon' })
+      await resetPassword({ email: ' alice@example.com ', password: 'a new password' })
     ).toEqual({ status: 'code_sent' });
     expect(sent().url).toBe('http://api.test/v1/auth/password-reset');
-    expect(sent().body).toEqual({ email: 'alice@example.com' });
+    // The password goes at once: the api says what it does not take of it
+    // before it mails a code.
+    expect(sent().body).toEqual({ email: 'alice@example.com', password: 'a new password' });
     expect(currentSession()).toBeNull();
 
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
@@ -127,7 +154,7 @@ describe('a forgotten password', () => {
 describe('signing out', () => {
   beforeEach(async () => {
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
-    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    await signIn({ email: 'alice@example.com', password: 'correct horse' });
     fetchMock.mockClear();
   });
 
@@ -151,7 +178,7 @@ describe('signing out', () => {
 describe('refreshing', () => {
   beforeEach(async () => {
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
-    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    await signIn({ email: 'alice@example.com', password: 'correct horse' });
     fetchMock.mockClear();
   });
 
@@ -236,7 +263,7 @@ describe('refreshing', () => {
 describe('the account', () => {
   beforeEach(async () => {
     fetchMock.mockResolvedValueOnce(answer(201, signedIn));
-    await signIn({ email: 'alice@example.com', password: 'correct horse', code: '123456' });
+    await signIn({ email: 'alice@example.com', password: 'correct horse' });
     fetchMock.mockClear();
   });
 

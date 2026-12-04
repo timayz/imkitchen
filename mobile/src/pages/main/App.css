@@ -79,3 +79,11 @@
   align-self: center;
   padding: var(--space-2) 0;
 }
+
+/* Where a code was mailed, once it is not news any more. */
+.auth__mailed {
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+}

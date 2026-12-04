@@ -126,10 +126,13 @@ Identity is the api's (`timada-identity`): admin holds no account, no
 password and no session.
 
 - Signing in posts the address and the password to `POST /v1/auth/sign-in`.
-  The api mails a code to the address, and the same again with the code
-  opens a session (root needs none). The password is typed at both steps: it
-  is never written into a page or kept anywhere. Someone the api signs in
-  who is not an administrator is signed out at once.
+  For an administrator the api mails a code to the address, and the same
+  again with the code opens a session (root needs none). The page that asks
+  the code asks nothing else: the address and the password stay with the
+  browser for the fifteen minutes that follow, in a private cookie sent back
+  to `/sign-in` only (`pending`), and the password is in no page. Someone
+  the api signs in who is not an administrator, which takes no code, is
+  signed out at once.
 - The browser keeps the token of the session in a private (encrypted,
   authenticated) cookie, `HttpOnly` and `SameSite=Lax`, for as long as the
   api says the session lasts.

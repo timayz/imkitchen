@@ -717,10 +717,16 @@ impl Browser {
             return answer;
         }
         assert_eq!(answer.status, StatusCode::OK);
+        // The page that asks the code asks nothing else.
         assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+        assert!(!answer.body.contains("name=\"email\""), "{}", answer.body);
+        assert!(
+            !answer.body.contains("name=\"password\""),
+            "{}",
+            answer.body
+        );
         let code = api.code(email, nth).await;
-        let credentials = [("email", email), ("password", password), ("code", &code)];
-        self.post(router, "/sign-in", &credentials).await
+        self.post(router, "/sign-in", &[("code", &code)]).await
     }
 }
 
@@ -1062,7 +1068,7 @@ async fn a_user_who_is_not_an_administrator_reads_no_page() {
     let alice = api.sign_up("alice@example.com").await;
     let mut browser = Browser::default();
 
-    // The password and the code are hers, and the api signs her in: admin
+    // The password is hers, and the api signs her in, with no code: admin
     // does not.
     let answer = browser
         .sign_in(&router, &api, "alice@example.com", PASSWORD, 1)
@@ -1080,17 +1086,37 @@ async fn a_user_who_is_not_an_administrator_reads_no_page() {
         assert_eq!(answer.location, "/sign-in", "{path}");
     }
 
-    // A wrong code is asked for again.
+    // Made an administrator, she is mailed a code, and asked it alone:
+    // what she typed stays with the browser, where no script reads it and
+    // only this page gets it back, and her password is in no page.
+    api.set_role(&alice, "admin").await;
     let answer = browser
         .post(
             &router,
             "/sign-in",
-            &[
-                ("email", "alice@example.com"),
-                ("password", PASSWORD),
-                ("code", "000000"),
-            ],
+            &[("email", "alice@example.com"), ("password", PASSWORD)],
         )
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let page = &answer.body;
+    assert!(page.contains("data-sign-in=\"code-sent\""), "{page}");
+    assert!(page.contains("alice@example.com"), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("name=\"password\""), "{page}");
+    assert!(!page.contains(PASSWORD), "{page}");
+    let pending = answer
+        .set_cookies
+        .iter()
+        .find(|cookie| cookie.starts_with("pending="))
+        .expect("what was typed");
+    for attribute in ["HttpOnly", "SameSite=Lax", "Path=/sign-in", "Max-Age=900"] {
+        assert!(pending.contains(attribute), "{attribute}: {pending}");
+    }
+    assert!(!pending.contains(PASSWORD), "{pending}");
+
+    // A wrong code is asked for again, and still alone.
+    let answer = browser
+        .post(&router, "/sign-in", &[("code", "000000")])
         .await;
     assert!(answer.status.is_client_error(), "{}", answer.status);
     assert!(
@@ -1099,12 +1125,27 @@ async fn a_user_who_is_not_an_administrator_reads_no_page() {
         answer.body
     );
     assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+    assert!(
+        !answer.body.contains("name=\"password\""),
+        "{}",
+        answer.body
+    );
 
-    // Made an administrator, she reads the pages.
-    api.set_role(&alice, "admin").await;
-    let answer = browser
-        .sign_in(&router, &api, "alice@example.com", PASSWORD, 2)
+    // A code typed by a browser that keeps nothing of the form: it starts
+    // over.
+    let answer = Browser::default()
+        .post(&router, "/sign-in", &[("code", "123456")])
         .await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        answer.body.contains("data-sign-in=\"expired\""),
+        "{}",
+        answer.body
+    );
+
+    // The code: she reads the pages.
+    let code = api.code("alice@example.com", 1).await;
+    let answer = browser.post(&router, "/sign-in", &[("code", &code)]).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let page = browser.get(&router, "/").await;
     assert_eq!(page.status, StatusCode::OK);
@@ -1974,7 +2015,7 @@ async fn what_an_administrator_does_is_handed_to_the_api() {
     has(&page, "data-done=\"reactivated\"");
     has(&page, "<dd data-state=\"active\">Active</dd>");
     has(&page, "data-action=\"suspend\"");
-    assert_eq!(sign_in().await.0, 202);
+    assert_eq!(sign_in().await.0, 201);
 
     // What the api refuses is said in its words, and nothing is done:
     // nobody suspends root, who is offered no button for it.

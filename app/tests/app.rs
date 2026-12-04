@@ -990,8 +990,9 @@ impl Browser {
     }
 
     /// Fills the form at `path` (the one that signs in, or the one that
-    /// registers), the code the api mails typed at the second step: `nth`
-    /// is how many it mailed to `email` before.
+    /// registers). Registering, the code the api mails is typed at the
+    /// second step, on a page of its own: `nth` is how many it mailed to
+    /// `email` before.
     async fn fill(
         &mut self,
         router: &Router,
@@ -1008,9 +1009,15 @@ impl Browser {
         }
         assert_eq!(answer.status, StatusCode::OK);
         assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+        // The page that asks the code asks nothing else.
+        assert!(!answer.body.contains("name=\"email\""), "{}", answer.body);
+        assert!(
+            !answer.body.contains("name=\"password\""),
+            "{}",
+            answer.body
+        );
         let code = api.code(email, nth).await;
-        let credentials = [("email", email), ("password", password), ("code", &code)];
-        self.post(router, path, &credentials).await
+        self.post(router, path, &[("code", &code)]).await
     }
 
     /// A browser that reads `language`, signed in as root: the account
@@ -1904,21 +1911,28 @@ async fn a_visitor_registers_and_stays_signed_in() {
         "{}",
         answer.body
     );
-    assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+    assert!(answer.body.contains("alice@example.com"), "{}", answer.body);
+    // The page asks the code and nothing else: what was typed stays with
+    // the browser, where no script reads it and only these pages get it
+    // back, and the password is in no page.
+    let page = &answer.body;
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("name=\"email\""), "{page}");
+    assert!(!page.contains("name=\"password\""), "{page}");
+    assert!(!page.contains(PASSWORD), "{page}");
+    let pending = answer.set_cookie("pending").expect("what was typed");
+    for attribute in ["HttpOnly", "SameSite=Lax", "Path=/auth", "Max-Age=900"] {
+        assert!(pending.contains(attribute), "{attribute}: {pending}");
+    }
+    assert!(!pending.contains(PASSWORD), "{pending}");
+    assert!(!pending.contains("alice"), "{pending}");
     assert!(!alice.keeps("session"), "nothing is kept before the code");
+    // From there: another code, or the form again for another address.
+    assert!(page.contains("name=\"again\""), "{page}");
+    assert!(page.contains("Utiliser une autre adresse"), "{page}");
 
-    // A wrong code is asked for again, in French.
-    let answer = alice
-        .post(
-            &router,
-            REGISTER,
-            &[
-                ("email", "alice@example.com"),
-                ("password", PASSWORD),
-                ("code", "000000"),
-            ],
-        )
-        .await;
+    // A wrong code is asked for again, in French, and still alone.
+    let answer = alice.post(&router, REGISTER, &[("code", "000000")]).await;
     assert!(answer.status.is_client_error(), "{}", answer.status);
     assert!(
         answer.body.contains("data-code=\"invalid_code\""),
@@ -1927,25 +1941,45 @@ async fn a_visitor_registers_and_stays_signed_in() {
     );
     assert!(answer.body.contains("Ce code n"), "{}", answer.body);
     assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+    assert!(
+        !answer.body.contains("name=\"password\""),
+        "{}",
+        answer.body
+    );
+
+    // Another code asked for at once: the api mails none so soon, and the
+    // one it mailed is still the one to type.
+    let answer = alice.post(&router, REGISTER, &[("again", "1")]).await;
+    assert!(answer.status.is_client_error(), "{}", answer.status);
+    assert!(
+        answer.body.contains("data-code=\"code_recently_sent\""),
+        "{}",
+        answer.body
+    );
+    assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+
+    // A code typed by a browser that keeps nothing of the form: it starts
+    // over.
+    let answer = Browser::reading("fr")
+        .post(&router, REGISTER, &[("code", "123456")])
+        .await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        answer.body.contains("data-auth=\"expired\""),
+        "{}",
+        answer.body
+    );
+    assert!(answer.body.contains("name=\"email\""), "{}", answer.body);
 
     let code = api.code("alice@example.com", 0).await;
-    let answer = alice
-        .post(
-            &router,
-            REGISTER,
-            &[
-                ("email", "alice@example.com"),
-                ("password", PASSWORD),
-                ("code", &code),
-            ],
-        )
-        .await;
+    let answer = alice.post(&router, REGISTER, &[("code", &code)]).await;
     assert_eq!(
         answer.sent_to(),
         (StatusCode::SEE_OTHER, KITCHEN),
         "{}",
         answer.body
     );
+    assert!(!alice.keeps("pending"), "{:?}", alice.cookies);
 
     // Two cookies, kept past the browser being closed, for as long as the
     // api says the session lasts. The session is the browser's alone: no
@@ -1953,7 +1987,8 @@ async fn a_visitor_registers_and_stays_signed_in() {
     // not the token. The marker says a session is there and nothing else.
     let session = answer.set_cookie("session").expect("the session");
     let marker = answer.set_cookie(MARKER).expect("the marker");
-    assert_eq!(answer.set_cookies.len(), 2, "{:?}", answer.set_cookies);
+    // With them, what was kept of the form is taken back.
+    assert_eq!(answer.set_cookies.len(), 3, "{:?}", answer.set_cookies);
     for cookie in [session, marker] {
         for attribute in ["HttpOnly", "SameSite=Lax", "Path=/"] {
             assert!(cookie.contains(attribute), "{attribute}: {cookie}");
@@ -2035,8 +2070,8 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let mut carol = Browser::reading("fr");
 
-    // The page asks for the address alone, and leads back to where one
-    // signs in.
+    // The page asks for the address and the new password, and leads back
+    // to where one signs in.
     let page = carol.get(&router, PASSWORD_RESET).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(
@@ -2051,7 +2086,16 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         page.body
     );
     assert!(page.body.contains("name=\"email\""), "{}", page.body);
-    assert!(!page.body.contains("name=\"password\""), "{}", page.body);
+    assert!(
+        page.body.contains(">Nouveau mot de passe</label>"),
+        "{}",
+        page.body
+    );
+    assert!(
+        page.body.contains("autocomplete=\"new-password\""),
+        "{}",
+        page.body
+    );
     assert!(!page.body.contains("name=\"code\""), "{}", page.body);
     assert!(
         page.body.contains("href=\"/auth/sign-in\""),
@@ -2059,10 +2103,15 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         page.body
     );
 
-    // What is not an address is refused under the field, as the api words
-    // it, and nothing more is asked for.
+    // What is not an address, and a password the api does not take, are
+    // refused under their fields, as the api words it, before any code is
+    // mailed.
     let answer = carol
-        .post(&router, PASSWORD_RESET, &[("email", "not an address")])
+        .post(
+            &router,
+            PASSWORD_RESET,
+            &[("email", "not an address"), ("password", "short")],
+        )
         .await;
     assert_eq!(
         answer.status,
@@ -2075,13 +2124,24 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         page.contains("data-field=\"email\">Cette adresse e-mail n"),
         "{page}"
     );
+    assert!(
+        page.contains(
+            "data-field=\"password\">Le mot de passe doit contenir entre 8 et 128 caractères.</p>"
+        ),
+        "{page}"
+    );
     assert!(page.contains("value=\"not an address\""), "{page}");
+    assert!(!page.contains("short"), "{page}");
     assert!(!page.contains("name=\"code\""), "{page}");
 
     // An address nobody registered is answered as any other: the page
     // tells nothing of who has an account.
     let answer = Browser::reading("en")
-        .post(&router, PASSWORD_RESET, &[("email", "nobody@example.com")])
+        .post(
+            &router,
+            PASSWORD_RESET,
+            &[("email", "nobody@example.com"), ("password", NEW_PASSWORD)],
+        )
         .await;
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
     assert!(
@@ -2090,73 +2150,52 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         answer.body
     );
 
-    // Her address: a code is mailed, and asked for with the new password.
-    let answer = carol
-        .post(&router, PASSWORD_RESET, &[("email", "carol@example.com")])
-        .await;
-    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
-    let page = &answer.body;
-    assert!(page.contains("data-auth=\"code-sent\""), "{page}");
-    assert!(page.contains("Si cette adresse a un compte"), "{page}");
-    assert!(page.contains("value=\"carol@example.com\""), "{page}");
-    assert!(page.contains("name=\"code\""), "{page}");
-    assert!(page.contains(">Nouveau mot de passe</label>"), "{page}");
-    assert!(page.contains("autocomplete=\"new-password\""), "{page}");
-    assert!(!carol.keeps("session"), "nothing is kept before the code");
-
-    // Asked for again at once, the api mails no other: the one it mailed
-    // is still asked for.
-    let answer = carol
-        .post(&router, PASSWORD_RESET, &[("email", "carol@example.com")])
-        .await;
-    assert!(answer.status.is_client_error(), "{}", answer.status);
-    let page = &answer.body;
-    assert!(page.contains("data-code=\"code_recently_sent\""), "{page}");
-    assert!(page.contains("name=\"code\""), "{page}");
-    assert!(page.contains("name=\"password\""), "{page}");
-
-    // A password the api does not take is refused under its field, and
-    // the code is still asked for. Not another one is mailed.
-    let code = api.code("carol@example.com", 1).await;
+    // Her address and the new password: a code is mailed, and asked for
+    // alone.
     let answer = carol
         .post(
             &router,
             PASSWORD_RESET,
-            &[
-                ("email", "carol@example.com"),
-                ("password", "short"),
-                ("code", &code),
-            ],
+            &[("email", "carol@example.com"), ("password", NEW_PASSWORD)],
         )
         .await;
-    assert_eq!(
-        answer.status,
-        StatusCode::UNPROCESSABLE_ENTITY,
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let page = &answer.body;
+    assert!(page.contains("data-auth=\"code-sent\""), "{page}");
+    assert!(
+        page.contains("a un compte, un code lui a été envoyé"),
+        "{page}"
+    );
+    assert!(page.contains("carol@example.com"), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("name=\"email\""), "{page}");
+    assert!(!page.contains("name=\"password\""), "{page}");
+    assert!(!page.contains(NEW_PASSWORD), "{page}");
+    assert!(carol.keeps("pending"), "{:?}", carol.cookies);
+    assert!(!carol.keeps("session"), "nothing is kept before the code");
+
+    // Asked for again at once, the api mails no other: the one it mailed
+    // is still asked for.
+    let answer = carol.post(&router, PASSWORD_RESET, &[("again", "1")]).await;
+    assert!(answer.status.is_client_error(), "{}", answer.status);
+    let page = &answer.body;
+    assert!(page.contains("data-code=\"code_recently_sent\""), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("name=\"password\""), "{page}");
+
+    // What a browser keeps of one form is no use to another.
+    let answer = carol.post(&router, REGISTER, &[("code", "000000")]).await;
+    assert!(
+        answer.body.contains("data-auth=\"expired\""),
         "{}",
         answer.body
     );
-    let page = &answer.body;
-    assert!(
-        page.contains(
-            "data-field=\"password\">Le mot de passe doit contenir entre 8 et 128 caractères.</p>"
-        ),
-        "{page}"
-    );
-    assert!(page.contains("name=\"code\""), "{page}");
-    assert!(!page.contains("short"), "{page}");
 
     // A wrong code, and none at all, are refused the same way.
+    let code = api.code("carol@example.com", 1).await;
     for wrong in ["000000", ""] {
         let answer = carol
-            .post(
-                &router,
-                PASSWORD_RESET,
-                &[
-                    ("email", "carol@example.com"),
-                    ("password", NEW_PASSWORD),
-                    ("code", wrong),
-                ],
-            )
+            .post(&router, PASSWORD_RESET, &[("code", wrong)])
             .await;
         assert!(
             answer.status.is_client_error(),
@@ -2169,21 +2208,13 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
             "{wrong:?}: {page}"
         );
         assert!(page.contains("name=\"code\""), "{wrong:?}: {page}");
-        assert!(page.contains("name=\"password\""), "{wrong:?}: {page}");
+        assert!(!page.contains("name=\"password\""), "{wrong:?}: {page}");
         assert!(!carol.keeps("session"), "{wrong:?}");
     }
 
-    // The code and a new password: she is signed in.
+    // The code: the password typed before it is hers, and she is signed in.
     let answer = carol
-        .post(
-            &router,
-            PASSWORD_RESET,
-            &[
-                ("email", "carol@example.com"),
-                ("password", NEW_PASSWORD),
-                ("code", &code),
-            ],
-        )
+        .post(&router, PASSWORD_RESET, &[("code", &code)])
         .await;
     assert_eq!(
         answer.sent_to(),
@@ -2232,6 +2263,75 @@ async fn a_user_who_forgot_their_password_sets_a_new_one() {
         "{}",
         answer.body
     );
+
+    app.stop().await;
+    api.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_administrator_signs_in_with_the_code_mailed_to_them() {
+    let dir = dir();
+    let mut api = Api::start(dir.path()).await;
+    let mut app = App::start(api.addr, &dir.path().join("app.db")).await;
+    app.api = api.serve_http().await;
+    let router = app.router();
+    let email = "dana@example.com";
+    let post = reqwest::Method::POST;
+    let credentials = json!({ "email": email, "password": PASSWORD });
+    let (status, body) = api
+        .call(post.clone(), "/v1/auth/register", None, credentials.clone())
+        .await;
+    assert_eq!(status, 202, "{body}");
+    let mut with_code = credentials;
+    with_code["code"] = json!(api.code(email, 0).await);
+    let (status, body) = api.call(post, "/v1/auth/register", None, with_code).await;
+    assert_eq!(status, 201, "{body}");
+    let dana_id = body["user"]["id"].as_str().unwrap().to_owned();
+    let root = api.root_token().await;
+    let (status, body) = api
+        .call(
+            reqwest::Method::PUT,
+            &format!("/v1/admin/users/{dana_id}/role"),
+            Some(&root),
+            json!({ "role": "admin" }),
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+
+    // Her password has a code mailed, which the page asks alone; a wrong
+    // one is asked for again, and the right one signs her in.
+    let mut dana = Browser::reading("en");
+    let answer = dana
+        .post(
+            &router,
+            SIGN_IN,
+            &[("email", email), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let page = &answer.body;
+    assert!(page.contains("data-auth=\"code-sent\""), "{page}");
+    assert!(page.contains("<h1 class=\"h1\">Sign in</h1>"), "{page}");
+    assert!(page.contains("name=\"code\""), "{page}");
+    assert!(!page.contains("name=\"email\""), "{page}");
+    assert!(!page.contains("name=\"password\""), "{page}");
+    assert!(dana.keeps("pending") && !dana.keeps("session"));
+    let answer = dana.post(&router, SIGN_IN, &[("code", "000000")]).await;
+    assert!(
+        answer.body.contains("data-code=\"invalid_code\""),
+        "{}",
+        answer.body
+    );
+    assert!(answer.body.contains("name=\"code\""), "{}", answer.body);
+    let code = api.code(email, 1).await;
+    let answer = dana.post(&router, SIGN_IN, &[("code", &code)]).await;
+    assert_eq!(
+        answer.sent_to(),
+        (StatusCode::SEE_OTHER, KITCHEN),
+        "{}",
+        answer.body
+    );
+    assert!(dana.keeps("session") && !dana.keeps("pending"));
 
     app.stop().await;
     api.shutdown().await;

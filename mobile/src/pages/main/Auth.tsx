@@ -15,21 +15,27 @@ const CODE_RECENTLY_SENT = 'code_recently_sent';
 
 /**
  * What the app shows whoever is not signed in: one form that signs in or
- * creates an account. Both are the api's and take the same two steps: the
- * address and its password, to which the api mails a code, then the same
- * again with the code. What the api refuses is said as it words it, a field
- * that is not valid under the field.
+ * creates an account. Signing in is one step, the address and its password,
+ * and no code is mailed for it, but to an administrator, whom the api asks
+ * one. Creating an account takes two: the address and a password, to which
+ * the api mails a code, then the code. What the api refuses is said as it
+ * words it, a field that is not valid under the field.
  *
- * Who forgot their password is led from the sign-in form to a third one: the
- * address alone, to which the api mails a code, then the code and a new
- * password, which signs them in.
+ * Who forgot their password is led from the sign-in form to a third one,
+ * which goes as creating an account does: the address and a new password,
+ * then the code, which signs them in.
+ *
+ * Once a code was mailed the screen asks the code and nothing else: what was
+ * typed before stays here and goes to the api again with it. From there
+ * another code is asked for, or the form is shown again to correct the
+ * address.
  *
  * A session opened is kept by `signIn` / `register` / `resetPassword`; the
  * shell hears of it (`onSessionChange`) and takes the place of this screen.
  */
 export function Auth() {
   const [doing, setDoing] = useState<Doing>('sign_in');
-  // Whether the code is asked for: once one was mailed.
+  // Whether the code is asked for, alone: once one was mailed.
   const [asksCode, setAsksCode] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [codeMissing, setCodeMissing] = useState(false);
@@ -66,14 +72,28 @@ export function Auth() {
       }
     } catch (err) {
       setFailure(err);
-      // The code mailed a moment ago is still the one to type.
-      if (err instanceof ApiError && err.code === CODE_RECENTLY_SENT) setAsksCode(true);
+      if (err instanceof ApiError) {
+        // The code mailed a moment ago is still the one to type.
+        if (err.code === CODE_RECENTLY_SENT) setAsksCode(true);
+        // What the api says of the address or of the password is corrected
+        // where they are typed.
+        else if (err.field('email') || err.field('password')) correct();
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const submit = () => void attempt(false);
+
+  /** The form again, from the screen of the code: the password is typed anew. */
+  const correct = () => {
+    setAsksCode(false);
+    setCodeSent(false);
+    setCodeMissing(false);
+    password.current = '';
+    code.current = '';
+  };
 
   const turn = (to: Doing) => {
     if (busy) return;
@@ -99,6 +119,11 @@ export function Auth() {
     : registering
       ? 'auth.register.submit'
       : 'auth.sign_in.submit';
+  // Where the code was mailed. A forgotten password does not say whether the
+  // address has an account.
+  const mailedTo = t(resetting ? 'auth.reset.code_sent' : 'auth.code_sent', {
+    email: email.current.trim(),
+  });
 
   return (
     <Screen>
@@ -115,90 +140,106 @@ export function Auth() {
               {errorMessage(failure)}
             </text>
           )}
-          {codeSent && (
-            <text id="auth-code-sent" className="notice notice--done">
-              {t(resetting ? 'auth.reset.code_sent' : 'auth.code_sent')}
-            </text>
+          {asksCode ? (
+            <>
+              {/* Said as done when the code was just mailed, as a reminder after that. */}
+              <text
+                id="auth-code-sent"
+                className={codeSent ? 'notice notice--done' : 'auth__mailed'}
+              >
+                {mailedTo}
+              </text>
+              <TextField
+                id="auth-code"
+                label={t('auth.code')}
+                value=""
+                onChange={(value) => (code.current = value)}
+                type="number"
+                maxlength={12}
+                confirmType="go"
+                onConfirm={submit}
+                error={codeMissing ? t('auth.code.missing') : fieldMessage(failure, 'code')}
+              />
+              <Button id="auth-submit" label={t(button)} onTap={submit} disabled={busy} />
+              <text
+                id="auth-resend"
+                className="link auth__link"
+                accessibility-element={true}
+                accessibility-traits="button"
+                bindtap={() => void attempt(true)}
+              >
+                {t('auth.code.resend')}
+              </text>
+              <text
+                id="auth-correct"
+                className="link auth__link"
+                accessibility-element={true}
+                accessibility-traits="button"
+                bindtap={() => {
+                  if (busy) return;
+                  setFailure(null);
+                  correct();
+                }}
+              >
+                {t('auth.code.other_address')}
+              </text>
+            </>
+          ) : (
+            <>
+              <TextField
+                id="auth-email"
+                label={t('auth.email')}
+                // What was typed, back from the screen of the code.
+                value={email.current}
+                onChange={(value) => (email.current = value)}
+                type="email"
+                maxlength={254}
+                confirmType="next"
+                error={fieldMessage(failure, 'email')}
+              />
+              <TextField
+                // A new field, and an empty one, for the new password.
+                key={resetting ? 'new' : 'known'}
+                id="auth-password"
+                label={t(resetting ? 'auth.reset.password' : 'auth.password')}
+                value=""
+                onChange={(value) => (password.current = value)}
+                type="password"
+                maxlength={128}
+                confirmType="go"
+                onConfirm={submit}
+                hint={registering || resetting ? t('auth.password.hint') : undefined}
+                error={fieldMessage(failure, 'password')}
+              />
+              <Button id="auth-submit" label={t(button)} onTap={submit} disabled={busy} />
+              {doing === 'sign_in' && (
+                <text
+                  id="auth-forgot"
+                  className="link auth__link"
+                  accessibility-element={true}
+                  accessibility-traits="button"
+                  bindtap={() => turn('reset')}
+                >
+                  {t('auth.sign_in.to_reset')}
+                </text>
+              )}
+              <text
+                id="auth-turn"
+                className="link auth__link"
+                accessibility-element={true}
+                accessibility-traits="button"
+                bindtap={() => turn(doing === 'sign_in' ? 'register' : 'sign_in')}
+              >
+                {t(
+                  resetting
+                    ? 'auth.reset.to_sign_in'
+                    : registering
+                      ? 'auth.register.to_sign_in'
+                      : 'auth.sign_in.to_register'
+                )}
+              </text>
+            </>
           )}
-          <TextField
-            id="auth-email"
-            label={t('auth.email')}
-            value=""
-            onChange={(value) => (email.current = value)}
-            type="email"
-            maxlength={254}
-            confirmType={resetting && !asksCode ? 'go' : 'next'}
-            onConfirm={resetting && !asksCode ? submit : undefined}
-            error={fieldMessage(failure, 'email')}
-          />
-          {/* A forgotten password asks for the new one with the code. */}
-          {(!resetting || asksCode) && (
-            <TextField
-              // A new field, and an empty one, for the new password.
-              key={resetting ? 'new' : 'known'}
-              id="auth-password"
-              label={t(resetting ? 'auth.reset.password' : 'auth.password')}
-              value=""
-              onChange={(value) => (password.current = value)}
-              type="password"
-              maxlength={128}
-              confirmType={asksCode ? 'next' : 'go'}
-              onConfirm={asksCode ? undefined : submit}
-              hint={registering || resetting ? t('auth.password.hint') : undefined}
-              error={fieldMessage(failure, 'password')}
-            />
-          )}
-          {asksCode && (
-            <TextField
-              id="auth-code"
-              label={t('auth.code')}
-              value=""
-              onChange={(value) => (code.current = value)}
-              type="number"
-              maxlength={12}
-              confirmType="go"
-              onConfirm={submit}
-              error={codeMissing ? t('auth.code.missing') : fieldMessage(failure, 'code')}
-            />
-          )}
-          <Button id="auth-submit" label={t(button)} onTap={submit} disabled={busy} />
-          {asksCode && (
-            <text
-              id="auth-resend"
-              className="link auth__link"
-              accessibility-element={true}
-              accessibility-traits="button"
-              bindtap={() => void attempt(true)}
-            >
-              {t('auth.code.resend')}
-            </text>
-          )}
-          {doing === 'sign_in' && (
-            <text
-              id="auth-forgot"
-              className="link auth__link"
-              accessibility-element={true}
-              accessibility-traits="button"
-              bindtap={() => turn('reset')}
-            >
-              {t('auth.sign_in.to_reset')}
-            </text>
-          )}
-          <text
-            id="auth-turn"
-            className="link auth__link"
-            accessibility-element={true}
-            accessibility-traits="button"
-            bindtap={() => turn(doing === 'sign_in' ? 'register' : 'sign_in')}
-          >
-            {t(
-              resetting
-                ? 'auth.reset.to_sign_in'
-                : registering
-                  ? 'auth.register.to_sign_in'
-                  : 'auth.sign_in.to_register'
-            )}
-          </text>
         </view>
       </scroll-view>
     </Screen>

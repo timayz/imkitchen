@@ -113,7 +113,8 @@ struct ErrorBody {
 pub struct Credentials {
     pub email: String,
     pub password: String,
-    /// The mailed code: left out to ask for it, given to finish.
+    /// The mailed code: left out to ask for it, given to finish. Signing
+    /// in has one for an administrator only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
@@ -123,7 +124,8 @@ pub struct Credentials {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Reset {
     pub email: String,
-    /// The new password: given with the code.
+    /// The new password, at both steps: the api says what it does not
+    /// take of it before it mails a code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
     /// The mailed code: left out to ask for it, given to finish.
@@ -226,8 +228,10 @@ impl Api {
             .await
     }
 
-    /// The two steps registering, signing in and resetting a password
-    /// share: a 202 says a code was mailed, a 201 the session.
+    /// What registering, signing in and resetting a password share: a 201
+    /// is the session. Registering and resetting take two steps, a 202
+    /// saying a code was mailed; signing in takes one, but for an
+    /// administrator, who is mailed a code too.
     async fn open_session<B: Serialize + ?Sized>(
         &self,
         path: &str,
