@@ -3,7 +3,8 @@ name: Mobile
 # Checks the Lynx pages on every change under mobile/ (`js`: typecheck, tests,
 # bundles) and builds the app for its two targets on demand: the `android`
 # (debug APK) and `ios` (simulator app) jobs only run on a manual
-# `workflow_dispatch`, since they take up to 20 minutes.
+# `workflow_dispatch`, since they take up to 20 minutes. The run can name the
+# api and www the app talks to (`api_url`, `www_url`).
 #
 # There is no Mac in the dev environment, so the `ios` job is the only place
 # the iOS shell is compiled and started: it runs `pod install` against
@@ -29,6 +30,17 @@ on:
       - "mobile/**"
       - ".github/workflows/mobile.yaml"
   workflow_dispatch:
+    # Where the built app talks: left empty, the api and www a developer runs
+    # on their machine (mobile/app.config.ts).
+    inputs:
+      api_url:
+        description: Address of the api (empty for the local one)
+        type: string
+        default: ""
+      www_url:
+        description: Address of www (empty for the local one)
+        type: string
+        default: ""
   # From mobile-ios-pods.yaml, when Podfile.lock changes on the default
   # branch: the `ios` job alone, up to its build, for the caches every
   # branch reads.
@@ -81,7 +93,13 @@ jobs:
       - run: npm ci
       # With the component gallery, which only a build that asks has.
       - name: Bundle the Lynx pages
-        run: IMKITCHEN_DEV_TOOLS=1 npm run build
+        env:
+          API_URL: ${{ inputs.api_url }}
+          WWW_URL: ${{ inputs.www_url }}
+        run: |
+          if [ -n "$API_URL" ]; then export IMKITCHEN_API_URL="$API_URL"; fi
+          if [ -n "$WWW_URL" ]; then export IMKITCHEN_WWW_URL="$WWW_URL"; fi
+          IMKITCHEN_DEV_TOOLS=1 npm run build
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -119,7 +137,13 @@ jobs:
       - run: npm ci
       # With the component gallery, which only a build that asks has.
       - name: Bundle the Lynx pages
-        run: IMKITCHEN_DEV_TOOLS=1 npm run build
+        env:
+          API_URL: ${{ inputs.api_url }}
+          WWW_URL: ${{ inputs.www_url }}
+        run: |
+          if [ -n "$API_URL" ]; then export IMKITCHEN_API_URL="$API_URL"; fi
+          if [ -n "$WWW_URL" ]; then export IMKITCHEN_WWW_URL="$WWW_URL"; fi
+          IMKITCHEN_DEV_TOOLS=1 npm run build
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4.13"
@@ -185,6 +209,17 @@ jobs:
             mobile/ios/Podfile.lock
             mobile/ios/build.log
           if-no-files-found: ignore
+      # The simulator app, to run it elsewhere (a simulator, a service that
+      # streams one). Zipped here: an artifact keeps no executable bit.
+      - name: Zip the simulator app
+        if: ${{ !inputs.build_only }}
+        working-directory: mobile/ios
+        run: ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Debug-iphonesimulator/SparklingGo.app SparklingGo.app.zip
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.build_only }}
+        with:
+          name: ios-simulator-app
+          path: mobile/ios/SparklingGo.app.zip
       - name: Simulator smoke test + screenshots
         if: ${{ !inputs.build_only }}
         working-directory: mobile/ios
