@@ -80,3 +80,50 @@ end
 target 'SparklingGoUITests' do
   sparkling_kit
 end
+
+# Sparkling 2.0.1 names the two services it starts with in a section of its
+# binary, from Swift, in a way the compiler of Xcode 26.4 and later refuses
+# ("unsupported type in a constant expression"): no build for the App Store
+# compiles. The same two names are written there from Objective-C instead,
+# next to the code that reads them (SPKBootExecutor.m). Fixed upstream in
+# 2.1: drop this with the bump.
+SPARKLING_SERVICES = %w[SPKLynxService SPKResourceLoaderImpl].freeze
+SPARKLING_SERVICE_IN_SWIFT = /^@_used\n@_section\("__DATA, SPK_PRE_SVC"\)\nnonisolated\(unsafe\)\nprivate let spkRegister\w+: [^\n]*\n/
+
+def rewrite_pod_file(path)
+  before = File.read(path)
+  after = yield before
+  return if after == before
+
+  File.chmod(0o644, path)
+  File.write(path, after)
+end
+
+post_install do |installer|
+  sources = File.join(installer.sandbox.root.to_s, 'Sparkling')
+  marker = '// imkitchen: the services, named from Objective-C'
+  executor = Dir.glob(File.join(sources, '**', 'SPKBootExecutor.m')).first
+  raise 'Sparkling: SPKBootExecutor.m not found, see the Podfile' unless executor
+
+  SPARKLING_SERVICES.each do |service|
+    swift = Dir.glob(File.join(sources, '**', "#{service}.swift")).first
+    raise "Sparkling: #{service}.swift not found, see the Podfile" unless swift
+
+    named = File.read(swift).match?(SPARKLING_SERVICE_IN_SWIFT)
+    unless named || File.read(executor).include?(marker)
+      raise "Sparkling: #{service} is not named the way 2.0.1 does, see the Podfile"
+    end
+
+    rewrite_pod_file(swift) { |source| source.sub(SPARKLING_SERVICE_IN_SWIFT, '') }
+  end
+
+  rewrite_pod_file(executor) do |source|
+    next source if source.include?(marker)
+
+    names = SPARKLING_SERVICES.map do |service|
+      "__attribute__((used, section(\"__DATA,\" SPK_PREPARE_SERVICE_SECTION_NAME)))\n" \
+        "static const char *spk_service_#{service} = \"#{service}\";\n"
+    end
+    "#{source}\n#{marker}\n#{names.join}"
+  end
+end

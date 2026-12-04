@@ -267,7 +267,8 @@ deliberately and re-run `npm run autolink` afterwards.
 `.github/workflows/mobile.yaml` runs typecheck + vitest + bundles on every
 change under `mobile/`. The two native builds only run when the workflow is
 started by hand (`gh workflow run mobile.yaml --ref <branch>`), since they
-take up to 20 minutes: an Android debug APK on Ubuntu, and the iOS simulator
+take up to 20 minutes (the builds for the stores are another workflow, see
+Release): an Android debug APK on Ubuntu, and the iOS simulator
 build on a GitHub macOS runner (`pod install`, then `xcodebuild` with code
 signing off). The iOS job uploads the `Podfile.lock` it resolved
 and the full `xcodebuild` log as the `ios-build` artifact; after a Podfile
@@ -420,6 +421,12 @@ it without fetching anything (`POST /v1/recipes/import`).
   read (`HostGlobalProps` in `SparklingSwiftVC.swift`, fixed upstream in
   2.1); pages go through `hostProps()` (`src/lib/device.ts`) all the same.
   A new field of `GlobalProps` (`src/typing.d.ts`) must be added there too.
+- Sparkling 2.0.1 (iOS) does not compile with Xcode 26.4 and later, which
+  the App Store asks for: it names the services it starts with in a section
+  of its binary, from Swift, in a way that compiler refuses. The `Podfile`
+  rewrites those two declarations in Objective-C after `pod install`
+  (`post_install`), and fails if the pod is no longer written as 2.0.1 is;
+  fixed upstream in 2.1.
 - Sparkling 2.0.1 (iOS) only loads the images that are files of the app
   bundle. `HostImageFetcher.swift` loads the ones inlined in a Lynx bundle
   (`data:`, the tab icons) and the ones behind a URL.
@@ -461,29 +468,123 @@ it without fetching anything (`POST /v1/recipes/import`).
 
 ## Release
 
-Publication on Google Play and the App Store is #779. Until then signing is
-manual on Android: keep the keystore outside the repo and point Gradle at it
-from `~/.gradle/gradle.properties`. Build with
-`npm run build && (cd android && SPARKLING_USE_NATIVE_ASSETS=true ./gradlew assembleRelease)`.
+A version tag (`v2.1.0`, which the Release workflow pushes) builds the app
+for the two stores and sends it to them: `.github/workflows/mobile-store.yaml`.
+Nothing it sends is in front of the public: the Android bundle goes to the
+internal testing track of Google Play, the iOS archive to App Store Connect,
+where it is a TestFlight build. Someone promotes them from the console of
+each store.
 
-`app/build.gradle.kts` reads four properties, each with an env-var fallback for
-CI secrets: `imkitchen.keystore` / `IMKITCHEN_KEYSTORE` (path),
-`imkitchen.keystore.password`, `imkitchen.key.alias`, `imkitchen.key.password`.
-Set none of them and the release build stays unsigned
-(`app-release-unsigned.apk`) rather than falling back to a key nobody chose, so
-nothing can accidentally ship under the wrong identity. With them set the
-output is a signed `app-release.apk`.
+Run by hand on any branch (`gh workflow run mobile-store.yaml --ref <branch>`),
+it builds the same and sends nothing: the bundle, the APK and the ipa are
+artifacts of the run. Without the secrets of a store its job still builds,
+unsigned, and stops there.
 
-To get an installable APK without a release key, pass the debug keystore on the
-command line -- handy for testing a release build, never for distribution
-(Play rejects the debug key, which is identical on every Android dev machine):
+### Version
 
+Nothing in the repository is edited for a release:
+
+- the **version** is the tag: `v2.1.0-alpha.3` is `2.1.0-alpha.3` on the
+  about screen and on Google Play (`versionName`), and `2.1.0` on the App
+  Store, which takes three numbers and no more; a run by hand has the
+  version of the last tag before it;
+- the **build number** (`versionCode`, `CFBundleVersion`) is the count of
+  commits the build is made of (`git rev-list --count HEAD`): it only grows
+  from a release to the next, which both stores ask for, and a build is found
+  again from it.
+
+The workflow hands them over as `IMKITCHEN_VERSION` and
+`IMKITCHEN_VERSION_CODE` (`app.config.ts`, `android/app/build.gradle.kts`)
+and as `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` to `xcodebuild`. A
+build that is told nothing is `2.0.0` (1).
+
+The app talks to `https://api.imkitchen.app` and shows the help of
+`https://about.imkitchen.app`; the repository variables `MOBILE_API_URL` and
+`MOBILE_WWW_URL` name others.
+
+### Google Play
+
+The app is `app.imkitchen.android`. Google signs what users install (Play App
+Signing); the workflow signs the bundle with the **upload key**, which is
+made once and kept outside the repository:
+
+```sh
+keytool -genkeypair -v -keystore upload.jks -alias upload \
+  -keyalg RSA -keysize 2048 -validity 10000
 ```
-SPARKLING_USE_NATIVE_ASSETS=true ./gradlew assembleRelease \
+
+| Secret | What |
+|---|---|
+| `ANDROID_KEYSTORE` | The keystore, `base64 -w0 upload.jks` |
+| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Its passwords and the alias of the key |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT` | The JSON key of a Google Cloud service account, invited in the Play Console (Users and permissions) with the right to release the app to testing tracks |
+
+The variables `GOOGLE_PLAY_TRACK` (`internal` by default) and
+`GOOGLE_PLAY_STATUS` (`completed` by default) say where a build goes.
+
+Done once, by hand, in the Play Console:
+
+1. Create the app, and upload a first bundle to the internal track by hand
+   (the `android-release` artifact of a run): the API only takes a bundle
+   for a package the console has already seen.
+2. Set `GOOGLE_PLAY_STATUS` to `draft` until the app has passed its first
+   review: Google Play refuses a release that is not a draft before that.
+3. Fill what the console asks before a review: the listing (texts,
+   screenshots, the icon, `resource/app_icon.png`), the privacy policy
+   (`/privacy` on www), the data safety form (an account: e-mail and name;
+   what the user writes: recipes, pictures; nothing shared, nothing to
+   follow anyone), the address where an account is deleted (the settings of
+   the web application), the content rating and a test account for the
+   reviewers.
+
+Locally, the same bundle with the same four values as Gradle properties in
+`~/.gradle/gradle.properties` (`imkitchen.keystore`,
+`imkitchen.keystore.password`, `imkitchen.key.alias`,
+`imkitchen.key.password`) or as the `IMKITCHEN_*` variables the workflow
+sets:
+
+```sh
+IMKITCHEN_API_URL=https://api.imkitchen.app IMKITCHEN_WWW_URL=https://about.imkitchen.app npm run build
+(cd android && ./gradlew bundleRelease assembleRelease)
+```
+
+Set none of them and the release build stays unsigned rather than falling
+back to a key nobody chose, so nothing ships under the wrong identity by
+accident. To install a release build without the upload key, pass the debug
+keystore on the command line; never for distribution:
+
+```sh
+./gradlew assembleRelease \
   -Pimkitchen.keystore="$HOME/.android/debug.keystore" \
   -Pimkitchen.keystore.password=android \
   -Pimkitchen.key.alias=androiddebugkey -Pimkitchen.key.password=android
 ```
 
-`versionCode` is still the `1` placeholder and neither it nor `versionName` is
-wired to the repo version.
+### App Store
+
+The app is `app.imkitchen.ios`, of the team the Xcode project names
+(`DEVELOPMENT_TEAM`), for the iPhone and the iPad. No certificate and no profile is
+kept anywhere: the archive is built unsigned, then signed as it is exported
+with the distribution certificate App Store Connect keeps for the team
+(`xcodebuild -exportArchive -allowProvisioningUpdates`), which the key of its
+API gives the right to.
+
+| Secret | What |
+|---|---|
+| `APP_STORE_CONNECT_KEY` | The content of the `.p8` key of the App Store Connect API (Users and Access → Integrations), of a key with the Admin role: a lesser one cannot sign |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` | Its id, and the issuer id shown above the keys |
+
+Done once, by hand: register the identifier `app.imkitchen.ios`
+(Certificates, Identifiers & Profiles), create the app in App Store Connect,
+then fill what a review asks: the listing and its screenshots (iPhone and
+iPad), the privacy
+answers (the same as `ios/SparklingGo/SparklingGo/PrivacyInfo.xcprivacy`,
+which says them in the app), the age rating and a test account for the
+reviewers. A build that was sent appears under TestFlight a few minutes
+later.
+
+### Links on www
+
+www shows a link to each store once it is told where the listing is
+(`app.google_play`, `app.app_store` in its configuration, `www/README.md`):
+set them when the listings are live.
