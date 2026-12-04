@@ -11,6 +11,10 @@
 //! amount reads as its recipes wrote it. A unit nobody knows is the text it
 //! is, and adds up with itself alone.
 //!
+//! An amount is one to buy, so it is rounded up to what a shop sells
+//! ([`bought`]): 333.333 g is 334 g, 1.3333 litres 1.4 litres and 3.333
+//! cloves 4 cloves.
+//!
 //! Some names are the same thing and no rule tells: an administrator says
 //! so ([`crate::ingredients`]), and an item is merged under the head of
 //! the group its name is in. It is still named as its user's recipes spell
@@ -28,9 +32,21 @@ use sha2::{Digest, Sha256};
 use crate::ingredients::SameNames;
 use crate::recipe::{Ingredient, name, units};
 
-/// The smallest amount an item is of, and what amounts are rounded to: a
-/// recipe says no less of an ingredient.
+/// What amounts are told apart to: a recipe says no less of an
+/// ingredient, and what adding up leaves under it is nothing.
 const GRAIN: f64 = 0.001;
+
+/// `quantity` of something counted in `unit` as it is bought: rounded up
+/// to what the unit is bought by ([`units::step`]), so there is never less
+/// than the list calls for, and never nothing. What adding up leaves
+/// under a thousandth does not round up: three thirds are one.
+fn bought(quantity: f64, unit: &str) -> f64 {
+    let step = units::step(unit);
+    let quantity = (quantity / GRAIN).round() * GRAIN;
+    let steps = (quantity / step - GRAIN / 2.0).ceil().max(1.0);
+    // Divided, not multiplied by a thousandth: 1.4 and not 1.4000000000000001.
+    (steps * step / GRAIN).round() / (1.0 / GRAIN)
+}
 
 /// One thing to buy.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,8 +86,9 @@ pub struct Amount {
     /// What it is counted in, as the first recipe that takes it wrote it;
     /// `None` for the thing itself ("2 eggs").
     pub unit: Option<String>,
-    /// How much, in `unit`; `None` when no recipe says ("salt"). What is
-    /// said of the amount is said of that much.
+    /// How much, in `unit`, rounded up to what is bought; `None` when no
+    /// recipe says ("salt"). What is said of the amount is said of that
+    /// much.
     pub quantity: Option<f64>,
 }
 
@@ -121,7 +138,8 @@ pub fn same_amount(one: Option<f64>, other: Option<f64>) -> bool {
 
 /// `portions` as items, by name: those of the same thing are one item,
 /// with an amount for each unit they are written in, of the sum of what is
-/// written in it. A name is the same whatever its case, its accents and
+/// written in it, rounded up to what is bought ([`bought`]). A name is the
+/// same whatever its case, its accents and
 /// its plural, and the item is named as most of its portions spell it. A
 /// unit is the same however it is spelled ("g", "Grammes"), and no unit is
 /// turned into another: "500 g", "0.5 kg" and "1 cup" of flour are three
@@ -167,9 +185,8 @@ pub fn merge(portions: Vec<Portion>, same: &SameNames) -> Vec<Item> {
                 .find(|(_, portions)| Some(*portions) == most);
             let mut amounts: Vec<Amount> = amounts.into_values().collect();
             for amount in &mut amounts {
-                amount.quantity = amount
-                    .quantity
-                    .map(|quantity| ((quantity / GRAIN).round() * GRAIN).max(GRAIN));
+                let unit = amount.unit.as_deref().unwrap_or_default();
+                amount.quantity = amount.quantity.map(|quantity| bought(quantity, unit));
             }
             if amounts.is_empty() {
                 amounts.push(Amount {
@@ -257,10 +274,10 @@ mod tests {
             [
                 "Eggs: 5",
                 "flour: 1 cup, 300 g",
-                "olive  oil: 0.667 tbsp",
+                "olive  oil: 1 tbsp",
                 "salt: ",
             ],
-            "by name, as most spell it, rounded to the thousandth"
+            "by name, as most spell it, rounded up to what is bought"
         );
         assert_eq!(items[3].amounts.len(), 1, "of nothing, and still said of");
         assert_eq!(items[3].amounts[0].quantity, None);
@@ -288,7 +305,7 @@ mod tests {
                 "Échalote: 2",
                 "pomme: 2",
                 "Pommes de terre: 500 g, 1 kg",
-                "Tomates: 4.5",
+                "Tomates: 5",
             ],
             "named as its recipes spell it, never by what it is merged under"
         );
@@ -355,7 +372,7 @@ mod tests {
 
         assert_eq!(
             shown(&items),
-            ["butter: 40", "saffron: 0.001 g"],
+            ["butter: 40", "saffron: 1 g"],
             "and what is called for is never nothing"
         );
         assert_eq!(
@@ -429,6 +446,42 @@ mod tests {
                 "thyme: 2 Handful, 1 handfuls",
             ],
             "each unit as first written, 1200 g never 1.2 kg"
+        );
+    }
+
+    #[test]
+    fn an_amount_is_rounded_up_to_what_is_bought() {
+        let items = merge_as_written(vec![
+            portion("flour", Some(1000.0), Some("g"), 1.0 / 3.0),
+            portion("milk", Some(4.0), Some("litres"), 1.0 / 3.0),
+            portion("garlic", Some(10.0), Some("gousse"), 1.0 / 3.0),
+            portion("eggs", Some(1.0), None, 2.5),
+            portion("sugar", Some(1.0), Some("kg"), 0.25),
+            portion("thyme", Some(1.0), Some("handful"), 0.5),
+            // Three thirds are one, whatever adding them up leaves.
+            portion("butter", Some(100.0), Some("g"), 1.0 / 3.0),
+            portion("butter", Some(100.0), Some("g"), 1.0 / 3.0),
+            portion("butter", Some(100.0), Some("g"), 1.0 / 3.0),
+            portion("oil", Some(0.1), Some("l"), 3.0),
+            // What is whole stays as it is.
+            portion("rice", Some(250.0), Some("g"), 2.0),
+            portion("water", Some(1.5), Some("l"), 1.0),
+        ]);
+
+        assert_eq!(
+            shown(&items),
+            [
+                "butter: 100 g",
+                "eggs: 3",
+                "flour: 334 g",
+                "garlic: 4 gousse",
+                "milk: 1.4 litres",
+                "oil: 0.3 l",
+                "rice: 500 g",
+                "sugar: 0.3 kg",
+                "thyme: 1 handful",
+                "water: 1.5 l",
+            ]
         );
     }
 

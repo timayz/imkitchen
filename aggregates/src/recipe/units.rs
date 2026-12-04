@@ -168,6 +168,20 @@ pub fn same(unit: &str) -> Option<&'static str> {
     })
 }
 
+/// The units bought by the tenth: one of them is much of a thing, and a
+/// shop sells less ("1.4 l", "0.3 kg").
+const BY_THE_TENTH: &[&str] = &["kg", "l", "lb"];
+
+/// What an amount to buy in `unit` is rounded up to: a tenth of a large
+/// unit, one of any other, of a unit nobody knows and of the thing itself
+/// ("334 g", "4 gousses", "3 eggs").
+pub fn step(unit: &str) -> f64 {
+    match same(unit) {
+        Some(unit) if BY_THE_TENTH.contains(&unit) => 0.1,
+        _ => 1.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +208,17 @@ mod tests {
         }
         for unit in ["", " . ", "handful", "grande cuillère", "kg de"] {
             assert_eq!(same(unit), None, "{unit}");
+        }
+    }
+
+    #[test]
+    fn a_large_unit_is_bought_by_the_tenth_and_any_other_by_the_one() {
+        for unit in ["kg", "Kilos", "l", "Litres", "lbs"] {
+            assert_eq!(step(unit), 0.1, "{unit}");
+            assert!(BY_THE_TENTH.contains(&same(unit).unwrap()), "{unit}");
+        }
+        for unit in ["g", "ml", "cl", "oz", "gousse", "tbsp", "handful", ""] {
+            assert_eq!(step(unit), 1.0, "{unit}");
         }
     }
 

@@ -283,7 +283,7 @@ async fn the_groceries_are_what_the_list_takes() {
             }),
             json!({ "name": "milk", "unit": "l", "quantity": 1.0, "checked": false }),
             json!({ "name": "salt", "checked": false }),
-            json!({ "name": "stock", "unit": "l", "quantity": 0.25, "checked": false }),
+            json!({ "name": "stock", "unit": "l", "quantity": 0.3, "checked": false }),
         ],
         "another unit is another amount of the same item, as it is written"
     );
@@ -294,14 +294,16 @@ async fn the_groceries_are_what_the_list_takes() {
     let replacing = json!({ "recipe_id": crepes, "servings": 2 });
     call(&api, &token, Method::PUT, &path, Some(replacing)).await;
     let eggs = &shown(&api, &token).await[0];
-    assert_eq!(eggs["quantity"], 1.5, "{eggs}");
+    // A meal for two of a recipe for four takes an egg and a half: two
+    // are bought.
+    assert_eq!(eggs["quantity"], 2.0, "{eggs}");
     let path = format!("/v1/recipes/{crepes}");
     call(&api, &token, Method::DELETE, &path, None).await;
     assert_eq!(
         shown(&api, &token).await,
         [
             json!({ "name": "flour", "unit": "tbsp", "quantity": 1.0, "checked": false }),
-            json!({ "name": "stock", "unit": "l", "quantity": 0.25, "checked": false }),
+            json!({ "name": "stock", "unit": "l", "quantity": 0.3, "checked": false }),
         ]
     );
     let path = format!("{ENTRIES}/{second}");
@@ -563,7 +565,7 @@ async fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
     // when as many spell it another way, never as it is compared.
     let merged = [
         json!({ "name": "couscous", "unit": "g", "quantity": 100.0, "checked": false }),
-        json!({ "name": "echalote", "quantity": 2.5, "checked": false }),
+        json!({ "name": "echalote", "quantity": 3.0, "checked": false }),
         json!({
             "name": "tomate",
             "amounts": [{ "quantity": 7.0 }, { "unit": "kg", "quantity": 1.0 }],

@@ -72,7 +72,7 @@ struct Query {
 }
 
 /// `quantity` of something counted in `unit`, as a person reads it: "300 g",
-/// "2.5". To the thousandth, which the groceries are rounded to.
+/// "2.5". To the thousandth, the most an amount says.
 fn amount(quantity: f64, unit: Option<&str>) -> String {
     let quantity = format!("{quantity:.3}");
     let quantity = quantity.trim_end_matches('0').trim_end_matches('.');

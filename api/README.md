@@ -289,7 +289,7 @@ is in the next answer.
 
 - Every ingredient of a meal is scaled to the people the meal is cooked for
   (`servings` of its entry over those of the recipe); a plat is each of its
-  recipes. Amounts are rounded to the thousandth.
+  recipes. What they add up to is rounded up to what is bought.
 - The same thing is one item however its recipes spell it:
   a name is the same whatever its case, its accents, its punctuation and
   its plural, so "Tomates", "tomate" and "TOMATE" are one item, and
@@ -308,7 +308,10 @@ is in the next answer.
   kind: an amount reads as its recipes wrote it, in the `unit` the first
   of them wrote. A unit that is not a known one adds up with itself
   alone. What is counted in no unit ("2 eggs") comes first and has no
-  `unit`. `amounts` is never empty: an ingredient no recipe gives an
+  `unit`. An amount is one to buy, so it is rounded up to what a shop
+  sells: to a tenth in "kg", "l" and "lb", to one in any other unit and
+  for the thing itself (333.333 g is 334, 1.3333 l is 1.4, 3.333 cloves
+  are 4, 2.5 eggs are 3). `amounts` is never empty: an ingredient no recipe gives an
   amount of ("salt") has one, without a `quantity`.
 - Items come by name. An item's `id` says what it is of, as its name is
   compared: it is the same whatever the list holds and whatever it is
