@@ -1,8 +1,9 @@
 //! What there is to buy: the ingredients of every meal of a user's list,
-//! each scaled to the people the meal is cooked for, the same ones merged
-//! across the units of one kind (`imkitchen_aggregates::groceries::items`,
-//! which app works its own out with), under the names an administrator
-//! said are the same thing (`crate::ingredients`).
+//! each scaled to the people the meal is cooked for, the same ones merged,
+//! with an amount for each unit they are written in
+//! (`imkitchen_aggregates::groceries::items`, which app works its own out
+//! with), under the names an administrator said are the same thing
+//! (`crate::ingredients`).
 //!
 //! Nothing of it is kept: it is worked out from the list and from its
 //! recipes as their streams leave them, so it follows whatever changes in
@@ -14,7 +15,7 @@
 use std::collections::HashMap;
 
 use evento::Executor;
-pub use imkitchen_aggregates::groceries::items::{Item, same_amount};
+pub use imkitchen_aggregates::groceries::items::{Amount, Item, same_amount};
 use imkitchen_aggregates::groceries::items::{Portion, merge};
 use imkitchen_aggregates::list::Meal;
 

@@ -1,6 +1,8 @@
 //! `/groceries`: what who reads the page has to buy to cook their list, to
 //! be read in the shop: the ingredients of every meal, for as many as it is
-//! cooked for, the same ones added up, by name.
+//! cooked for, the same ones added up, by name: one row for a thing,
+//! with every amount of it, each in the unit its recipes write ("500 g,
+//! 0.5 kg, 2 cups").
 //!
 //! The groceries are worked out from the list as app knows it, at every
 //! read ([`crate::groceries`]): they are the list's as it stands, and its
@@ -218,7 +220,8 @@ async fn taken_out(cx: &Cx) -> Result<StatusCode> {
 struct Row {
     id: String,
     name: String,
-    /// How much of it to buy, when a recipe says.
+    /// How much of it to buy, when a recipe says: every amount of it,
+    /// each in its unit.
     amount: Option<String>,
     /// How much the list calls for, when the user buys another amount.
     called_for: Option<String>,
@@ -272,11 +275,20 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
             .and_then(|id| sorted.aisles.iter().position(|aisle| aisle.id == id))
             .unwrap_or(unsorted);
         let row = {
-            let unit = grocery.unit.as_deref();
-            let needed = grocery.quantity.map(|quantity| amount(quantity, unit));
-            let bought = grocery
-                .adjusted_quantity
-                .map(|quantity| amount(quantity, unit));
+            // Every amount of it, one after the other: what the user buys
+            // of each, and what the list calls for when they buy another.
+            let read = |bought: bool| -> Vec<String> {
+                let amounts = grocery.amounts.iter().map(|one| {
+                    let adjusted = one.adjusted_quantity.filter(|_| bought);
+                    amount(adjusted.unwrap_or(one.quantity), one.unit.as_deref())
+                });
+                amounts.collect()
+            };
+            let adjusted = grocery
+                .amounts
+                .iter()
+                .any(|one| one.adjusted_quantity.is_some());
+            let all = |amounts: Vec<String>| (!amounts.is_empty()).then(|| amounts.join(", "));
             Row {
                 place: has_aisles.then(|| {
                     href!(_place::ask, item_id: grocery.id.as_str())
@@ -294,8 +306,8 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                     .to_string(),
                 id: grocery.id,
                 name: grocery.name,
-                called_for: needed.clone().filter(|_| bought.is_some()),
-                amount: bought.or(needed),
+                called_for: all(read(false)).filter(|_| adjusted),
+                amount: all(read(true)),
                 checked: grocery.checked,
             }
         };
@@ -458,7 +470,9 @@ async fn content(cx: &Cx, failure: Option<Failure>) -> Result<impl View> {
                                         (t!(groceries_in_basket))
                                     </span>
                                 </span>
-                                <span class="shrink-0 text-right group-aria-checked:text-ink-muted">
+                                // Every amount of it, on as many lines as they
+                                // take: the name keeps two fifths of the row.
+                                <span class="max-w-3/5 shrink-0 text-right group-aria-checked:text-ink-muted">
                                     if let Some(amount) = row.amount {
                                         <span class="font-semibold tabular-nums" data-amount=(amount.as_str())>
                                             (amount.as_str())

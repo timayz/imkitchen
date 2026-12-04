@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from '@lynx-js/react';
 
 import { NetworkError, errorMessage } from '../../lib/api/client.js';
-import type { Aisle, Item } from '../../lib/api/groceries.js';
+import type { Aisle, Amount, Item } from '../../lib/api/groceries.js';
 import { onOfflineChange } from '../../lib/api/reachability.js';
 import {
   type Kept,
@@ -25,10 +25,20 @@ import { Aisles, Place } from './Aisles.js';
 import { TabPage, type TabProps } from './tab.js';
 import './Groceries.css';
 
-/** `quantity` of the item, as a person reads it: `300 g`, `2`. */
-function amount(item: Item, quantity: number | undefined): string {
-  if (quantity === undefined) return '';
-  return ingredientAmount({ name: item.name, quantity, unit: item.unit });
+/**
+ * How much of `item`, as a person reads it: every amount of it, each in the
+ * unit its recipes write (`500 g, 0.5 kg, 2 cups`), nothing when no recipe
+ * says. Each is what `of` picks of it.
+ */
+function amounts(item: Item, of: (amount: Amount) => number | undefined): string {
+  return item.amounts
+    .map((amount) => {
+      const quantity = of(amount);
+      if (quantity === undefined) return '';
+      return ingredientAmount({ name: item.name, quantity, unit: amount.unit });
+    })
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** The items of one aisle, or those in none. */
@@ -61,8 +71,9 @@ function byAisle(items: Item[], aisles: Aisle[]): Group[] {
 
 /**
  * The groceries of the user, to be read in the shop: what their list takes,
- * the same ingredients added up, by name. An item is checked once it is in
- * the basket, and unchecked to buy it again.
+ * the same ingredients added up, by name. A thing is one row whatever its
+ * recipes count it in, with every amount of it. An item is checked once it
+ * is in the basket, and unchecked to buy it again.
  *
  * They are shown as the device keeps them (`lib/groceries.ts`), then as the
  * api says them, so they are there with or without a connection. An item is
@@ -319,9 +330,11 @@ export function Groceries({ active = true, above }: TabProps) {
                   )}
                   <view className="card">
                     {group.items.map((item, index) => {
-                      const bought = amount(item, item.adjusted_quantity ?? item.quantity);
-                      const calledFor =
-                        item.adjusted_quantity === undefined ? '' : amount(item, item.quantity);
+                      const bought = amounts(item, (one) => one.adjusted_quantity ?? one.quantity);
+                      const adjusted = item.amounts.some(
+                        (one) => one.adjusted_quantity !== undefined
+                      );
+                      const calledFor = adjusted ? amounts(item, (one) => one.quantity) : '';
                       // Each part of a checked item says so itself.
                       const on = (part: string) => (item.checked ? ` ${part}--checked` : '');
                       const state = t(item.checked ? 'groceries.checked' : 'groceries.unchecked');

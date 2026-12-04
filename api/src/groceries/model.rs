@@ -10,11 +10,15 @@
 //! event says again what the full one left ([`Continued`]). The groceries
 //! are what the last stream that was started says ([`standing`]).
 //!
-//! What is said of an item is said of the amount the list called for, and
-//! kept with it ([`Mark::needed`]): it holds while the list calls for that
-//! much, and is nothing once it calls for another. So nothing has to
-//! follow the list to keep the groceries right, and a list change that
-//! leaves an item as it was leaves what was said of it.
+//! An item is of an amount for each unit its recipes write, and what is
+//! said of it is said of each ([`Mark`], by the id of the amount): of how
+//! much the list called for in that unit, kept with it ([`Mark::needed`]).
+//! It holds while the list calls for that much, and is nothing once it
+//! calls for another. So nothing has to follow the list to keep the
+//! groceries right, and a list change that leaves an item as it was leaves
+//! what was said of it. An item is in the basket when each of its amounts
+//! is: one the list calls for more of, or in another unit too, is to buy
+//! again.
 //!
 //! The state folds every event of the stream (`strict()`), so the version
 //! it holds, which a write goes out at, is never stale. It is snapshotted
@@ -37,7 +41,7 @@ use imkitchen_aggregates::groceries::{
     self, Adjusted, Checked, Continued, Deleted, Groceries, STREAM_FULL, Unchecked, stream_id,
 };
 
-use super::items::{Item, same_amount};
+use super::items::{Amount, Item, same_amount};
 use crate::error::{ApiError, ApiResult, SIGNED_OUT};
 
 /// How many times a write that lost to another on the same groceries is
@@ -48,7 +52,7 @@ const WRITE_ATTEMPTS: u32 = 3;
 /// more is taken of what they say.
 const STREAMS_MAX: u32 = 16;
 
-/// What a user said of one item.
+/// What a user said of one amount of an item.
 #[derive(Debug, Clone, Copy, Default, PartialEq, bitcode::Encode, bitcode::Decode)]
 pub struct Mark {
     /// How much the list called for when it was said.
@@ -71,22 +75,54 @@ pub struct GroceriesState {
     /// The id of the stream: the user's, or the one of a later stream of
     /// theirs.
     pub id: String,
-    /// What was said of each item, by its id. One nothing is said of any
-    /// more is not there.
+    /// What was said of each amount of an item, by its id. One nothing is
+    /// said of any more is not there.
     pub marks: HashMap<String, Mark>,
     /// The account of the user was deleted, and their groceries with it.
     pub deleted: bool,
 }
 
 impl GroceriesState {
-    /// What the user said of `item` as the list now calls for it: nothing
-    /// when it was said of another amount.
-    pub fn mark(&self, item: &Item) -> Mark {
+    /// What the user said of `amount` as the list now calls for it:
+    /// nothing when it was said of another quantity.
+    pub fn mark(&self, amount: &Amount) -> Mark {
         self.marks
-            .get(&item.id)
-            .filter(|mark| same_amount(mark.needed, item.quantity))
+            .get(&amount.id)
+            .filter(|mark| same_amount(mark.needed, amount.quantity))
             .copied()
             .unwrap_or_default()
+    }
+
+    /// Whether `item` is in the basket as the list now calls for it: each
+    /// of its amounts is.
+    pub fn checked(&self, item: &Item) -> bool {
+        item.amounts.iter().all(|amount| self.mark(amount).checked)
+    }
+
+    /// Writes that `item` is in the basket (`checked`) or back among what
+    /// is to buy, an event for each of its amounts that is not as said:
+    /// answers whether anything was written, nothing for an item that
+    /// already is as said.
+    fn say(&self, write: &mut WriteBuilder, item: &Item, checked: bool) -> bool {
+        if self.checked(item) == checked {
+            return false;
+        }
+        for amount in &item.amounts {
+            if self.mark(amount).checked == checked {
+                continue;
+            }
+            if checked {
+                write.event(&Checked {
+                    item_id: amount.id.to_owned(),
+                    needed: amount.quantity,
+                });
+            } else {
+                write.event(&Unchecked {
+                    item_id: amount.id.to_owned(),
+                });
+            }
+        }
+        true
     }
 
     /// The mark of `item_id` to say something of at `needed`: the one it
@@ -272,20 +308,7 @@ pub async fn check<E: Executor>(
     checked: bool,
 ) -> ApiResult<()> {
     write(executor, user_id, |groceries, write| {
-        if groceries.mark(item).checked == checked {
-            return false;
-        }
-        if checked {
-            write.event(&Checked {
-                item_id: item.id.to_owned(),
-                needed: item.quantity,
-            });
-        } else {
-            write.event(&Unchecked {
-                item_id: item.id.to_owned(),
-            });
-        }
-        true
+        groceries.say(write, item, checked)
     })
     .await
 }
@@ -302,41 +325,28 @@ pub async fn check_all<E: Executor>(
     write(executor, user_id, |groceries, write| {
         let mut written = false;
         for (item, checked) in said {
-            if groceries.mark(item).checked == *checked {
-                continue;
-            }
-            if *checked {
-                write.event(&Checked {
-                    item_id: item.id.to_owned(),
-                    needed: item.quantity,
-                });
-            } else {
-                write.event(&Unchecked {
-                    item_id: item.id.to_owned(),
-                });
-            }
-            written = true;
+            written |= groceries.say(write, item, *checked);
         }
         written
     })
     .await
 }
 
-/// Has `user_id` buy `quantity` of `item`, `None` for what the list calls
-/// for; the same as it stands writes nothing.
+/// Has `user_id` buy `quantity` in place of `amount` of an item, `None`
+/// for what the list calls for; the same as it stands writes nothing.
 pub async fn adjust<E: Executor>(
     executor: &E,
     user_id: &str,
-    item: &Item,
+    amount: &Amount,
     quantity: Option<f64>,
 ) -> ApiResult<()> {
     write(executor, user_id, |groceries, write| {
-        if groceries.mark(item).quantity == quantity {
+        if groceries.mark(amount).quantity == quantity {
             return false;
         }
         write.event(&Adjusted {
-            item_id: item.id.to_owned(),
-            needed: item.quantity,
+            item_id: amount.id.to_owned(),
+            needed: amount.quantity,
             quantity,
         });
         true

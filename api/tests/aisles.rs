@@ -47,7 +47,7 @@ async fn aisles(api: &Api, token: &str) -> Value {
 }
 
 /// Each item of the groceries of the user `token` signs in, as its name,
-/// its unit and the name of the aisle it is in.
+/// the units it is counted in and the name of the aisle it is in.
 async fn sorted(api: &Api, token: &str) -> Vec<Value> {
     let groceries = groceries(api, token).await;
     let aisles = groceries["aisles"].as_array().unwrap();
@@ -59,22 +59,26 @@ async fn sorted(api: &Api, token: &str) -> Vec<Value> {
                 .iter()
                 .find(|aisle| Some(&aisle["id"]) == item.get("aisle_id"));
             assert_eq!(aisle.is_some(), item.get("aisle_id").is_some(), "{item}");
+            let units: Vec<&str> = item["amounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|amount| amount.get("unit")?.as_str())
+                .collect();
             json!([
                 item["name"],
-                item.get("unit"),
+                units.join(", "),
                 aisle.map(|aisle| &aisle["name"])
             ])
         })
         .collect()
 }
 
-/// The id of the item `name` counted in `unit`.
-async fn item_id(api: &Api, token: &str, name: &str, unit: Option<&str>) -> String {
+/// The id of the item `name`.
+async fn item_id(api: &Api, token: &str, name: &str) -> String {
     let groceries = groceries(api, token).await;
     let items = groceries["items"].as_array().unwrap();
-    let item = items
-        .iter()
-        .find(|item| item["name"] == name && item.get("unit").and_then(Value::as_str) == unit);
+    let item = items.iter().find(|item| item["name"] == name);
     id(item.unwrap_or_else(|| panic!("no {name} in {items:?}"))).to_owned()
 }
 
@@ -235,13 +239,13 @@ async fn an_item_put_in_an_aisle_is_there_on_every_list_that_calls_for_it() {
     assert_eq!(
         json!(sorted(&api, &alice).await),
         json!([
-            ["eggs", null, null],
+            ["eggs", "", null],
             ["Flour", "g", null],
-            ["milk", "ml", null],
+            ["milk", "l", null],
         ])
     );
-    let flour = item_id(&api, &alice, "Flour", Some("g")).await;
-    let milk = item_id(&api, &alice, "milk", Some("ml")).await;
+    let flour = item_id(&api, &alice, "Flour").await;
+    let milk = item_id(&api, &alice, "milk").await;
     place(&api, &alice, &flour, &grocery).await;
     place(&api, &alice, &milk, &dairy).await;
     let written = events(&api, &alice_id).await;
@@ -254,9 +258,9 @@ async fn an_item_put_in_an_aisle_is_there_on_every_list_that_calls_for_it() {
     assert_eq!(
         json!(sorted(&api, &alice).await),
         json!([
-            ["eggs", null, null],
+            ["eggs", "", null],
             ["Flour", "g", "Grocery"],
-            ["milk", "ml", "Dairy"],
+            ["milk", "l", "Dairy"],
         ])
     );
 
@@ -272,20 +276,21 @@ async fn an_item_put_in_an_aisle_is_there_on_every_list_that_calls_for_it() {
     assert_eq!(
         json!(sorted(&api, &alice).await),
         json!([
-            ["eggs", null, null],
-            ["flour", "cups", "Grocery"],
-            ["FLOUR", "kg", "Grocery"],
-            ["milk", "ml", "Dairy"],
+            ["eggs", "", null],
+            ["flour", "cups, g, kg", "Grocery"],
+            ["milk", "l", "Dairy"],
             ["sugar", "g", null],
         ])
     );
 
-    // Moved to another aisle, by any of the items it is: all of it moves.
-    let cups = item_id(&api, &alice, "flour", Some("cups")).await;
+    // Moved to another aisle: it is the same item, whatever it is
+    // counted in.
+    let cups = item_id(&api, &alice, "flour").await;
+    assert_eq!(cups, flour);
     place(&api, &alice, &cups, &dairy).await;
     assert_eq!(
-        json!(sorted(&api, &alice).await[1..3]),
-        json!([["flour", "cups", "Dairy"], ["FLOUR", "kg", "Dairy"]])
+        sorted(&api, &alice).await[1],
+        json!(["flour", "cups, g, kg", "Dairy"])
     );
 
     // Taken out of any, and taken out again.
@@ -295,19 +300,19 @@ async fn an_item_put_in_an_aisle_is_there_on_every_list_that_calls_for_it() {
     call(&api, &alice, Method::DELETE, &placing, None).await;
     assert_eq!(events(&api, &alice_id).await, written);
     assert_eq!(
-        json!(sorted(&api, &alice).await[1..3]),
-        json!([["flour", "cups", null], ["FLOUR", "kg", null]])
+        sorted(&api, &alice).await[1],
+        json!(["flour", "cups, g, kg", null])
     );
 
     // Removing an aisle leaves what was in it in no aisle, and to buy.
     let removing = format!("{AISLES}/{dairy}");
     call(&api, &alice, Method::DELETE, &removing, None).await;
     let left = sorted(&api, &alice).await;
-    assert_eq!(left.len(), 5);
-    assert_eq!(left[3], json!(["milk", "ml", null]));
+    assert_eq!(left.len(), 4);
+    assert_eq!(left[2], json!(["milk", "l", null]));
     // An aisle made after it does not take what the removed one held.
     make(&api, &alice, "Dairy").await;
-    assert_eq!(sorted(&api, &alice).await[3], json!(["milk", "ml", null]));
+    assert_eq!(sorted(&api, &alice).await[2], json!(["milk", "l", null]));
 }
 
 #[tokio::test]
@@ -318,7 +323,7 @@ async fn aisles_are_their_user_s_alone() {
     let crepes = recipe(&api, &alice, "Crêpes", crepes()).await;
     pick(&api, &alice, &crepes).await;
     let hers = make(&api, &alice, "Grocery").await;
-    let flour = item_id(&api, &alice, "Flour", Some("g")).await;
+    let flour = item_id(&api, &alice, "Flour").await;
     place(&api, &alice, &flour, &hers).await;
 
     // Bob sees none of hers, and says nothing of them.

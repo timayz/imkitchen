@@ -270,9 +270,15 @@ is in the next answer.
 ```json
 {
   "items": [
-    { "id": "5e0f…", "name": "Eggs", "placed_as": "egg", "quantity": 6, "checked": true },
-    { "id": "9b1c…", "name": "flour", "placed_as": "flour", "unit": "g", "quantity": 530, "adjusted_quantity": 1000, "checked": false },
-    { "id": "c47a…", "name": "salt", "placed_as": "salt", "checked": false, "aisle_id": "01JD…" }
+    { "id": "5e0f…", "name": "Eggs", "placed_as": "egg", "amounts": [{ "id": "5e0f…", "quantity": 6 }], "checked": true },
+    {
+      "id": "9b1c…", "name": "flour", "placed_as": "flour", "checked": false,
+      "amounts": [
+        { "id": "a31d…", "unit": "g", "quantity": 530, "adjusted_quantity": 1000 },
+        { "id": "77e2…", "unit": "cups", "quantity": 2 }
+      ]
+    },
+    { "id": "c47a…", "name": "salt", "placed_as": "salt", "amounts": [{ "id": "c47a…" }], "checked": false, "aisle_id": "01JD…" }
   ],
   "aisles": [
     { "id": "01JD…", "name": "Épicerie" },
@@ -284,45 +290,46 @@ is in the next answer.
 - Every ingredient of a meal is scaled to the people the meal is cooked for
   (`servings` of its entry over those of the recipe); a plat is each of its
   recipes. Amounts are rounded to the thousandth.
-- The same thing is one item, of the sum, however its recipes spell it:
+- The same thing is one item however its recipes spell it:
   a name is the same whatever its case, its accents, its punctuation and
   its plural, so "Tomates", "tomate" and "TOMATE" are one item, and
   "Échalote" and "echalote" too. It is compared the way a step finds the
   ingredients it names (`imkitchen_aggregates::recipe::name`). The item
   is named as most of the recipes of the list spell it, the first of them
   when they tie, never as it is compared.
-- It is one item across the units of one kind too:
-  "500 g" and "0.5 kg" of flour are one item, and so are "1 c. à s." and
-  "2 tbsp" of oil. The kinds are those of the units the import reads
-  (weights, volumes, ounces and pounds, spoons, pinches, cloves…); units
-  are the same whatever their case and their spacing. No kind is
-  turned into another: "200 g" and "1 cup" of flour are two items. A unit
-  that is not a known one adds up with itself alone. An ingredient no
-  recipe gives an amount of ("salt") has no `quantity`.
-- An item is answered in the `unit` its amount reads best in: 1500 g as
-  1.5 kg, 1000 ml as 1 L, 16 oz as 1 lb. A kind that is not measured
-  ("pincée", "tbsp") keeps the unit the first recipe that takes it wrote.
-  `adjusted_quantity` is in that `unit` too, and so is what
-  `PUT …/quantity` takes.
+- It is one item whatever its recipes count it in too. Its `amounts` say
+  how much the list calls for, one for each unit the recipes write:
+  flour is `[{ "unit": "g", "quantity": 500 }, { "unit": "kg",
+  "quantity": 0.5 }, { "unit": "cups", "quantity": 2 }]`, to be read
+  "500 g, 0.5 kg, 2 cups". What is written in the same unit is added up,
+  however the unit is spelled ("g", "Grammes"; "1 c. à s." and "2 tbsp"):
+  the units are those the import reads, the same whatever their case and
+  their spacing. No unit is turned into another, not even one of the same
+  kind: an amount reads as its recipes wrote it, in the `unit` the first
+  of them wrote. A unit that is not a known one adds up with itself
+  alone. What is counted in no unit ("2 eggs") comes first and has no
+  `unit`. `amounts` is never empty: an ingredient no recipe gives an
+  amount of ("salt") has one, without a `quantity`.
 - Items come by name. An item's `id` says what it is of, as its name is
-  compared, and in what kind of unit: it is the same whatever the list
-  holds. `placed_as` is what it is sorted as: the same for the same thing
-  whatever it is counted in, so a client knows which items go to an aisle
-  together. It is compared, not shown.
-- `PUT /v1/groceries/items/{id}/check` puts an item in the basket, `DELETE`
-  takes it out. `PUT /v1/groceries/items/{id}/quantity` sets how much of it
-  the user buys (`adjusted_quantity`, next to what the list calls for),
-  `DELETE` goes back to what the list calls for. Each may be sent again:
-  the same as it stands writes nothing.
+  compared: it is the same whatever the list holds and whatever it is
+  counted in. An amount's `id` says the unit too. `placed_as` is what the
+  item is sorted as. It is compared, not shown.
+- `PUT /v1/groceries/items/{id}/check` puts an item in the basket, all of
+  it, `DELETE` takes it out. `PUT /v1/groceries/amounts/{id}/quantity`
+  sets how much the user buys in place of one amount, in its `unit`
+  (`adjusted_quantity`, next to what the list calls for), `DELETE` goes
+  back to what the list calls for. Each may be sent again: the same as it
+  stands writes nothing.
 - `PUT /v1/groceries/checks` says it of several items at once, 200 at
   most, in one write: `{ "items": [{ "id": "5e0f…", "checked": true }] }`.
   It is for what was checked without a connection. An item the list no
   longer calls for is left out and refuses nothing of the others; of one
   that is there twice the last stands.
-- What is said of an item is said of the amount the list then called for,
-  and holds for as long as it calls for that much. A list change that
+- What is said of an item is said of the amounts the list then called
+  for, and holds for as long as it calls for that much. A list change that
   leaves an item as it was leaves it checked and adjusted; one that changes
-  how much is needed has it to buy again, as the list calls for it.
+  how much is needed, or adds a unit it is counted in, has it to buy
+  again, as the list calls for it.
 - An item the list does not call for is refused
   (`grocery_item_not_found`).
 - The names an administrator said are the same thing (`PUT

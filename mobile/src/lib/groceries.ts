@@ -47,8 +47,8 @@ import { afterWrites } from './writes.js';
 /** What the user said of an item since the api last said the groceries. */
 interface Said {
   checked: boolean;
-  /** How much the list called for when it was said. */
-  needed?: number;
+  /** How much the list called for when it was said (`calledFor`). */
+  needed: string;
   /** When the api took it (epoch ms); left out while it waits to be told. */
   sent?: number;
 }
@@ -69,13 +69,18 @@ export interface Kept {
   waiting: number;
 }
 
-/** Half of what the api rounds an amount to: closer than that is the same. */
-const GRAIN = 0.0005;
-
-/** Whether the list calls for as much as when something was said. */
-function sameAmount(one: number | undefined, other: number | undefined): boolean {
-  if (one === undefined || other === undefined) return one === other;
-  return Math.abs(one - other) < GRAIN;
+/**
+ * How much the list calls for of `item`, as one word: each of its amounts,
+ * in its unit, nothing when no recipe says. What is said of an item is said
+ * of that much, and of nothing once the list calls for more, less, or in
+ * another unit: the api forgets it the same way. It rounds the amounts, so
+ * the same reads the same.
+ */
+function calledFor(item: Item): string {
+  return item.amounts
+    .filter((amount) => amount.quantity !== undefined)
+    .map((amount) => `${amount.id}=${amount.quantity}`)
+    .join(' ');
 }
 
 async function waiting(): Promise<Record<string, Said>> {
@@ -86,7 +91,9 @@ async function waiting(): Promise<Record<string, Said>> {
     if (typeof one?.checked !== 'boolean') return;
     read[id] = {
       checked: one.checked,
-      needed: typeof one.needed === 'number' ? one.needed : undefined,
+      // Kept before an item had several amounts, it is said of nothing,
+      // but for an item no recipe says how much of.
+      needed: typeof one.needed === 'string' ? one.needed : '',
       sent: typeof one.sent === 'number' ? one.sent : undefined,
     };
   });
@@ -114,7 +121,7 @@ function still(now: Said | undefined, one: Said): boolean {
     now !== undefined &&
     now.checked === one.checked &&
     now.sent === one.sent &&
-    sameAmount(now.needed, one.needed)
+    now.needed === one.needed
   );
 }
 
@@ -136,9 +143,7 @@ async function shown(items: Item[], aisles: Aisle[]): Promise<Kept> {
   return {
     items: sorted.items.map((item) => {
       const one = said[item.id];
-      return one && sameAmount(item.quantity, one.needed)
-        ? { ...item, checked: one.checked }
-        : item;
+      return one && calledFor(item) === one.needed ? { ...item, checked: one.checked } : item;
     }),
     aisles: sorted.aisles,
     waiting: unsent(said).length,
@@ -148,7 +153,11 @@ async function shown(items: Item[], aisles: Aisle[]): Promise<Kept> {
 /** The groceries as the device keeps them, `null` when it never read them. */
 export async function keptGroceries(): Promise<Kept | null> {
   const items = await kept<Item[]>(ITEMS);
-  return Array.isArray(items) ? shown(items, await keptAisles()) : null;
+  if (!Array.isArray(items)) return null;
+  // Kept before an item had several amounts, it is shown without any until
+  // the api says the groceries again.
+  const read = items.map((item) => (Array.isArray(item.amounts) ? item : { ...item, amounts: [] }));
+  return shown(read, await keptAisles());
 }
 
 /**
@@ -170,7 +179,7 @@ export async function addAisle(name: string): Promise<void> {
 export function check(item: Item, checked: boolean): Promise<void> {
   return inTurn(async () => {
     const said = await waiting();
-    said[item.id] = { checked, needed: item.quantity };
+    said[item.id] = { checked, needed: calledFor(item) };
     await keep(WAITING, said);
   });
 }
@@ -289,7 +298,7 @@ export const syncGroceries: () => Promise<Kept> = oneAtATime(async () => {
     // What was said of an item the list no longer calls for, or calls for
     // another amount of, is said of nothing: the api would have forgotten
     // it too.
-    if (!item || !sameAmount(item.quantity, one.needed) || item.checked === one.checked) {
+    if (!item || calledFor(item) !== one.needed || item.checked === one.checked) {
       settled.push([id, one]);
     } else if (one.sent === undefined) {
       told.push([id, one]);

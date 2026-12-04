@@ -21,8 +21,13 @@ import type { Item } from './api/groceries.js';
 import { setOffline } from './api/reachability.js';
 import { check, keptGroceries, sendChecks, syncGroceries, tellChecks } from './groceries.js';
 
-const flour: Item = { id: 'flour', name: 'flour', unit: 'g', quantity: 350, checked: false };
-const salt: Item = { id: 'salt', name: 'salt', checked: false };
+const flour: Item = {
+  id: 'flour',
+  name: 'flour',
+  amounts: [{ id: 'flour-g', unit: 'g', quantity: 350 }],
+  checked: false,
+};
+const salt: Item = { id: 'salt', name: 'salt', amounts: [{ id: 'salt' }], checked: false };
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -135,7 +140,7 @@ describe('groceries', () => {
     await syncGroceries().catch(() => {});
 
     // Meanwhile the list changed: more flour, and no salt.
-    const more = { ...flour, quantity: 700 };
+    const more = { ...flour, amounts: [{ id: 'flour-g', unit: 'g', quantity: 700 }] };
     api([more]);
     expect(await syncGroceries()).toEqual({ items: [more], aisles: [], waiting: 0 });
     expect(commands()).toEqual([]);

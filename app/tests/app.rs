@@ -5645,7 +5645,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     let (status, body) = api
         .call(
             reqwest::Method::PUT,
-            &format!("/v1/groceries/items/{eggs}/quantity"),
+            &format!("/v1/groceries/amounts/{eggs}/quantity"),
             Some(&token),
             json!({ "quantity": 6 }),
         )
@@ -5762,6 +5762,48 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
             .then_some(())
     })
     .await;
+
+    // What its recipes count in several units is one item still, a row
+    // with every amount of it, each as it is written: checked whole.
+    let rewritten = json!({
+        "title": "Bread",
+        "servings": 4,
+        "ingredients": [
+            { "name": "flour", "quantity": 300, "unit": "g" },
+            { "name": "Flour", "quantity": 0.5, "unit": "kg" },
+            { "name": "flour", "quantity": 2, "unit": "cups" },
+        ],
+    });
+    let (status, body) = api
+        .call(
+            reqwest::Method::PUT,
+            &format!("/v1/recipes/{bread}"),
+            Some(&token),
+            rewritten,
+        )
+        .await;
+    assert!(status == 200 || status == 204, "{status}: {body}");
+    app.settles("app to follow the recipe", || async {
+        let page = cook.clone().get(&router, GROCERIES).await.body;
+        let row = item(&page, flour);
+        (items(&page) == [flour.clone()] && row.contains("data-amount=\"4 cups, 600 g, 1 kg\""))
+            .then_some(())
+    })
+    .await;
+    let answer = cook
+        .post(&router, &format!("/groceries/{flour}/check"), &[])
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let page = cook.get(&router, GROCERIES).await.body;
+    assert!(
+        item(&page, flour).contains("data-checked=\"true\""),
+        "{page}"
+    );
+    assert!(page.contains("data-groceries-checked=\"\">1<"), "{page}");
+    let answer = cook
+        .post(&router, &format!("/groceries/{flour}/uncheck"), &[])
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
 
     // The groceries of someone else are their own: nothing of these, and
     // nothing checked among them.

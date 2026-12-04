@@ -22,16 +22,23 @@ import { forgetSessionInMemory } from '../../lib/session.js';
 import { answer, asked, comeBack, find, refusal, tap } from '../../test/screen.js';
 import { Groceries } from './Groceries.js';
 
-const eggs: Item = { id: 'eggs', name: 'eggs', quantity: 2, checked: false };
+const eggs: Item = {
+  id: 'eggs',
+  name: 'eggs',
+  amounts: [{ id: 'eggs', quantity: 2 }],
+  checked: false,
+};
 const flour: Item = {
   id: 'flour',
   name: 'flour',
-  unit: 'g',
-  quantity: 350,
-  adjusted_quantity: 500,
+  amounts: [
+    { id: 'flour-g', unit: 'g', quantity: 350, adjusted_quantity: 500 },
+    { id: 'flour-kg', unit: 'kg', quantity: 0.5 },
+    { id: 'flour-cups', unit: 'cups', quantity: 2 },
+  ],
   checked: true,
 };
-const salt: Item = { id: 'salt', name: 'salt', checked: false };
+const salt: Item = { id: 'salt', name: 'salt', amounts: [{ id: 'salt' }], checked: false };
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -78,13 +85,16 @@ describe('groceries', () => {
     await waitFor(() => expect(find('grocery-eggs')).not.toBeNull());
     expect(asked(fetchMock).map((one) => one.url)).toEqual(['http://api.test/v1/groceries']);
     expect(texts(container, '.grocery__name')).toEqual(['eggs', 'flour', 'salt']);
-    // What the user buys, and what the list calls for when it is not the same.
-    expect(texts(container, '.grocery__amount')).toEqual(['2', '500 g']);
-    expect(texts(container, '.grocery__called-for')).toEqual(['the list calls for 350 g']);
+    // One row for a thing, with every amount of it, each in its unit: what
+    // the user buys, and what the list calls for when it is not the same.
+    expect(texts(container, '.grocery__amount')).toEqual(['2', '500 g, 0.5 kg, 2 cups']);
+    expect(texts(container, '.grocery__called-for')).toEqual([
+      'the list calls for 350 g, 0.5 kg, 2 cups',
+    ]);
     expect(texts(container, '.grocery__name--checked')).toEqual(['flour']);
     expect(find('groceries-count')!.textContent).toBe('1 / 3 in the basket');
     expect(find('grocery-flour')!.getAttribute('accessibility-label')).toBe(
-      'flour, 500 g, in the basket'
+      'flour, 500 g, 0.5 kg, 2 cups, in the basket'
     );
     expect(find('groceries-none')).toBeNull();
     // How far along the shop is, and that there is still something to buy.
