@@ -17,8 +17,11 @@ android {
         applicationId = "app.imkitchen.android"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "2.0.0"
+        // A build for the stores is told its version (mobile-store.yaml): the
+        // name is the release, the code the number of commits it is made of,
+        // which only grows. Any other build is the first of the next release.
+        versionCode = prop("imkitchen.version.code", "IMKITCHEN_VERSION_CODE")?.toInt() ?: 1
+        versionName = prop("imkitchen.version.name", "IMKITCHEN_VERSION") ?: "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
