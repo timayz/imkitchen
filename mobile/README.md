@@ -563,7 +563,7 @@ keystore on the command line; never for distribution:
 ### App Store
 
 The app is `app.imkitchen.ios`, of the team the Xcode project names
-(`DEVELOPMENT_TEAM`), for the iPhone only. No certificate and no profile is
+(`DEVELOPMENT_TEAM`), for the iPhone and the iPad. No certificate and no profile is
 kept anywhere: the archive is built unsigned, then signed as it is exported
 with the distribution certificate App Store Connect keeps for the team
 (`xcodebuild -exportArchive -allowProvisioningUpdates`), which the key of its
@@ -576,7 +576,8 @@ API gives the right to.
 
 Done once, by hand: register the identifier `app.imkitchen.ios`
 (Certificates, Identifiers & Profiles), create the app in App Store Connect,
-then fill what a review asks: the listing and its screenshots, the privacy
+then fill what a review asks: the listing and its screenshots (iPhone and
+iPad), the privacy
 answers (the same as `ios/SparklingGo/SparklingGo/PrivacyInfo.xcprivacy`,
 which says them in the app), the age rating and a test account for the
 reviewers. A build that was sent appears under TestFlight a few minutes
