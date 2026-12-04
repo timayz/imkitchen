@@ -24,10 +24,30 @@ import { sendWrites } from '../../lib/writes.js';
 import { answer, asked, find, refusal, tap, type } from '../../test/screen.js';
 import { Groceries } from './Groceries.js';
 
-const eggs: Item = { id: 'eggs', name: 'eggs', quantity: 2, checked: false };
-const flour: Item = { id: 'flour', name: 'Flour', unit: 'g', quantity: 350, checked: false };
-const cups: Item = { id: 'cups', name: 'flour', unit: 'cups', quantity: 2, checked: false };
-const milk: Item = { id: 'milk', name: 'milk', unit: 'ml', quantity: 500, checked: true };
+const eggs: Item = {
+  id: 'eggs',
+  name: 'eggs',
+  amounts: [{ id: 'eggs', quantity: 2 }],
+  checked: false,
+};
+const flour: Item = {
+  id: 'flour',
+  name: 'Flour',
+  amounts: [{ id: 'flour-g', unit: 'g', quantity: 350 }],
+  checked: false,
+};
+const cups: Item = {
+  id: 'cups',
+  name: 'flour',
+  amounts: [{ id: 'cups-cups', unit: 'cups', quantity: 2 }],
+  checked: false,
+};
+const milk: Item = {
+  id: 'milk',
+  name: 'milk',
+  amounts: [{ id: 'milk-ml', unit: 'ml', quantity: 500 }],
+  checked: true,
+};
 
 const fetchMock = vi.fn<typeof fetch>();
 

@@ -262,7 +262,7 @@ describe('main, signed in', () => {
     await signedInApp();
     await waitFor(() => expect(find('offline')).not.toBeNull());
 
-    const salt = { id: 'salt', name: 'salt', checked: false };
+    const salt = { id: 'salt', name: 'salt', amounts: [{ id: 'salt' }], checked: false };
     fetchMock.mockImplementation(async (url) =>
       String(url).endsWith('/v1/groceries')
         ? answer(200, JSON.stringify({ items: [salt] }))

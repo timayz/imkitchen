@@ -46,25 +46,59 @@ async fn items(api: &Api, token: &str) -> Vec<Value> {
 }
 
 /// The groceries of the user `token` signs in, without the ids of the
-/// items nor what they are sorted as.
+/// items and of their amounts, nor what they are sorted as. An item of one
+/// amount reads as that amount (`unit`, `quantity`, `adjusted_quantity`
+/// beside its name), one of several with them all (`amounts`).
 async fn shown(api: &Api, token: &str) -> Vec<Value> {
     let mut items = items(api, token).await;
     for item in &mut items {
-        let id = item.as_object_mut().unwrap().remove("id").unwrap();
+        let item = item.as_object_mut().unwrap();
+        let id = item.remove("id").unwrap();
         assert_eq!(id.as_str().unwrap().len(), 32, "{id}");
-        let placed_as = item.as_object_mut().unwrap().remove("placed_as").unwrap();
+        let placed_as = item.remove("placed_as").unwrap();
         assert!(placed_as.is_string(), "{placed_as}");
+        let Some(Value::Array(mut amounts)) = item.remove("amounts") else {
+            panic!("no amounts in {item:?}");
+        };
+        assert!(!amounts.is_empty(), "{item:?}");
+        for amount in &mut amounts {
+            let id = amount.as_object_mut().unwrap().remove("id").unwrap();
+            assert_eq!(id.as_str().unwrap().len(), 32, "{id}");
+        }
+        if amounts.len() > 1 {
+            item.insert("amounts".to_owned(), json!(amounts));
+        } else if let Some(Value::Object(amount)) = amounts.pop() {
+            item.extend(amount);
+        }
     }
     items
 }
 
-/// The id of the item `name` counted in `unit`.
+/// Whether `item` has an amount counted in `unit`.
+fn counted_in<'a>(item: &'a Value, unit: Option<&str>) -> Option<&'a Value> {
+    let amounts = item["amounts"].as_array().unwrap();
+    amounts
+        .iter()
+        .find(|amount| amount.get("unit").and_then(Value::as_str) == unit)
+}
+
+/// The id of the item `name`, which the list calls for some of in `unit`.
 async fn item_id(api: &Api, token: &str, name: &str, unit: Option<&str>) -> String {
     let items = items(api, token).await;
     let item = items
         .iter()
-        .find(|item| item["name"] == name && item.get("unit").and_then(Value::as_str) == unit);
+        .find(|item| item["name"] == name && counted_in(item, unit).is_some());
     id(item.unwrap_or_else(|| panic!("no {name} in {items:?}"))).to_owned()
+}
+
+/// The id of the amount of the item `name` counted in `unit`.
+async fn amount_id(api: &Api, token: &str, name: &str, unit: Option<&str>) -> String {
+    let items = items(api, token).await;
+    let amount = items
+        .iter()
+        .filter(|item| item["name"] == name)
+        .find_map(|item| counted_in(item, unit));
+    id(amount.unwrap_or_else(|| panic!("no {name} in {items:?}"))).to_owned()
 }
 
 async fn call(api: &Api, token: &str, method: Method, path: &str, body: Option<Value>) {
@@ -82,8 +116,8 @@ async fn uncheck(api: &Api, token: &str, item_id: &str) {
     call(api, token, Method::DELETE, &path, None).await;
 }
 
-async fn adjust(api: &Api, token: &str, item_id: &str, quantity: f64) {
-    let path = format!("{GROCERIES}/items/{item_id}/quantity");
+async fn adjust(api: &Api, token: &str, amount_id: &str, quantity: f64) {
+    let path = format!("{GROCERIES}/amounts/{amount_id}/quantity");
     let body = json!({ "quantity": quantity });
     call(api, token, Method::PUT, &path, Some(body)).await;
 }
@@ -125,7 +159,7 @@ async fn tap(api: &Api, user_id: &str, from: u16, count: u16) {
 /// The items the user `token` signs in said something of, each as its
 /// name, whether it is checked and how much of it they buy instead.
 async fn said(api: &Api, token: &str) -> Value {
-    let said: Vec<Value> = items(api, token)
+    let said: Vec<Value> = shown(api, token)
         .await
         .into_iter()
         .filter(|item| item["checked"] == true || item.get("adjusted_quantity").is_some())
@@ -193,7 +227,7 @@ async fn the_groceries_are_what_the_list_takes() {
         [
             json!({ "name": "eggs", "quantity": 6.0, "checked": false }),
             json!({ "name": "Flour", "unit": "g", "quantity": 500.0, "checked": false }),
-            json!({ "name": "milk", "unit": "L", "quantity": 1.0, "checked": false }),
+            json!({ "name": "milk", "unit": "l", "quantity": 1.0, "checked": false }),
             json!({ "name": "salt", "checked": false }),
         ],
         "by name"
@@ -211,7 +245,7 @@ async fn the_groceries_are_what_the_list_takes() {
         json!({ "name": "butter", "unit": "g", "quantity": 45.0, "checked": false }),
         json!({ "name": "eggs", "quantity": 6.0, "checked": false }),
         json!({ "name": "Flour", "unit": "g", "quantity": 530.0, "checked": false }),
-        json!({ "name": "milk", "unit": "L", "quantity": 1.0, "checked": false }),
+        json!({ "name": "milk", "unit": "l", "quantity": 1.0, "checked": false }),
         json!({ "name": "salt", "checked": false }),
     ];
     assert_eq!(shown(&api, &token).await, both);
@@ -239,13 +273,19 @@ async fn the_groceries_are_what_the_list_takes() {
         shown(&api, &token).await,
         [
             json!({ "name": "eggs", "quantity": 6.0, "checked": false }),
-            json!({ "name": "Flour", "unit": "g", "quantity": 500.0, "checked": false }),
-            json!({ "name": "flour", "unit": "tbsp", "quantity": 1.0, "checked": false }),
-            json!({ "name": "milk", "unit": "L", "quantity": 1.0, "checked": false }),
+            json!({
+                "name": "Flour",
+                "amounts": [
+                    { "unit": "g", "quantity": 500.0 },
+                    { "unit": "tbsp", "quantity": 1.0 },
+                ],
+                "checked": false,
+            }),
+            json!({ "name": "milk", "unit": "l", "quantity": 1.0, "checked": false }),
             json!({ "name": "salt", "checked": false }),
-            json!({ "name": "stock", "unit": "ml", "quantity": 250.0, "checked": false }),
+            json!({ "name": "stock", "unit": "l", "quantity": 0.3, "checked": false }),
         ],
-        "another kind of unit is another item"
+        "another unit is another amount of the same item, as it is written"
     );
 
     // A meal replaced or taken off the list is no longer bought for, and
@@ -254,14 +294,16 @@ async fn the_groceries_are_what_the_list_takes() {
     let replacing = json!({ "recipe_id": crepes, "servings": 2 });
     call(&api, &token, Method::PUT, &path, Some(replacing)).await;
     let eggs = &shown(&api, &token).await[0];
-    assert_eq!(eggs["quantity"], 1.5, "{eggs}");
+    // A meal for two of a recipe for four takes an egg and a half: two
+    // are bought.
+    assert_eq!(eggs["quantity"], 2.0, "{eggs}");
     let path = format!("/v1/recipes/{crepes}");
     call(&api, &token, Method::DELETE, &path, None).await;
     assert_eq!(
         shown(&api, &token).await,
         [
             json!({ "name": "flour", "unit": "tbsp", "quantity": 1.0, "checked": false }),
-            json!({ "name": "stock", "unit": "ml", "quantity": 250.0, "checked": false }),
+            json!({ "name": "stock", "unit": "l", "quantity": 0.3, "checked": false }),
         ]
     );
     let path = format!("{ENTRIES}/{second}");
@@ -281,7 +323,7 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
 
     let flour = item_id(&api, &token, "Flour", Some("g")).await;
     let eggs = item_id(&api, &token, "eggs", None).await;
-    let milk = item_id(&api, &token, "milk", Some("ml")).await;
+    let milk = amount_id(&api, &token, "milk", Some("l")).await;
     let salt = item_id(&api, &token, "salt", None).await;
 
     // Checked, once; and bought by the litre.
@@ -300,8 +342,8 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
         json!({ "name": "Flour", "unit": "g", "quantity": 250.0, "checked": true }),
         json!({
             "name": "milk",
-            "unit": "ml",
-            "quantity": 500.0,
+            "unit": "l",
+            "quantity": 0.5,
             "adjusted_quantity": 1000.0,
             "checked": false,
         }),
@@ -321,8 +363,8 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
             json!({ "name": "Flour", "unit": "g", "quantity": 270.0, "checked": false }),
             json!({
                 "name": "milk",
-                "unit": "ml",
-                "quantity": 500.0,
+                "unit": "l",
+                "quantity": 0.5,
                 "adjusted_quantity": 1000.0,
                 "checked": false,
             }),
@@ -348,7 +390,7 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
     let before = events(&api, &user_id).await;
     uncheck(&api, &token, &eggs).await;
     uncheck(&api, &token, &eggs).await;
-    let path = format!("{GROCERIES}/items/{milk}/quantity");
+    let path = format!("{GROCERIES}/amounts/{milk}/quantity");
     call(&api, &token, Method::DELETE, &path, None).await;
     call(&api, &token, Method::DELETE, &path, None).await;
     assert_eq!(events(&api, &user_id).await, before + 2);
@@ -357,14 +399,16 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
         [
             json!({ "name": "eggs", "quantity": 3.0, "checked": false }),
             json!({ "name": "Flour", "unit": "g", "quantity": 250.0, "checked": true }),
-            json!({ "name": "milk", "unit": "ml", "quantity": 500.0, "checked": false }),
+            json!({ "name": "milk", "unit": "l", "quantity": 0.5, "checked": false }),
             json!({ "name": "salt", "checked": true }),
         ]
     );
 
     // An adjusted item is checked and unchecked with its amount, and
     // loses it with the amount the list called for.
-    adjust(&api, &token, &flour, 1000.0).await;
+    let grams = amount_id(&api, &token, "Flour", Some("g")).await;
+    assert_ne!(grams, flour, "an amount is not its item");
+    adjust(&api, &token, &grams, 1000.0).await;
     let adjusted = &shown(&api, &token).await[1];
     assert_eq!(
         *adjusted,
@@ -387,11 +431,12 @@ async fn an_item_stays_checked_while_the_list_leaves_it_as_it_was() {
 }
 
 #[tokio::test]
-async fn the_same_thing_adds_up_across_units_and_reads_in_the_best_one() {
+async fn the_same_thing_is_one_item_with_an_amount_for_each_unit_as_written() {
     let (api, outbox, _node, _dir) = start().await;
-    let (token, _) = register(&api, &outbox, "alice@example.com").await;
+    let (token, user_id) = register(&api, &outbox, "alice@example.com").await;
     let bread = json!([
         { "name": "Flour", "quantity": 500, "unit": "g" },
+        { "name": "flour", "quantity": 700, "unit": "Grammes" },
         { "name": "water", "quantity": 30, "unit": "cl" },
         { "name": "thyme", "quantity": 1, "unit": "handful" },
         { "name": "oil", "quantity": 1, "unit": "c. à s." },
@@ -408,33 +453,50 @@ async fn the_same_thing_adds_up_across_units_and_reads_in_the_best_one() {
     pick(&api, &token, json!({ "recipe_id": bread, "servings": 4 })).await;
     pick(&api, &token, json!({ "recipe_id": brioche, "servings": 4 })).await;
 
+    let flour = |grams: Option<f64>, checked: bool| {
+        let mut grams_of = json!({ "unit": "g", "quantity": 1200.0 });
+        if let Some(bought) = grams {
+            grams_of["adjusted_quantity"] = json!(bought);
+        }
+        json!({
+            "name": "flour",
+            "amounts": [grams_of, { "unit": "kg", "quantity": 0.5 }],
+            "checked": checked,
+        })
+    };
     let both = [
-        json!({ "name": "Flour", "unit": "kg", "quantity": 1.0, "checked": false }),
+        flour(None, false),
         json!({ "name": "oil", "unit": "c. à s.", "quantity": 3.0, "checked": false }),
-        json!({ "name": "thyme", "unit": "handful", "quantity": 3.0, "checked": false }),
-        json!({ "name": "thyme", "unit": "sprigs", "quantity": 1.0, "checked": false }),
-        json!({ "name": "water", "unit": "ml", "quantity": 400.0, "checked": false }),
+        json!({
+            "name": "thyme",
+            "amounts": [
+                { "unit": "handful", "quantity": 3.0 },
+                { "unit": "sprigs", "quantity": 1.0 },
+            ],
+            "checked": false,
+        }),
+        json!({
+            "name": "water",
+            "amounts": [{ "unit": "cl", "quantity": 30.0 }, { "unit": "ml", "quantity": 100.0 }],
+            "checked": false,
+        }),
     ];
     assert_eq!(
         shown(&api, &token).await,
         both,
-        "one item per kind of unit, a unit nobody knows as it is written"
+        "one item per name, a unit as it is written and none turned into another"
     );
 
-    // What is said of an item is said in the unit it reads in, and of
-    // what both recipes take of it, whichever unit each wrote: read from
-    // the streams, then from the rows of the recipes that take it.
-    let flour = item_id(&api, &token, "Flour", Some("kg")).await;
-    check(&api, &token, &flour).await;
-    adjust(&api, &token, &flour, 1.5).await;
-    let adjusted = json!({
-        "name": "Flour",
-        "unit": "kg",
-        "quantity": 1.0,
-        "adjusted_quantity": 1.5,
-        "checked": true,
-    });
-    assert_eq!(shown(&api, &token).await[0], adjusted);
+    // An item is checked whole, whatever it is counted in: once.
+    let item = item_id(&api, &token, "flour", Some("kg")).await;
+    assert_eq!(item_id(&api, &token, "flour", Some("g")).await, item);
+    check(&api, &token, &item).await;
+    check(&api, &token, &item).await;
+    assert_eq!(events(&api, &user_id).await, 2, "an event for each amount");
+    // What is bought instead is said of one amount, in its unit.
+    let grams = amount_id(&api, &token, "flour", Some("g")).await;
+    adjust(&api, &token, &grams, 1500.0).await;
+    assert_eq!(shown(&api, &token).await[0], flour(Some(1500.0), true));
     let db = &api.state.db;
     eventually("the recipes to have their rows", || async {
         let rows: i64 = db
@@ -444,19 +506,35 @@ async fn the_same_thing_adds_up_across_units_and_reads_in_the_best_one() {
         (rows == 2).then_some(())
     })
     .await;
-    uncheck(&api, &token, &flour).await;
-    check(&api, &token, &flour).await;
-    assert_eq!(shown(&api, &token).await[0], adjusted);
+    uncheck(&api, &token, &item).await;
+    assert_eq!(shown(&api, &token).await[0], flour(Some(1500.0), false));
+    check(&api, &token, &item).await;
+    assert_eq!(shown(&api, &token).await[0], flour(Some(1500.0), true));
 
-    // Less of it is the same item, read in the smaller unit, to buy again.
+    // In one unit less, it is the same item: what is left of it is as it
+    // was said, in the basket.
     let path = format!("/v1/recipes/{brioche}");
     call(&api, &token, Method::DELETE, &path, None).await;
-    let alone = &shown(&api, &token).await[0];
-    assert_eq!(
-        *alone,
-        json!({ "name": "Flour", "unit": "g", "quantity": 500.0, "checked": false })
-    );
-    assert_eq!(item_id(&api, &token, "Flour", Some("g")).await, flour);
+    let alone = json!({
+        "name": "Flour",
+        "unit": "g",
+        "quantity": 1200.0,
+        "adjusted_quantity": 1500.0,
+        "checked": true,
+    });
+    assert_eq!(shown(&api, &token).await[0], alone);
+    assert_eq!(item_id(&api, &token, "Flour", Some("g")).await, item);
+
+    // In one unit more, it is to buy again: not all of it is in the
+    // basket.
+    let cups = json!([{ "name": "flour", "quantity": 2, "unit": "cups" }]);
+    let cake = recipe(&api, &token, "Cake", 4, cups).await;
+    pick(&api, &token, json!({ "recipe_id": cake, "servings": 4 })).await;
+    let more = &shown(&api, &token).await[0];
+    assert_eq!(more["checked"], false);
+    assert_eq!(more["amounts"].as_array().unwrap().len(), 2);
+    check(&api, &token, &item).await;
+    assert_eq!(shown(&api, &token).await[0]["checked"], true);
 
     api.shutdown().await;
 }
@@ -487,21 +565,24 @@ async fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
     // when as many spell it another way, never as it is compared.
     let merged = [
         json!({ "name": "couscous", "unit": "g", "quantity": 100.0, "checked": false }),
-        json!({ "name": "echalote", "quantity": 2.5, "checked": false }),
-        json!({ "name": "tomate", "quantity": 7.0, "checked": false }),
-        json!({ "name": "tomates", "unit": "kg", "quantity": 1.0, "checked": false }),
+        json!({ "name": "echalote", "quantity": 3.0, "checked": false }),
+        json!({
+            "name": "tomate",
+            "amounts": [{ "quantity": 7.0 }, { "unit": "kg", "quantity": 1.0 }],
+            "checked": false,
+        }),
     ];
     assert_eq!(
         shown(&api, &token).await,
         merged,
-        "one item of the sum, and another for another kind of unit"
+        "one item, of the sum of what is counted the same"
     );
     let sorted: Vec<Value> = items(&api, &token).await;
     let sorted: Vec<&str> = sorted
         .iter()
         .map(|item| item["placed_as"].as_str().unwrap())
         .collect();
-    assert_eq!(sorted, ["couscou", "echalote", "tomate", "tomate"]);
+    assert_eq!(sorted, ["couscou", "echalote", "tomate"]);
 
     // What is said of the item is said of what all its recipes take,
     // however each spells it: read from the streams, then from the rows
@@ -520,8 +601,10 @@ async fn the_same_thing_is_one_item_whatever_its_plural_and_its_accents() {
     adjust(&api, &token, &tomato, 8.0).await;
     let said = json!({
         "name": "tomate",
-        "quantity": 7.0,
-        "adjusted_quantity": 8.0,
+        "amounts": [
+            { "quantity": 7.0, "adjusted_quantity": 8.0 },
+            { "unit": "kg", "quantity": 1.0 },
+        ],
         "checked": true,
     });
     assert_eq!(shown(&api, &token).await[2], said);
@@ -566,7 +649,7 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
         one("Tomates bien mûres", 2.0),
         one("zucchini", 1.0),
     ];
-    assert_eq!(named(items(&api, &alice).await), apart);
+    assert_eq!(named(shown(&api, &alice).await), apart);
     let ripe = item_id(&api, &alice, "Tomates bien mûres", None).await;
     check(&api, &alice, &ripe).await;
 
@@ -588,7 +671,7 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
             (StatusCode::FORBIDDEN, refusal("not_allowed"))
         );
     }
-    assert_eq!(named(items(&api, &alice).await), apart);
+    assert_eq!(named(shown(&api, &alice).await), apart);
 
     // Said once, however the names are spelled: one item for every user,
     // named as their own recipes spell it, the first of them when they
@@ -612,9 +695,9 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
         .unwrap();
     assert_eq!(written.len(), 3, "{written:?}");
     let same = [one("Courgette", 2.0), one("Tomates bien mûres", 5.0)];
-    assert_eq!(named(items(&api, &alice).await), same);
+    assert_eq!(named(shown(&api, &alice).await), same);
     assert_eq!(
-        named(items(&api, &bob).await),
+        named(shown(&api, &bob).await),
         [one("Courgette", 2.0), one("tomates bien mûres", 5.0)],
         "who writes it another way reads it their way"
     );
@@ -628,7 +711,7 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
     let tomato = id(merged).to_owned();
     check(&api, &alice, &tomato).await;
     adjust(&api, &alice, &tomato, 6.0).await;
-    let said = &items(&api, &alice).await[1];
+    let said = &shown(&api, &alice).await[1];
     assert_eq!(
         (&said["checked"], &said["adjusted_quantity"]),
         (&json!(true), &json!(6.0))
@@ -640,7 +723,7 @@ async fn ingredients_an_administrator_says_are_the_same_are_one_item_on_every_li
         call(&api, &root, Method::PUT, APART, Some(body)).await;
     }
     assert_eq!(
-        named(items(&api, &alice).await),
+        named(shown(&api, &alice).await),
         [
             one("Courgette", 2.0),
             one("tomate", 3.0),
@@ -687,7 +770,7 @@ async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
     .await;
     let flour = item_id(&api, &token, "Flour", Some("g")).await;
     let quantity = |items: Vec<Value>| items[2]["quantity"].as_f64().unwrap();
-    assert_eq!(quantity(items(&api, &token).await), 270.0);
+    assert_eq!(quantity(shown(&api, &token).await), 270.0);
 
     // The rows written over, behind the api's back: each recipe feeds half
     // as many. The groceries answer what the rows hold once their
@@ -706,7 +789,7 @@ async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
         .await
         .unwrap();
     eventually("the groceries to be read from the rows", || async {
-        (quantity(items(&api, &token).await) == 540.0).then_some(())
+        (quantity(shown(&api, &token).await) == 540.0).then_some(())
     })
     .await;
 
@@ -715,7 +798,7 @@ async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
     // amount, and nothing.
     check(&api, &token, &flour).await;
     assert_eq!(said(&api, &token).await, json!([["Flour", true, null]]));
-    let butter = item_id(&api, &token, "butter", Some("g")).await;
+    let butter = amount_id(&api, &token, "butter", Some("g")).await;
     adjust(&api, &token, &butter, 250.0).await;
     assert_eq!(
         said(&api, &token).await,
@@ -731,7 +814,7 @@ async fn an_item_is_read_from_the_tables_and_never_behind_the_streams() {
     });
     let path = format!("/v1/recipes/{gravy}");
     call(&api, &token, Method::PUT, &path, Some(rewritten)).await;
-    let items = items(&api, &token).await;
+    let items = shown(&api, &token).await;
     assert_eq!(items.len(), 4, "{items:?}");
     assert_eq!(items[1]["quantity"], 510.0, "{items:?}");
     assert_eq!(items[1]["checked"], false, "{items:?}");
@@ -824,7 +907,8 @@ async fn groceries_are_their_user_s_alone() {
     // anything of, and nothing is said of hers.
     assert_eq!(shown(&api, &bob).await, [] as [Value; 0]);
     let checking = format!("{GROCERIES}/items/{flour}/check");
-    let adjusting = format!("{GROCERIES}/items/{flour}/quantity");
+    let grams = amount_id(&api, &alice, "Flour", Some("g")).await;
+    let adjusting = format!("{GROCERIES}/amounts/{grams}/quantity");
     let unknown = format!("{GROCERIES}/items/{}/check", "x".repeat(300));
     for (method, path, body) in [
         (Method::PUT, checking.as_str(), None),
@@ -946,7 +1030,7 @@ async fn groceries_whose_stream_is_full_go_on_in_the_next_one() {
     pick(&api, &token, json!({ "recipe_id": crepes })).await;
     let flour = item_id(&api, &token, "Flour", Some("g")).await;
     let eggs = item_id(&api, &token, "eggs", None).await;
-    let milk = item_id(&api, &token, "milk", Some("ml")).await;
+    let milk = amount_id(&api, &token, "milk", Some("l")).await;
     check(&api, &token, &flour).await;
     adjust(&api, &token, &milk, 2.0).await;
     tap(&api, &user_id, 2, STREAM_FULL - 2).await;
@@ -973,7 +1057,9 @@ async fn groceries_whose_stream_is_full_go_on_in_the_next_one() {
         .iter()
         .map(|mark| mark.item_id.as_str())
         .collect();
-    let mut expected = [flour.as_str(), milk.as_str()];
+    // What is said of an item is kept by its amounts.
+    let grams = amount_id(&api, &token, "Flour", Some("g")).await;
+    let mut expected = [grams.as_str(), milk.as_str()];
     expected.sort_unstable();
     assert_eq!(carried, expected);
     assert_eq!(
@@ -1020,12 +1106,14 @@ async fn groceries_checked_on_a_node_are_read_on_the_others() {
     }
     let flour = item_id(&apis[2], &token, "Flour", Some("g")).await;
     check(&apis[2], &token, &flour).await;
-    adjust(&apis[0], &token, &flour, 1000.0).await;
+    let grams = amount_id(&apis[2], &token, "Flour", Some("g")).await;
+    adjust(&apis[0], &token, &grams, 1000.0).await;
     for api in &apis {
         eventually("the item to be checked on the node", || async {
             let items = items(api, &token).await;
             let flour = items.iter().find(|item| item["id"] == flour.as_str())?;
-            (flour["checked"] == true && flour["adjusted_quantity"] == 1000.0).then_some(())
+            let bought = &flour["amounts"][0]["adjusted_quantity"];
+            (flour["checked"] == true && *bought == 1000.0).then_some(())
         })
         .await;
     }

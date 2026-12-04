@@ -187,7 +187,12 @@ describe('a command that can wait', () => {
   });
 
   it('rewrites the groceries the device keeps once the api took what was said of the aisles', async () => {
-    const flour = { id: 'flour', name: 'Flour', unit: 'g', quantity: 350, checked: false };
+    const flour = {
+      id: 'flour',
+      name: 'Flour',
+      amounts: [{ id: 'flour-g', unit: 'g', quantity: 350 }],
+      checked: false,
+    };
     store.set('groceries.items', JSON.stringify([flour]));
     store.set('groceries.aisles', JSON.stringify([{ id: 'a1', name: 'Grocery' }]));
     fetchMock.mockResolvedValue(answer(204));
@@ -286,6 +291,7 @@ describe('what waits, said over what the api last said', () => {
     const item = (id: string, name: string, aisle_id?: string) => ({
       id,
       name,
+      amounts: [],
       checked: false,
       ...(aisle_id ? { aisle_id } : {}),
     });
@@ -315,6 +321,7 @@ describe('what waits, said over what the api last said', () => {
     const item = (id: string, name: string, placed_as?: string) => ({
       id,
       name,
+      amounts: [],
       checked: false,
       ...(placed_as ? { placed_as } : {}),
     });

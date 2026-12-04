@@ -169,7 +169,7 @@ help_list_2 = The settings say how a list is generated: how many people you cook
 help_list_3 = Generating takes the place of what the list holds. A meal can be replaced or removed at any time, and cooked from the list.
 
 help_groceries_title = Doing the groceries
-help_groceries_1 = The groceries are the ingredients of every meal of your list, for the number of people you cook for. The same ingredient is added up across the recipes, even when they count it in different units: 500 g and 1 kg make 1.5 kg.
+help_groceries_1 = The groceries are the ingredients of every meal of your list, for the number of people you cook for. The same ingredient is one item, added up across the recipes, with an amount for each unit they count it in: flour, 500 g, 1 kg, 2 cups.
 help_groceries_2 = Check an item once it is in your basket: it is checked on every device you are signed in on. Uncheck it to buy it again.
 help_groceries_3 = The groceries follow your list: when a meal changes, they are worked out again.
 

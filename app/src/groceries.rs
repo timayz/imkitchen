@@ -7,10 +7,12 @@
 //! works its own out (`imkitchen_aggregates::groceries::items`), so an item
 //! is the same one to both.
 //!
-//! What a user says of an item is followed from the api's events: that it
-//! is in the basket, or that they buy another amount of it. It is said of
-//! the amount the list then called for, and holds for as long as it calls
-//! for that much.
+//! An item is one thing to buy whatever its recipes count it in, with an
+//! amount for each unit they write. What a user says of an item is
+//! followed from the api's events: that it is in the basket, or that they
+//! buy another quantity of one of its amounts. It is said of each amount,
+//! as the list then called for it, and holds for as long as it calls for
+//! that much.
 //!
 //! What a user says is a projection of their stream, under their id
 //! ([`GroceriesState`]), whose snapshot is its row of the `groceries`
@@ -32,7 +34,7 @@ use std::collections::{BTreeMap, HashMap};
 use evento::Executor;
 use evento::metadata::Event;
 use evento::projection::{Context, Projection, ProjectionSubscription, Snapshot};
-use imkitchen_aggregates::groceries::items::{Item, Portion, merge, same_amount};
+use imkitchen_aggregates::groceries::items::{self, Item, Portion, merge, same_amount};
 use imkitchen_aggregates::groceries::{
     Adjusted, Checked, Continued, Deleted, Groceries, STREAM_FULL, Unchecked, stream_id,
 };
@@ -47,7 +49,7 @@ use crate::list::Entry;
 /// The cursor identity of the subscription, in the store.
 pub const SUBSCRIPTION: &str = "imkitchen-app/groceries";
 
-/// What a user said of one item, as the table keeps it.
+/// What a user said of one amount of an item, as the table keeps it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 struct Mark {
     /// How much the list called for when it was said.
@@ -76,8 +78,8 @@ impl Mark {
 #[evento::projection]
 #[derive(Debug)]
 pub struct GroceriesState {
-    /// What they say of each item, by its id: an item that says nothing
-    /// any more is forgotten.
+    /// What they say of each amount of an item, by its id: one that says
+    /// nothing any more is forgotten.
     marks: BTreeMap<String, Mark>,
     /// Gone with the account of their user.
     deleted: bool,
@@ -233,24 +235,31 @@ impl<E: Executor> Snapshot<E> for GroceriesState {
 /// One thing to buy, and what its user said of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grocery {
-    /// The same for the same thing in the same kind of unit, whatever the
-    /// list holds: what the api knows the item by.
+    /// The same for the same thing, whatever the list holds and whatever
+    /// it is counted in: what the api knows the item by.
     pub id: String,
     /// As most of the recipes that take it spell it.
     pub name: String,
     /// What it goes by where its user sorts it ([`crate::aisles`]): the
-    /// same whatever it is counted in and however it is spelled.
+    /// same however it is spelled.
     pub placed_as: String,
-    /// The unit the amounts are read in: the one what the list calls for
-    /// reads best in ("kg" from 1000 g up), as the api answers it.
+    /// How much of it to buy, an amount for each unit its recipes write,
+    /// as they write it; none when no recipe says ("salt").
+    pub amounts: Vec<Amount>,
+    /// In the basket, all of it.
+    pub checked: bool,
+}
+
+/// How much of a thing to buy in one unit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Amount {
+    /// What it is counted in, as its recipes write it; `None` for the
+    /// thing itself ("2 eggs").
     pub unit: Option<String>,
-    /// How much the list calls for, in `unit`; `None` when no recipe says
-    /// ("salt").
-    pub quantity: Option<f64>,
+    /// How much the list calls for, in `unit`.
+    pub quantity: f64,
     /// How much the user buys instead, in `unit`, when they said so.
     pub adjusted_quantity: Option<f64>,
-    /// In the basket.
-    pub checked: bool,
 }
 
 /// What `owner_id` has to buy to cook the meals of their list, `entries`,
@@ -329,21 +338,30 @@ async fn worked_out(
     Ok(items
         .into_iter()
         .map(|item| {
-            let mark = marks
-                .get(&item.id)
-                .filter(|mark| same_amount(mark.needed, item.quantity));
-            // What is said of an item is said in the unit it is added up
-            // in, and read in the one the item reads in.
-            let reading = item.reading();
-            let read = |quantity: f64| reading.read(quantity);
+            // What is said of an item is said of each of its amounts, as
+            // the list then called for it.
+            let said = |amount: &items::Amount| {
+                marks
+                    .get(&amount.id)
+                    .filter(|mark| same_amount(mark.needed, amount.quantity))
+            };
+            let checked = item
+                .amounts
+                .iter()
+                .all(|amount| said(amount).is_some_and(|mark| mark.checked));
+            let amounts = item.amounts.iter().filter_map(|amount| {
+                Some(Amount {
+                    unit: amount.unit.clone(),
+                    quantity: amount.quantity?,
+                    adjusted_quantity: said(amount).and_then(|mark| mark.quantity),
+                })
+            });
             Grocery {
-                adjusted_quantity: mark.and_then(|mark| mark.quantity).map(read),
-                checked: mark.is_some_and(|mark| mark.checked),
-                quantity: item.quantity.map(read),
+                amounts: amounts.collect(),
+                checked,
                 placed_as: item.placed_as(),
                 id: item.id,
                 name: item.name,
-                unit: reading.unit.clone(),
             }
         })
         .collect())

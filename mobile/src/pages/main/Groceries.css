@@ -103,15 +103,19 @@
   text-decoration: line-through;
 }
 
-/* How much to buy, and under it what the list calls for when it differs. */
+/* How much to buy, and under it what the list calls for when it differs:
+   an amount for each unit, on as many lines as they take, the name keeping
+   half of the row. */
 .grocery__amounts {
   flex-shrink: 0;
+  max-width: 55%;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
 }
 
 .grocery__amount {
+  text-align: right;
   font-family: var(--font-strong);
   font-size: var(--text-base);
   line-height: var(--leading-base);
@@ -123,6 +127,7 @@
 }
 
 .grocery__called-for {
+  text-align: right;
   font-family: var(--font-text);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);

@@ -169,7 +169,7 @@ help_list_2 = Les réglages disent comment une liste est générée : pour combi
 help_list_3 = Générer remplace ce que la liste contient. Un repas peut être remplacé ou retiré à tout moment, et cuisiné depuis la liste.
 
 help_groceries_title = Faire les courses
-help_groceries_1 = Les courses sont les ingrédients de tous les repas de votre liste, pour le nombre de personnes pour lesquelles vous cuisinez. Le même ingrédient est additionné d’une recette à l’autre, même quand elles le comptent dans des unités différentes : 500 g et 1 kg font 1,5 kg.
+help_groceries_1 = Les courses sont les ingrédients de tous les repas de votre liste, pour le nombre de personnes pour lesquelles vous cuisinez. Le même ingrédient est un seul article, additionné d’une recette à l’autre, avec une quantité pour chaque unité dans laquelle elles le comptent : farine, 500 g, 1 kg, 2 tasses.
 help_groceries_2 = Cochez un article une fois qu’il est dans votre panier : il est coché sur tous les appareils où vous êtes connecté. Décochez-le pour l’acheter à nouveau.
 help_groceries_3 = Les courses suivent votre liste : quand un repas change, elles sont calculées à nouveau.
 

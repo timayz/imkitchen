@@ -4,18 +4,20 @@
 //! [`Session`] and acts on the groceries of the user it signs in. They are
 //! worked out from the list as it stands ([`items`]): the ingredients of
 //! every meal, scaled to the people it is cooked for, the same ones
-//! merged, across the units of one kind. Nothing of it is kept, so they
-//! are the list's at every read, and its recipes' as they now stand.
+//! merged. Nothing of it is kept, so they are the list's at every read,
+//! and its recipes' as they now stand.
 //!
-//! An item is answered in the unit it reads best in (`Item::reading`):
-//! 1500 g of flour as 1.5 kg. What is said of it is kept in the unit it is
-//! added up in, whatever it reads in.
+//! An item is one thing to buy, whatever its recipes count it in: it has
+//! an amount for each unit they write, as they write it ("500 g, 0.5 kg,
+//! 2 cups" of flour). What is written in the same unit is added up, and no
+//! unit is turned into another.
 //!
 //! What the user says of an item is kept ([`model`]): that it is in the
-//! basket, or that they buy another amount of it. It is said of the item
-//! as the list then called for it, and holds for as long as it calls for
-//! that much: a list change that leaves the item as it was leaves it
-//! checked, one that changes how much is needed has it to buy again.
+//! basket, or that they buy another quantity of one of its amounts. It is
+//! said of the item as the list then called for it, and holds for as long
+//! as it calls for that much: a list change that leaves the item as it was
+//! leaves it checked, one that changes how much is needed has it to buy
+//! again.
 //!
 //! What the user says of where an item is in their store lasts across
 //! lists ([`aisles`]): the groceries answer the aisles in the order the
@@ -63,15 +65,40 @@ pub async fn delete_of<E: evento::Executor>(executor: &E, user_id: &str) -> anyh
 /// One thing to buy.
 #[derive(Serialize, ToSchema)]
 struct Item {
-    /// The same for the same thing in the same kind of unit, whatever the
-    /// list holds.
+    /// The same for the same thing, whatever the list holds and whatever
+    /// it is counted in.
     #[schema(example = "5e0f2c1d9a7b4e3f8a6c0b1d2e3f4a5b")]
     id: String,
     #[schema(example = "flour")]
     name: String,
-    /// What `quantity` counts ("g", "tbsp"): the unit the amount reads
-    /// best in ("kg" from 1000 g up). Left out for the thing itself ("2
-    /// eggs").
+    /// How much the list calls for: an amount for each unit the recipes
+    /// write, what is written in the same unit added up, and no unit
+    /// turned into another ("500 g, 0.5 kg, 2 cups"). Never empty: an item
+    /// no recipe says how much of ("salt") has one amount, without a
+    /// `quantity`.
+    amounts: Vec<Amount>,
+    /// In the basket: all of it, whatever it is counted in.
+    checked: bool,
+    /// What the item goes by where it is sorted: the same for the same
+    /// thing however it is spelled. Compared, not shown.
+    #[schema(example = "flour")]
+    placed_as: String,
+    /// The aisle the user put it in, one of `aisles`. Left out for an item
+    /// in no aisle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "01JD8Q3X5V7ZK2M4N6P8R0T2W4")]
+    aisle_id: Option<String>,
+}
+
+/// How much of an item the list calls for in one unit.
+#[derive(Serialize, ToSchema)]
+struct Amount {
+    /// The same for the same thing in the same unit, whatever the list
+    /// holds: what the amount is adjusted by.
+    #[schema(example = "9c1d2e3f4a5b5e0f2c1d9a7b4e3f8a6c")]
+    id: String,
+    /// What `quantity` counts, as the recipes write it ("g", "kg",
+    /// "tbsp"). Left out for the thing itself ("2 eggs").
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = "g")]
     unit: Option<String>,
@@ -84,19 +111,6 @@ struct Item {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 500)]
     adjusted_quantity: Option<f64>,
-    /// In the basket.
-    checked: bool,
-    /// What the item goes by where it is sorted: the same for the same
-    /// thing whatever it is counted in and however it is spelled. Placing
-    /// an item places every item that goes by the same. Compared, not
-    /// shown.
-    #[schema(example = "flour")]
-    placed_as: String,
-    /// The aisle the user put it in, one of `aisles`. Left out for an item
-    /// in no aisle.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(example = "01JD8Q3X5V7ZK2M4N6P8R0T2W4")]
-    aisle_id: Option<String>,
 }
 
 /// The groceries of a user.
@@ -109,10 +123,10 @@ struct Groceries {
     aisles: Vec<aisles::Aisle>,
 }
 
-/// How much of an item the user buys.
+/// How much the user buys in place of an amount of an item.
 #[derive(Deserialize, Validate, ToSchema)]
 struct QuantityBody {
-    /// In the unit of the item, as it is answered.
+    /// In the unit of the amount, as it is answered.
     #[validate(range(min = 0.001, max = 1000000.0))]
     #[schema(example = 500)]
     quantity: f64,
@@ -138,41 +152,62 @@ struct ChecksBody {
     items: Vec<CheckBody>,
 }
 
-/// The item `id` of the groceries of `owner_id`, as the list now calls for
-/// it.
+/// What `find` picks of the groceries of `owner_id`, as the list now
+/// calls for them.
 ///
 /// The list is read as this node holds it, and what its meals take in
-/// one read of the node's tables: which recipes take the item depends on
+/// one read of the node's tables: which recipes take an item depends on
 /// the names said to be the same, so the whole groceries are worked out.
 /// A round of the cluster for each recipe would be much to pay at every
 /// tap: what is said of an item is said of the amount it is read at, and
 /// is nothing once the list calls for another, so an item read a moment
-/// late decides nothing. One the node does not know is worked out from
+/// late decides nothing. What the node does not know is worked out from
 /// the streams, through the cluster, before it is refused.
-async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::Item> {
+async fn found<T>(
+    state: &AppState,
+    owner_id: &str,
+    find: impl Fn(Vec<items::Item>) -> Option<T>,
+) -> ApiResult<T> {
     let held = items::of(&state.reads(), Some(&state.db), owner_id).await?;
-    if let Some(item) = held.into_iter().find(|item| item.id == id) {
-        return Ok(item);
+    if let Some(found) = find(held) {
+        return Ok(found);
     }
     let items = items::of(&state.executor, None, owner_id).await?;
-    items
-        .into_iter()
-        .find(|item| item.id == id)
-        .ok_or(ApiError::refused(
-            StatusCode::NOT_FOUND,
-            GROCERY_ITEM_NOT_FOUND,
-        ))
+    find(items).ok_or(ApiError::refused(
+        StatusCode::NOT_FOUND,
+        GROCERY_ITEM_NOT_FOUND,
+    ))
+}
+
+/// The item `id` of the groceries of `owner_id`, as the list now calls for
+/// it.
+async fn item(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::Item> {
+    found(state, owner_id, |items| {
+        items.into_iter().find(|item| item.id == id)
+    })
+    .await
+}
+
+/// The amount `id` of an item of the groceries of `owner_id`, as the list
+/// now calls for it.
+async fn amount(state: &AppState, owner_id: &str, id: &str) -> ApiResult<items::Amount> {
+    found(state, owner_id, |items| {
+        let mut amounts = items.into_iter().flat_map(|item| item.amounts);
+        amounts.find(|amount| amount.id == id)
+    })
+    .await
 }
 
 /// The groceries of the user
 ///
 /// What their list takes, as it stands: the ingredients of every meal,
 /// scaled to the people it is cooked for, by name. The same thing is one
-/// item, of the sum, however its recipes spell it ("Tomates", "tomate")
-/// and across the units of one kind ("500 g" and "0.5 kg"), in the unit
-/// the sum reads best in. So are the names an administrator said are the
-/// same thing ("courgette", "zucchini"). It is named as most of them spell it. Empty for
-/// an empty list.
+/// item however its recipes spell it ("Tomates", "tomate") and whatever
+/// they count it in: it has an amount for each unit they write ("500 g",
+/// "0.5 kg", "2 cups"), of the sum of what is written in it, and no unit
+/// is turned into another. So are the names an administrator said are the
+/// same thing ("courgette", "zucchini"). It is named as most of them spell
+/// it. Empty for an empty list.
 ///
 /// Each item says the aisle the user put it in (`aisle_id`), and `aisles`
 /// gives them in the order the user walks their store: the items of one,
@@ -193,13 +228,15 @@ async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult
     let items = items
         .into_iter()
         .map(|item| {
-            let mark = said.mark(&item);
-            let reading = item.reading();
+            let amounts = item.amounts.iter().map(|amount| Amount {
+                id: amount.id.clone(),
+                unit: amount.unit.clone(),
+                quantity: amount.quantity,
+                adjusted_quantity: said.mark(amount).quantity,
+            });
             Item {
-                quantity: item.quantity.map(|quantity| reading.read(quantity)),
-                adjusted_quantity: mark.quantity.map(|quantity| reading.read(quantity)),
-                unit: reading.unit,
-                checked: mark.checked,
+                amounts: amounts.collect(),
+                checked: said.checked(&item),
                 aisle_id: sorted.aisle_of(&item.key).map(str::to_owned),
                 placed_as: item.placed_as(),
                 id: item.id,
@@ -213,7 +250,8 @@ async fn groceries(State(state): State<AppState>, session: Session) -> ApiResult
 
 /// Puts an item of the groceries in the basket
 ///
-/// It stays checked for as long as the list calls for as much of it.
+/// All of it, whatever it is counted in. It stays checked for as long as
+/// the list calls for as much of it, in the same units.
 /// Refused with `grocery_item_not_found` when the list calls for no such
 /// item.
 #[utoipa::path(
@@ -301,19 +339,21 @@ fn known(items: &[items::Item], said: &[CheckBody]) -> bool {
         .all(|one| items.iter().any(|item| item.id == one.id))
 }
 
-/// Sets how much of an item the user buys
+/// Sets how much the user buys in place of an amount of an item
 ///
-/// In place of what the list calls for, which is still answered
-/// (`quantity`) next to it (`adjusted_quantity`). It holds for as long as
-/// the list calls for as much. Checked or not, the item stays as it was.
+/// In place of what the list calls for in that unit, which is still
+/// answered (`quantity`) next to it (`adjusted_quantity`). It holds for as
+/// long as the list calls for as much. Checked or not, the item stays as
+/// it was. Refused with `grocery_item_not_found` when the list calls for
+/// no such amount.
 #[utoipa::path(
     put,
-    path = "/groceries/items/{id}/quantity",
+    path = "/groceries/amounts/{id}/quantity",
     tag = GROCERIES,
     security(("session" = [])),
-    params(("id" = String, Path, description = "The item's id")),
+    params(("id" = String, Path, description = "The amount's id")),
     request_body = QuantityBody,
-    responses((status = NO_CONTENT, description = "The item is adjusted"))
+    responses((status = NO_CONTENT, description = "The amount is adjusted"))
 )]
 async fn adjust(
     State(state): State<AppState>,
@@ -322,20 +362,19 @@ async fn adjust(
     Body(form): Body<QuantityBody>,
 ) -> ApiResult<StatusCode> {
     let owner_id = &session.user.id;
-    let item = item(&state, owner_id, &id).await?;
-    let quantity = item.reading().counted(form.quantity);
-    model::adjust(&state.executor, owner_id, &item, Some(quantity)).await?;
+    let amount = amount(&state, owner_id, &id).await?;
+    model::adjust(&state.executor, owner_id, &amount, Some(form.quantity)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Has the user buy what the list calls for again
+/// Has the user buy what the list calls for of an amount again
 #[utoipa::path(
     delete,
-    path = "/groceries/items/{id}/quantity",
+    path = "/groceries/amounts/{id}/quantity",
     tag = GROCERIES,
     security(("session" = [])),
-    params(("id" = String, Path, description = "The item's id")),
-    responses((status = NO_CONTENT, description = "The item is as the list calls for it"))
+    params(("id" = String, Path, description = "The amount's id")),
+    responses((status = NO_CONTENT, description = "The amount is as the list calls for it"))
 )]
 async fn unadjust(
     State(state): State<AppState>,
@@ -343,7 +382,7 @@ async fn unadjust(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let owner_id = &session.user.id;
-    let item = item(&state, owner_id, &id).await?;
-    model::adjust(&state.executor, owner_id, &item, None).await?;
+    let amount = amount(&state, owner_id, &id).await?;
+    model::adjust(&state.executor, owner_id, &amount, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
