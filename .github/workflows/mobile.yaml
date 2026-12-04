@@ -181,8 +181,12 @@ jobs:
         # Signed ad hoc, which needs no team and no certificate: an app that is
         # not signed at all has no entitlement, and the Keychain, where the
         # session is kept, answers it nothing.
+        # The compiled modules of the SDK are not kept from a run to the next:
+        # they name files of Xcode by their date, which another image of the
+        # runner changes, and the build then refuses them.
         run: |
           set -o pipefail
+          rm -rf build/ModuleCache.noindex
           if command -v xcbeautify >/dev/null; then filter="xcbeautify --renderer github-actions"; else filter="cat"; fi
           xcodebuild \
             -workspace SparklingGo.xcworkspace \
