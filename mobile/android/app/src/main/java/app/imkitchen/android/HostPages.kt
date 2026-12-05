@@ -40,9 +40,8 @@ internal object HostPages {
     }
 
     private fun scheme(context: Context, bundle: String): Uri.Builder {
-        // The ground of the design tokens (design/tokens.toml, which a test
-        // holds this to): what the container shows until the page has rendered.
-        val ground = if (night(context)) "#100f0e" else "#fdf6ec"
+        // What the container shows until the page has rendered.
+        val ground = ground(context)
         return Uri.parse("hybrid://lynxview_page").buildUpon()
             .appendQueryParameter("bundle", "$bundle.lynx.bundle")
             .appendQueryParameter("hide_nav_bar", "1")
@@ -52,7 +51,13 @@ internal object HostPages {
             .appendQueryParameter("loading_bg_color", ground)
     }
 
-    private fun night(context: Context): Boolean =
+    /**
+     * The ground of the design tokens (design/tokens.toml, which a test holds
+     * this to), in the theme of the system.
+     */
+    fun ground(context: Context): String = if (night(context)) "#100f0e" else "#fdf6ec"
+
+    fun night(context: Context): Boolean =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
 

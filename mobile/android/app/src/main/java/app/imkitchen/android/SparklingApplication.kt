@@ -6,7 +6,14 @@ package app.imkitchen.android
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.ImagePipelineConfig
@@ -47,6 +54,52 @@ class SparklingApplication : Application() {
         initFresco()
         initSparkling()
         registerActivityLifecycleCallbacks(RestartAfterProcessDeath())
+        registerActivityLifecycleCallbacks(BetweenTheSystemBars())
+    }
+
+    /**
+     * From Android 15 on, an app that targets it is drawn over the whole
+     * screen, under the status bar, the navigation bar and the keyboard. The
+     * pages are written for a container that sits between them (their insets
+     * are 0 on Android, src/lib/device.ts): the content of every activity is
+     * held there, over the ground of the design, which is what shows behind
+     * the bars. Before Android 15 the system does it, and this does nothing.
+     */
+    private class BetweenTheSystemBars : ActivityLifecycleCallbacks {
+        // Once the activity has set its content, not before: asking for it
+        // earlier fixes the window before the activity is done asking for
+        // its features.
+        override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+            // The splash and a share show nothing of their own: they hand
+            // over to a page and leave.
+            if (activity.isFinishing) return
+            val window = activity.window
+            val content = activity.findViewById<View>(android.R.id.content) ?: return
+            window.setBackgroundDrawable(ColorDrawable(Color.parseColor(HostPages.ground(activity))))
+            val night = HostPages.night(activity)
+            WindowCompat.getInsetsController(window, content).apply {
+                isAppearanceLightStatusBars = !night
+                isAppearanceLightNavigationBars = !night
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+                view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+                WindowInsetsCompat.CONSUMED
+            }
+            ViewCompat.requestApplyInsets(content)
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
     }
 
     /**
