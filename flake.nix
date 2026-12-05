@@ -42,8 +42,12 @@
 
         # Android SDK for the Sparkling (Lynx) native mobile app in ./mobile
         # (Android shell in ./mobile/android).
-        # Platform 37 is what compileSdk 37 (androidx.core 1.19) needs; the
-        # emulator image stays on API 34 (targetSdk). build-tools 37.0.0 provides
+        # Platform 37 is what compileSdk 37 (androidx.core 1.19) needs, and its
+        # image is the emulator's: an app that targets Android 15 or later is
+        # only drawn edge to edge, under the system bars, on such a system.
+        # The image of API 34 is kept to check an older one
+        # (`avdmanager create avd -k "system-images;android-34;google_apis;x86_64"`).
+        # build-tools 37.0.0 provides
         # the aapt2 AGP 9 is pointed at (see GRADLE_OPTS below). No NDK/CMake:
         # Lynx and the Sparkling methods ship prebuilt AARs.
         androidComposition = pkgs.androidenv.composeAndroidPackages {
@@ -61,7 +65,7 @@
         androidSdk = androidComposition.androidsdk;
         androidHome = "${androidSdk}/libexec/android-sdk";
         androidAapt2BuildTools = "37.0.0";
-        avdName = "imkitchen-api34";
+        avdName = "imkitchen-api37";
       in
       {
         devShells.default = with pkgs; mkShell {
@@ -98,7 +102,7 @@
             androidSdk
             (writeShellScriptBin "android-avd-create" ''
               exec avdmanager create avd -n "${avdName}" \
-                -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force "$@"
+                -k "system-images;android-37.0;google_apis_ps16k;x86_64" -d pixel_6 --force "$@"
             '')
             (writeShellScriptBin "android-emulator" ''
               # `-gpu host` is required here: with the default (auto) and
