@@ -298,7 +298,8 @@ Both engines move together again once Sparkling publishes a 2.1 release.
 ## Develop (Android)
 
 Everything below runs inside the repo's `nix develop` shell, which provides
-Node 24, JDK 17, the Android SDK (platforms 34 and 37), the emulator and `adb`.
+Node 24, JDK 17, the Android SDK (platforms 34 and 37), the emulator (an
+Android 37 image) and `adb`.
 
 ```bash
 # 1. Emulator (first time: create the AVD)
@@ -432,7 +433,13 @@ it without fetching anything (`POST /v1/recipes/import`).
   (`data:`, the tab icons) and the ones behind a URL.
 - On iOS the container fills the screen and the page pads its own edges
   (`insets()`, applied by `Screen` and `BottomTabs`); on Android the
-  container sits between the system bars and the insets are 0.
+  container sits between the system bars and the insets are 0. From
+  Android 15 on the system no longer holds it there for an app that targets
+  it (`targetSdk` 36, what Google Play asks): `BetweenTheSystemBars`
+  (`SparklingApplication.kt`) pads the content of every activity by the
+  bars and by the keyboard, over the ground of the design, and sets the
+  icons of the bars for the theme. It only shows on an emulator of Android
+  15 or later, which is why the one of the nix shell is on API 37.
 - A page takes the theme when its container opens. Android recreates the
   container when the system setting changes; on iOS an open page keeps its
   theme until it is opened again.
