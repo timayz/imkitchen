@@ -16,7 +16,7 @@ android {
     defaultConfig {
         applicationId = "app.imkitchen.android"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         // A build for the stores is told its version (mobile-store.yaml): the
         // name is the release, the code the number of commits it is made of,
         // which only grows. Any other build is the first of the next release.
