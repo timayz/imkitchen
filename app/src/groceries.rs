@@ -309,7 +309,9 @@ async fn items(
     let mut portions = Vec::new();
     for (recipe_ids, servings) in meals {
         for recipe in recipe_ids.iter().filter_map(|id| recipes.get(id)) {
-            let factor = f64::from(servings) / recipe.servings.max(1) as f64;
+            // Whole recipes: one for 2 is made twice for 3, as the api does.
+            let written = u32::try_from(recipe.servings).unwrap_or(1);
+            let factor = f64::from(recipe::times(written, servings));
             portions.extend(recipe.ingredients.0.iter().map(|ingredient| Portion {
                 ingredient: recipe::Ingredient {
                     name: ingredient.name.clone(),

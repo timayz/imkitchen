@@ -61,6 +61,19 @@ pub struct Ingredient {
     pub note: Option<String>,
 }
 
+/// How many times a recipe written for `written` people is made to feed
+/// `asked`: whole times only, never less than once. A recipe is not cooked
+/// by the half: one for 2 is made twice for 3, and feeds 4.
+pub fn times(written: u32, asked: u32) -> u32 {
+    asked.div_ceil(written.max(1)).max(1)
+}
+
+/// How many a recipe written for `written` people feeds once it is made
+/// for `asked`: as many as it is made times ([`times`]).
+pub fn feeds(written: u32, asked: u32) -> u32 {
+    times(written, asked).saturating_mul(written.max(1))
+}
+
 /// One step of a recipe. Persisted in events: its fields are frozen as the
 /// variants are.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Encode, Decode)]
@@ -72,4 +85,25 @@ pub struct Instruction {
     /// The picture shown with it, when it has one: a use of an image of its
     /// own, as the picture of the recipe is.
     pub image: Option<RecipeImage>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{feeds, times};
+
+    #[test]
+    fn a_recipe_is_made_whole_times() {
+        // As many as it is written for, or fewer: once.
+        assert_eq!((times(2, 2), feeds(2, 2)), (1, 2));
+        assert_eq!((times(4, 2), feeds(4, 2)), (1, 4));
+        assert_eq!((times(4, 1), feeds(4, 1)), (1, 4));
+        // More: as many times as feeds them all.
+        assert_eq!((times(2, 3), feeds(2, 3)), (2, 4));
+        assert_eq!((times(2, 4), feeds(2, 4)), (2, 4));
+        assert_eq!((times(2, 5), feeds(2, 5)), (3, 6));
+        assert_eq!((times(3, 1000), feeds(3, 1000)), (334, 1002));
+        // A recipe for nobody is taken as one for one.
+        assert_eq!((times(0, 3), feeds(0, 3)), (3, 3));
+        assert_eq!((times(2, 0), feeds(2, 0)), (1, 2));
+    }
 }

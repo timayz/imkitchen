@@ -16,7 +16,7 @@ import { insets } from '../../lib/device.js';
 import { t } from '../../lib/i18n/index.js';
 import { setKeepAwake } from '../../lib/keep-awake.js';
 import { back, pageParams } from '../../lib/nav.js';
-import { ingredientAmount, serves, servingsOf, takenFor } from '../../lib/recipe-text.js';
+import { feeds, ingredientAmount, serves, servingsOf, takenFor } from '../../lib/recipe-text.js';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
@@ -30,9 +30,9 @@ import './App.css';
 /**
  * A recipe being cooked, the phone on the counter: `cook.lynx.bundle`,
  * opened with the `id` of the recipe, and with the `servings` of the meal
- * when it is one of the list: the quantities are those of that many, as
- * the groceries were bought for them, and of as many as the recipe is
- * written for otherwise. One step at a time, in a text read
+ * when it is one of the list: the recipe is made whole times, as many as
+ * feeds them (`feeds`), as the groceries were bought, and once, as it is
+ * written, otherwise. One step at a time, in a text read
  * from across the counter, with how much it takes of what it names, every
  * ingredient under it, and the screen kept on for as long as it is shown.
  *
@@ -152,7 +152,12 @@ export function App() {
   const gone = failure instanceof ApiError && failure.status === 404;
   const shown = recipe !== undefined && cooking !== undefined && !gone;
   const current = steps[at];
-  const servings = cooking?.servings ?? recipe?.servings ?? 0;
+  // Whole recipes, as the groceries were bought: one for 2 is made twice for 3.
+  const asked = cooking?.servings;
+  const servings =
+    recipe && asked !== undefined
+      ? feeds(recipe.servings, asked)
+      : (asked ?? recipe?.servings ?? 0);
   const ingredients = recipe ? takenFor(recipe.ingredients, recipe.servings, servings) : [];
   const rings = timers?.[String(at)];
   // The timers of the other steps, still running or rung.

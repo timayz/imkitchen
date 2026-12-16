@@ -176,8 +176,17 @@ describe('cook', () => {
     kept.set('cooking.ids', JSON.stringify(['r1']));
     const { container } = render(<App />);
     await waitFor(() => expect(find('cook-step')).not.toBeNull());
-    expect(text('cook-servings')).toBe('Serves 3');
-    expect(container.querySelector('.cook__amount')!.textContent).toBe('2.25 l');
+    // A recipe for 2 is made twice for 3: whole recipes, as they were bought.
+    expect(text('cook-servings')).toBe('Serves 4');
+    expect(container.querySelector('.cook__amount')!.textContent).toBe('3 l');
+  });
+
+  it('cooks the recipe once, as it is written, for fewer than it feeds', async () => {
+    lynx.__globalProps = { language: 'en-US', pageQuery: { id: 'r1', servings: '1' } };
+    const { container } = render(<App />);
+    await waitFor(() => expect(find('cook-step')).not.toBeNull());
+    expect(text('cook-servings')).toBe('Serves 2');
+    expect(container.querySelector('.cook__amount')!.textContent).toBe('1.5 l');
   });
 
   it('goes by the recipe when the address says no sound servings', async () => {

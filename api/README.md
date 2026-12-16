@@ -287,9 +287,12 @@ is in the next answer.
 }
 ```
 
-- Every ingredient of a meal is scaled to the people the meal is cooked for
-  (`servings` of its entry over those of the recipe); a plat is each of its
-  recipes. What they add up to is rounded up to what is bought.
+- A recipe of a meal is made whole times, as many as feeds the people the
+  meal is cooked for (`servings` of its entry over those of the recipe,
+  rounded up, never less than once): one for 2 is made twice for 3, and one
+  for 4 once for 2. Every ingredient is taken that many times; a plat is
+  each of its recipes, each by its own servings. What they add up to is
+  rounded up to what is bought.
 - The same thing is one item however its recipes spell it:
   a name is the same whatever its case, its accents, its punctuation and
   its plural, so "Tomates", "tomate" and "TOMATE" are one item, and

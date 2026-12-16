@@ -29,6 +29,16 @@ export function servingsOf(param: string | undefined): number | undefined {
 }
 
 /**
+ * How many a recipe written for `written` people feeds once it is made for
+ * `asked`: it is made whole times, never less than once, as the api buys
+ * for it. One for 2 is made twice for 3, and feeds 4.
+ */
+export function feeds(written: number, asked: number): number {
+  if (written <= 0) return asked;
+  return Math.max(1, Math.ceil(asked / written)) * written;
+}
+
+/**
  * What a recipe written for `written` people takes when it is cooked for
  * `cooked`, in the order it lists it: to two decimals, as `app` shows it.
  */

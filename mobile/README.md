@@ -137,10 +137,12 @@ the list is (`src/lib/listed.ts`) and kept for as long as they are on it:
 what is planned is cooked without a connection, opened before or not.
 
 A meal of the list is cooked for its servings, as the groceries were bought
-for them: the Kitchen tab hands them to `cook` (`servings`), which scales the
-quantities (`takenFor`, to two decimals as `app` does) and keeps the number
-with the cooking, so that it is come back to for as many. Opened from the
-page of the recipe, it is cooked for as many as it is written for.
+for them: the Kitchen tab hands them to `cook` (`servings`). The recipe is
+made whole times, as many as feeds them (`feeds`: one for 2 is made twice
+for 3, and the screen says it serves 4, one for 4 is made once for 2); the
+quantities follow (`takenFor`), and the number of the list is kept with the
+cooking, so that it is come back to for as many. Opened from the page of the
+recipe, it is cooked for as many as it is written for.
 
 A timer is the time it rings at, not a countdown: the system rings it
 (`methods/timer-alarm`), the screen only shows what is left. A timer that
