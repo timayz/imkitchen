@@ -33,8 +33,22 @@ function useLeft(rings: number): number {
   return remainingSeconds(rings, now);
 }
 
-/** The timer of the step that is shown: what is left of it, or that it rang. */
-export function Timer({ rings, onDrop }: { rings: number; onDrop: () => void }) {
+/**
+ * The timer of the step that is shown: what is left of it, or that it rang.
+ * `late`: the system may ring it late, until the person allows the app to
+ * set alarms (`onAllow` shows them where).
+ */
+export function Timer({
+  rings,
+  late,
+  onAllow,
+  onDrop,
+}: {
+  rings: number;
+  late?: boolean;
+  onAllow?: () => void;
+  onDrop: () => void;
+}) {
   const left = useLeft(rings);
   return (
     <view id="cook-timer" className="cook__timer">
@@ -45,6 +59,19 @@ export function Timer({ rings, onDrop }: { rings: number; onDrop: () => void }) 
             {formatClock(left)}
           </text>
           <Button id="cook-timer-stop" kind="quiet" label={t('cook.timer.stop')} onTap={onDrop} />
+          {late && (
+            <>
+              <text id="cook-timer-late" className="cook__timer-late">
+                {t('cook.timer.late')}
+              </text>
+              <Button
+                id="cook-timer-allow"
+                kind="quiet"
+                label={t('cook.timer.allow')}
+                onTap={() => onAllow?.()}
+              />
+            </>
+          )}
         </>
       ) : (
         <>

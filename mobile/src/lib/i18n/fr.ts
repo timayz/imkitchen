@@ -180,6 +180,9 @@ export const fr: Record<MessageKey, string> = {
   'cook.timer.rung': 'C’est l’heure',
   'cook.timer.dismiss': 'Compris',
   'cook.timer.notify': 'Étape %{number} : c’est l’heure.',
+  'cook.timer.late':
+    'Ce minuteur peut sonner avec quelques minutes de retard : imkitchen n’a pas le droit de régler des alarmes sur ce téléphone.',
+  'cook.timer.allow': 'Autoriser les alarmes',
   'cook.timer.other': 'Étape %{number} · %{time}',
 
   'pick.add.title': 'Ajouter un repas',

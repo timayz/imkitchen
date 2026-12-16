@@ -25,4 +25,10 @@ export interface CancelResponse {
 }
 
 declare function schedule(params: ScheduleRequest, callback: (result: ScheduleResponse) => void): void;
+export interface AllowResponse {
+  /** `false` when there was nothing to ask: already allowed, or no such setting (iOS). */
+  opened: boolean;
+}
+
 declare function cancel(params: CancelRequest, callback: (result: CancelResponse) => void): void;
+declare function allow(callback: (result: AllowResponse) => void): void;

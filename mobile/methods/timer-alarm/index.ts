@@ -38,6 +38,13 @@ export interface CancelResponse {
   ok: boolean
 }
 
+export interface AllowResponse {
+  code: number
+  msg: string
+  /** `false` when there was nothing to ask: already allowed, or no such setting (iOS). */
+  opened: boolean
+}
+
 /**
  * Raw bridge answer: `code` 1 = ok, anything else failed (`msg`); result fields come back under `data`.
  * iOS sends no `msg`: what the method said of a failure is among the result fields, and the code tells
@@ -75,5 +82,16 @@ export function cancel(params: CancelRequest, callback: (result: CancelResponse)
   pipe.call('TimerAlarm.cancel', { id: String(params.id) }, (v: unknown) => {
     const { code, msg, data } = unwrap<CancelResponse>(v)
     callback({ code, msg, ok: data.ok === true })
+  })
+}
+
+/**
+ * Android: show the setting of the system where the app is let set alarms that ring on time. Whether
+ * the person gave it is what the next `schedule` says (`exact`). iOS has no such method: `code` -2.
+ */
+export function allow(callback: (result: AllowResponse) => void): void {
+  pipe.call('TimerAlarm.allow', {}, (v: unknown) => {
+    const { code, msg, data } = unwrap<AllowResponse>(v)
+    callback({ code, msg, opened: data.opened === true })
   })
 }

@@ -458,10 +458,13 @@ it without fetching anything (`POST /v1/recipes/import`).
   `methods/keep-awake` keeps only its Kotlin abstract class and hand-writes
   the rest.
 - `methods/timer-alarm` rings through the OS: Android's exact-alarm
-  permission is `USE_EXACT_ALARM` (auto-granted, Play reserves it for
-  alarm/timer features; swap for `SCHEDULE_EXACT_ALARM` + a settings prompt if
-  review objects) and both platforms ask for notification permission on the
-  first start of a timer.
+  permission is `SCHEDULE_EXACT_ALARM`, which the person gives in the
+  settings of the system from Android 14 on (`USE_EXACT_ALARM`, given at
+  once, is kept by Google Play for alarm clocks, timers and calendars).
+  Until they do a timer may ring late: the cooking screen says so under the
+  timer, with a button to the setting, and sets the alarm again when they
+  come back. Both platforms ask for notification permission on the first
+  start of a timer.
 - `SplashActivity` is `singleTask` and finishes itself, so an icon or
   notification tap while the app runs recreates it on top of the live
   containers: it leaves at once when the task already exists. A

@@ -178,6 +178,9 @@ export const en = {
   'cook.timer.rung': 'Time is up',
   'cook.timer.dismiss': 'Got it',
   'cook.timer.notify': 'Step %{number}: time is up.',
+  'cook.timer.late':
+    'This timer may ring a few minutes late: imkitchen is not allowed to set alarms on this phone.',
+  'cook.timer.allow': 'Allow alarms',
   'cook.timer.other': 'Step %{number} · %{time}',
 
   'pick.add.title': 'Add a meal',

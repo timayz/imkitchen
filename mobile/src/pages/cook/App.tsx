@@ -15,9 +15,10 @@ import {
 import { insets } from '../../lib/device.js';
 import { t } from '../../lib/i18n/index.js';
 import { setKeepAwake } from '../../lib/keep-awake.js';
+import { useShown } from '../../lib/lifecycle.js';
 import { back, pageParams } from '../../lib/nav.js';
 import { feeds, ingredientAmount, serves, servingsOf, takenFor } from '../../lib/recipe-text.js';
-import { cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
+import { allowTimerAlarms, cancelTimerAlarm, scheduleTimerAlarm } from '../../lib/timer-alarm.js';
 import { BackLink } from '../../ui/BackLink.js';
 import { Button } from '../../ui/Button.js';
 import { Loading } from '../../ui/Loading.js';
@@ -40,7 +41,9 @@ import './App.css';
  * system rings it (`lib/timer-alarm.ts`), the app in front or not; this
  * screen only shows what is left, counted from the time it rings at by
  * what shows it (`Timer.tsx`): the screen itself is not drawn again as the
- * seconds go by.
+ * seconds go by. Where the system only rings on time for an app the person
+ * allowed to (Android 14 and later), a running timer says that it may ring
+ * late, with the way to the setting; back from it, the rings are set again.
  *
  * The step the user is on and the timers they started are kept on the
  * device (`lib/cooking.ts`), and so is the recipe as it was last read:
@@ -61,14 +64,19 @@ export function App() {
   const turn = useRef(0);
   // Finished, stopped, or of a recipe that is gone: nothing is kept anymore.
   const over = useRef(false);
+  // The system does not hold itself to the time of the rings: they may be late.
+  const [late, setLate] = useState(false);
 
   const ring = (step: number, at: number, title: string) =>
-    scheduleTimerAlarm({
-      id: timerId(id, step),
-      at,
-      title,
-      body: t('cook.timer.notify', { number: step + 1 }),
-    });
+    scheduleTimerAlarm(
+      {
+        id: timerId(id, step),
+        at,
+        title,
+        body: t('cook.timer.notify', { number: step + 1 }),
+      },
+      setLate
+    );
 
   const load = () => {
     const asked = ++turn.current;
@@ -121,6 +129,15 @@ export function App() {
   }, [recipe, cooking]);
 
   const timers = cooking?.timers;
+
+  // Back in front, maybe from the settings where the rings were allowed to
+  // be on time: those still to come are set again, as the system now lets.
+  useShown(() => {
+    if (!late || !cooking) return;
+    Object.entries(cooking.timers).forEach(([step, at]) => {
+      if (at > Date.now()) ring(Number(step), at, recipe?.title ?? cooking.title);
+    });
+  });
 
   const go = (step: number) => {
     if (cooking) setCooking({ ...cooking, step });
@@ -221,7 +238,12 @@ export function App() {
                     )}
                     <Uses id="cook-uses" large={true} ingredients={usedBy(current, ingredients)} />
                     {rings !== undefined ? (
-                      <Timer rings={rings} onDrop={() => drop(at)} />
+                      <Timer
+                        rings={rings}
+                        late={late}
+                        onAllow={allowTimerAlarms}
+                        onDrop={() => drop(at)}
+                      />
                     ) : (
                       current.timer_minutes !== undefined && (
                         <Button

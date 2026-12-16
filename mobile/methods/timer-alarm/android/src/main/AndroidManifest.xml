@@ -2,16 +2,17 @@
 <!--
   Merged into the app manifest. The permissions belong to the cooking timer:
   - POST_NOTIFICATIONS (API 33+, asked at runtime by TimerAlarmScheduleMethod);
-  - exact alarms, so the timer rings on time through Doze. SCHEDULE_EXACT_ALARM
-    is granted by default up to API 32; from API 33 USE_EXACT_ALARM is the
-    auto-granted variant reserved for alarm/timer features (Play policy);
-    without either the alarm falls back to an inexact one (see TimerAlarms).
+  - exact alarms, so the timer rings on time through Doze: SCHEDULE_EXACT_ALARM,
+    which the person gives in the settings of the system from Android 14 on
+    (TimerAlarmAllowMethod shows them where). Not USE_EXACT_ALARM, which is
+    given at once: Google Play keeps it for an app that is an alarm clock, a
+    timer or a calendar, and a cookbook is none (#999). Without it the alarm
+    falls back to an inexact one (see TimerAlarms).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application>

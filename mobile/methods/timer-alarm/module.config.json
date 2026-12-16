@@ -13,6 +13,11 @@
       "description": "Cancel a scheduled timer notification",
       "parameters": { "id": "string" },
       "returns": { "ok": "boolean" }
+    },
+    "allow": {
+      "description": "Android: show the system setting where the app is let set alarms that ring on time",
+      "parameters": {},
+      "returns": { "opened": "boolean" }
     }
   },
   "android": {
