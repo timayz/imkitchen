@@ -80,6 +80,22 @@
   padding: var(--space-2) 0;
 }
 
+/* What an account is made under, said small at the foot of the form. */
+.auth__legal {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.auth__legal-link {
+  padding: var(--space-2) 0;
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
 /* Where a code was mailed, once it is not news any more. */
 .auth__mailed {
   font-family: var(--font-text);

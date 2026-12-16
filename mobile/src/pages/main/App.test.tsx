@@ -1,12 +1,14 @@
 import { fireEvent, render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, store, local } = vi.hoisted(() => ({
+const { open, show, store, local } = vi.hoisted(() => ({
   open: vi.fn(),
+  show: vi.fn(),
   store: new Map<string, string>(),
   local: new Map<string, string>(),
 }));
 vi.mock('sparkling-navigation', () => ({ open, close: vi.fn() }));
+vi.mock('sparkling-web-page', () => ({ open: show }));
 vi.mock('sparkling-storage', () => ({
   getItem: (asked: { key: string }, answer: (res: unknown) => void) =>
     answer({ code: 1, data: { data: local.get(asked.key) } }),
@@ -439,6 +441,18 @@ describe('main, signed out', () => {
     expect(find('tab-dishes')).toBeNull();
     expect(find('auth-code')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the terms of use and the privacy policy of www from the form, before an account is made', async () => {
+    render(<App />);
+    await waitFor(() => expect(find('auth-submit')).not.toBeNull());
+    show.mockClear();
+    tap('auth-terms');
+    tap('auth-privacy');
+    expect(show.mock.calls.map(([asked]) => asked)).toMatchObject([
+      { url: 'http://www.test/en/terms', doneLabel: '', cancelLabel: 'Back' },
+      { url: 'http://www.test/en/privacy', doneLabel: '', cancelLabel: 'Back' },
+    ]);
   });
 
   it('signs in with the address and the password, and opens the shell', async () => {

@@ -311,6 +311,8 @@ export const fr: Record<MessageKey, string> = {
   'settings.deletion.confirm': 'Supprimer mon compte',
   'settings.sign_out': 'Se déconnecter',
   'settings.help': 'Aide',
+  'legal.privacy': 'Politique de confidentialité',
+  'legal.terms': 'Conditions d’utilisation',
   'settings.about': 'À propos',
 
   'about.title': 'À propos',

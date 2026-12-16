@@ -3,6 +3,7 @@ import { useRef, useState } from '@lynx-js/react';
 import { register, resetPassword, signIn } from '../../lib/api/auth.js';
 import { ApiError, errorMessage, fieldMessage } from '../../lib/api/client.js';
 import { t } from '../../lib/i18n/index.js';
+import { readWww } from '../../lib/web-page.js';
 import { Button } from '../../ui/Button.js';
 import { Screen } from '../../ui/Screen.js';
 import { TextField } from '../../ui/TextField.js';
@@ -29,6 +30,10 @@ const CODE_RECENTLY_SENT = 'code_recently_sent';
  * typed before stays here and goes to the api again with it. From there
  * another code is asked for, or the form is shown again to correct the
  * address.
+ *
+ * Under the form, whatever it asks, the terms of use and the privacy policy
+ * of www: an account is made here, and who makes it is shown what it is made
+ * under before they do.
  *
  * A session opened is kept by `signIn` / `register` / `resetPassword`; the
  * shell hears of it (`onSessionChange`) and takes the place of this screen.
@@ -240,6 +245,26 @@ export function Auth() {
               </text>
             </>
           )}
+          <view className="auth__legal">
+            <text
+              id="auth-terms"
+              className="link auth__legal-link"
+              accessibility-element={true}
+              accessibility-traits="link"
+              bindtap={() => readWww('terms')}
+            >
+              {t('legal.terms')}
+            </text>
+            <text
+              id="auth-privacy"
+              className="link auth__legal-link"
+              accessibility-element={true}
+              accessibility-traits="link"
+              bindtap={() => readWww('privacy')}
+            >
+              {t('legal.privacy')}
+            </text>
+          </view>
         </view>
       </scroll-view>
     </Screen>

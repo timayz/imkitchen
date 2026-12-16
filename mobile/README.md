@@ -533,9 +533,11 @@ Done once, by hand, in the Play Console:
    screenshots, the icon, `resource/app_icon.png`), the privacy policy
    (`/privacy` on www), the data safety form (an account: e-mail and name;
    what the user writes: recipes, pictures; nothing shared, nothing to
-   follow anyone), the address where an account is deleted (the settings of
-   the web application), the content rating and a test account for the
-   reviewers.
+   follow anyone), the address where an account is deleted
+   (`/en/help#account` on www, which says how: the settings of the app or
+   of the web application), the content rating and a test account for the
+   reviewers. The app links to the privacy policy and to the terms itself,
+   under its sign-in form and in its settings, as the store asks.
 
 Locally, the same bundle with the same four values as Gradle properties in
 `~/.gradle/gradle.properties` (`imkitchen.keystore`,

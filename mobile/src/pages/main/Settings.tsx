@@ -19,7 +19,7 @@ import { keepRead, keptRead } from '../../lib/reads.js';
 import { whole } from '../../lib/recipe-form.js';
 import type { Session } from '../../lib/session.js';
 import { currentStep, restart, skip, stepNumber, useTutorial } from '../../lib/tutorial.js';
-import { helpUrl, readPage } from '../../lib/web-page.js';
+import { readWww } from '../../lib/web-page.js';
 import { keptSettings, readSettings, say } from '../../lib/writes.js';
 import { Button } from '../../ui/Button.js';
 import { TextField } from '../../ui/TextField.js';
@@ -485,9 +485,31 @@ export function Settings({
           accessibility-element={true}
           accessibility-label={t('settings.help')}
           accessibility-traits="button"
-          bindtap={() => void readPage(helpUrl()).catch(() => undefined)}
+          bindtap={() => readWww('help')}
         >
           <text className="body">{t('settings.help')}</text>
+          <text className="muted">›</text>
+        </view>
+        <view
+          id="settings-privacy"
+          className="row row--divided"
+          accessibility-element={true}
+          accessibility-label={t('legal.privacy')}
+          accessibility-traits="button"
+          bindtap={() => readWww('privacy')}
+        >
+          <text className="body">{t('legal.privacy')}</text>
+          <text className="muted">›</text>
+        </view>
+        <view
+          id="settings-terms"
+          className="row row--divided"
+          accessibility-element={true}
+          accessibility-label={t('legal.terms')}
+          accessibility-traits="button"
+          bindtap={() => readWww('terms')}
+        >
+          <text className="body">{t('legal.terms')}</text>
           <text className="muted">›</text>
         </view>
         <view
