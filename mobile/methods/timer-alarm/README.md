@@ -9,6 +9,9 @@ annotations; `sparkling-method-cli codegen` 2.0.1 emits broken stubs).
 - `TimerAlarm.schedule({id, at, title, body})` → `{scheduled, exact, notifications}`:
   ring at `at` (epoch milliseconds); the same `id` replaces a pending alarm.
 - `TimerAlarm.cancel({id})` → `{ok}`.
+- `TimerAlarm.allow()` → `{opened}`, Android only: shows the setting of the
+  system where the app is let set exact alarms; `opened` is false when it
+  already may.
 
 Android (`app.imkitchen.timeralarm`): `AlarmManager.setAlarmClock` (the one
 alarm kind Doze and app-standby never defer; `setExactAndAllowWhileIdle` rang
@@ -19,11 +22,14 @@ notification with the app's own bell, insistent until dismissed
 sound is fixed at creation, so changing it means a new channel id and
 deleting the retired one. The library manifest adds
 `POST_NOTIFICATIONS` (asked at runtime on the first schedule),
-`SCHEDULE_EXACT_ALARM` up to API 32 and `USE_EXACT_ALARM` from API 33: the
-auto-granted exact-alarm permission that Play reserves for alarm/timer
-features. If `canScheduleExactAlarms()` is false anyway the alarm is set
-inexact (`exact: false` in the result) and may ring a few minutes late in
-Doze. Registered in `SparklingApplication.kt`. Alarms do not survive a reboot.
+and `SCHEDULE_EXACT_ALARM`. Not `USE_EXACT_ALARM`, which is given at once:
+Google Play keeps it for an app whose core is an alarm clock, a timer or a
+calendar (#999). From Android 14 on a new install does not have the
+permission: the person gives it in the settings ("Alarms & reminders"),
+which `TimerAlarm.allow` shows. While `canScheduleExactAlarms()` is false
+the alarm is set inexact (`exact: false` in the result) and may ring a few
+minutes late in Doze; the cooking screen says so and sets it again once the
+person is back. Registered in `SparklingApplication.kt`. Alarms do not survive a reboot.
 
 iOS (`TimerAlarmMethods.swift`): `UNUserNotificationCenter` time-interval
 request with the same bell (`ios/Sounds/cooking_timer.wav`, copied into the

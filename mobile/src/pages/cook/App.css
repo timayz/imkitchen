@@ -45,6 +45,16 @@
   text-align: center;
 }
 
+/* What the timer cannot promise, in the ink of the timer. */
+.cook__timer-late {
+  margin-top: var(--space-2);
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-on-sun);
+  text-align: center;
+}
+
 .cook__clock {
   font-family: var(--font-strong);
   font-size: var(--text-4xl);

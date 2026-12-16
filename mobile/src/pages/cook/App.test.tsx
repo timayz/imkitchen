@@ -1,12 +1,13 @@
 import { act, render, waitFor } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { open, close, kept, schedule, cancel, setEnabled } = vi.hoisted(() => ({
+const { open, close, kept, schedule, cancel, allow, setEnabled } = vi.hoisted(() => ({
   open: vi.fn(),
   close: vi.fn(),
   kept: new Map<string, string>(),
   schedule: vi.fn(),
   cancel: vi.fn(),
+  allow: vi.fn(),
   setEnabled: vi.fn(),
 }));
 vi.mock('sparkling-navigation', () => ({ open, close }));
@@ -18,7 +19,7 @@ vi.mock('sparkling-storage', () => ({
     answer({ code: 1 });
   },
 }));
-vi.mock('sparkling-timer-alarm', () => ({ schedule, cancel }));
+vi.mock('sparkling-timer-alarm', () => ({ schedule, cancel, allow }));
 vi.mock('sparkling-keep-awake', () => ({ setEnabled }));
 vi.mock('../../lib/secure-store.js', () => ({
   secretGet: vi.fn(async () => null),
@@ -62,7 +63,7 @@ function text(id: string) {
 }
 
 beforeEach(() => {
-  [open, close, schedule, cancel, setEnabled].forEach((mock) => mock.mockReset());
+  [open, close, schedule, cancel, allow, setEnabled].forEach((mock) => mock.mockReset());
   kept.clear();
   forgetSessionInMemory();
   vi.stubGlobal('fetch', fetchMock);
@@ -261,6 +262,46 @@ describe('cook', () => {
     expect(cancel.mock.calls.map(([asked]) => asked)).toEqual([{ id: 'cooking:r1:0' }]);
     expect(find('cook-timer-start')).not.toBeNull();
     await waitFor(() => expect(left()?.timers).toEqual({}));
+  });
+
+  it('says that a timer may ring late, until the system is told to let the app ring on time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+    // Android 14 and later, alarms not allowed: the ring is set, not exact.
+    let exact = false;
+    schedule.mockImplementation((_alarm: unknown, said: (res: unknown) => void) =>
+      said({ code: 1, msg: 'ok', scheduled: true, exact, notifications: true })
+    );
+    render(<App />);
+    await waitFor(() => expect(find('cook-timer-start')).not.toBeNull());
+    expect(find('cook-timer-late')).toBeNull();
+    tap('cook-timer-start');
+    await waitFor(() => expect(find('cook-timer-late')).not.toBeNull());
+    expect(text('cook-timer-late')).toContain('may ring a few minutes late');
+
+    // The way to the setting of the system.
+    tap('cook-timer-allow');
+    expect(allow).toHaveBeenCalledTimes(1);
+
+    // Back from it, allowed: the ring is set again, on time, and nothing is said.
+    exact = true;
+    act(() => comeBack());
+    await waitFor(() => expect(find('cook-timer-late')).toBeNull());
+    expect(schedule.mock.calls.map(([alarm]) => alarm)).toEqual([
+      { id: 'cooking:r1:0', at: 1_600_000, title: 'Soup', body: 'Step 1: time is up.' },
+      { id: 'cooking:r1:0', at: 1_600_000, title: 'Soup', body: 'Step 1: time is up.' },
+    ]);
+    expect(find('cook-timer-clock')).not.toBeNull();
+  });
+
+  it('says nothing of a ring the host could not set, or set on time', async () => {
+    schedule.mockImplementation((_alarm: unknown, said: (res: unknown) => void) =>
+      said({ code: -2, msg: 'no method', scheduled: false, exact: false, notifications: false })
+    );
+    render(<App />);
+    await waitFor(() => expect(find('cook-timer-start')).not.toBeNull());
+    tap('cook-timer-start');
+    await waitFor(() => expect(find('cook-timer-clock')).not.toBeNull());
+    expect(find('cook-timer-late')).toBeNull();
   });
 
   it('stops a running timer when the user says so', async () => {
