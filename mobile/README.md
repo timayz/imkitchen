@@ -269,7 +269,7 @@ deliberately and re-run `npm run autolink` afterwards.
 `.github/workflows/mobile.yaml` runs typecheck + vitest + bundles on every
 change under `mobile/`. The two native builds only run when the workflow is
 started by hand (`gh workflow run mobile.yaml --ref <branch>`), since they
-take up to 20 minutes (the build for Google Play is another workflow, see
+take up to 20 minutes (the builds for the stores are another workflow, see
 Release): an Android debug APK on Ubuntu, and the iOS simulator
 build on a GitHub macOS runner (`pod install`, then `xcodebuild` with code
 signing off). The iOS job uploads the `Podfile.lock` it resolved
@@ -424,6 +424,12 @@ it without fetching anything (`POST /v1/recipes/import`).
   read (`HostGlobalProps` in `SparklingSwiftVC.swift`, fixed upstream in
   2.1); pages go through `hostProps()` (`src/lib/device.ts`) all the same.
   A new field of `GlobalProps` (`src/typing.d.ts`) must be added there too.
+- Sparkling 2.0.1 (iOS) does not compile with Xcode 26.4 and later, which
+  the App Store asks for: it names the services it starts with in a section
+  of its binary, from Swift, in a way that compiler refuses. The `Podfile`
+  rewrites those two declarations in Objective-C after `pod install`
+  (`post_install`), and fails if the pod is no longer written as 2.0.1 is;
+  fixed upstream in 2.1.
 - Sparkling 2.0.1 (iOS) only loads the images that are files of the app
   bundle. `HostImageFetcher.swift` loads the ones inlined in a Lynx bundle
   (`data:`, the tab icons) and the ones behind a URL.
@@ -474,32 +480,35 @@ it without fetching anything (`POST /v1/recipes/import`).
 
 ## Release
 
-A version tag (`v2.1.0`, which the Release workflow pushes) builds the
-Android app for Google Play and sends it there:
-`.github/workflows/mobile-store.yaml`. Nothing it sends is in front of the
-public: the bundle goes to the internal testing track, and someone promotes
-it from the Play Console. The iOS app is not built for the App Store yet
-(#779).
+A version tag (`v2.1.0`, which the Release workflow pushes) builds the app
+for the two stores and sends it to them: `.github/workflows/mobile-store.yaml`.
+Nothing it sends is in front of the public: the Android bundle goes to the
+internal testing track of Google Play, the iOS archive to App Store Connect,
+where it is a TestFlight build. Someone promotes them from the console of
+each store.
 
 Run by hand on any branch (`gh workflow run mobile-store.yaml --ref <branch>`),
-it builds the same and sends nothing: the bundle and the APK are artifacts
-of the run. Without the secrets of the store the job still builds, unsigned,
-and stops there.
+it builds the same and sends nothing: the bundle, the APK and the ipa are
+artifacts of the run. Without the secrets of a store its job still builds,
+unsigned, and stops there.
 
 ### Version
 
 Nothing in the repository is edited for a release:
 
 - the **version** is the tag: `v2.1.0-alpha.3` is `2.1.0-alpha.3` on the
-  about screen and on Google Play (`versionName`); a run by hand has the
+  about screen and on Google Play (`versionName`), and `2.1.0` on the App
+  Store, which takes three numbers and no more; a run by hand has the
   version of the last tag before it;
-- the **build number** (`versionCode`) is the count of commits the build is
-  made of (`git rev-list --count HEAD`): it only grows from a release to the
-  next, which the store asks for, and a build is found again from it.
+- the **build number** (`versionCode`, `CFBundleVersion`) is the count of
+  commits the build is made of (`git rev-list --count HEAD`): it only grows
+  from a release to the next, which both stores ask for, and a build is found
+  again from it.
 
 The workflow hands them over as `IMKITCHEN_VERSION` and
-`IMKITCHEN_VERSION_CODE` (`app.config.ts`, `android/app/build.gradle.kts`).
-A build that is told nothing is `2.0.0` (1).
+`IMKITCHEN_VERSION_CODE` (`app.config.ts`, `android/app/build.gradle.kts`)
+and as `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` to `xcodebuild`. A
+build that is told nothing is `2.0.0` (1).
 
 The app talks to `https://api.imkitchen.app` and shows the help of
 `https://about.imkitchen.app`; the repository variables `MOBILE_API_URL` and
@@ -564,6 +573,29 @@ keystore on the command line; never for distribution:
   -Pimkitchen.keystore.password=android \
   -Pimkitchen.key.alias=androiddebugkey -Pimkitchen.key.password=android
 ```
+
+### App Store
+
+The app is `app.imkitchen.ios`, of the team the Xcode project names
+(`DEVELOPMENT_TEAM`), for the iPhone and the iPad. No certificate and no profile is
+kept anywhere: the archive is built unsigned, then signed as it is exported
+with the distribution certificate App Store Connect keeps for the team
+(`xcodebuild -exportArchive -allowProvisioningUpdates`), which the key of its
+API gives the right to.
+
+| Secret | What |
+|---|---|
+| `APP_STORE_CONNECT_KEY` | The content of the `.p8` key of the App Store Connect API (Users and Access → Integrations), of a key with the Admin role: a lesser one cannot sign |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` | Its id, and the issuer id shown above the keys |
+
+Done once, by hand: register the identifier `app.imkitchen.ios`
+(Certificates, Identifiers & Profiles), create the app in App Store Connect,
+then fill what a review asks: the listing and its screenshots (iPhone and
+iPad), the privacy
+answers (the same as `ios/SparklingGo/SparklingGo/PrivacyInfo.xcprivacy`,
+which says them in the app), the age rating and a test account for the
+reviewers. A build that was sent appears under TestFlight a few minutes
+later.
 
 ### Links on www
 

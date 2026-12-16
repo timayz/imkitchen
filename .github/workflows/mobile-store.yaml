@@ -1,15 +1,16 @@
 name: Mobile store
 
-# A version tag builds the Android app for Google Play, signed, against the
-# production api, and sends its bundle to a track of the store (the internal
-# one unless told otherwise). It is not in front of the public before someone
-# promotes it in the Play Console.
+# A version tag builds the mobile app for the two stores, signed, against the
+# production api, and sends it to them: the Android bundle to a track of
+# Google Play (the internal one unless told otherwise), the iOS archive to
+# App Store Connect, where it is a TestFlight build. Neither is in front of
+# the public before someone promotes it in the console of its store.
 #
 # Run by hand, on any branch, it builds the same and sends nothing: the
-# bundle and the APK are artifacts of the run.
+# bundle, the APK and the ipa are artifacts of the run.
 #
 # What it needs is listed in mobile/README.md (Release). Without the secrets
-# of the store the job still builds, unsigned, and stops there.
+# of a store its job still builds, unsigned, and stops there.
 #
 # The version is the tag (`v2.1.0` is 2.1.0; a build by hand is the last tag
 # before it), and the build number the count of commits it is made of, which
@@ -41,6 +42,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       name: ${{ steps.version.outputs.name }}
+      short: ${{ steps.version.outputs.short }}
       code: ${{ steps.version.outputs.code }}
       send: ${{ steps.version.outputs.send }}
     steps:
@@ -59,13 +61,17 @@ jobs:
             send=false
           fi
           name="${tag#v}"
+          # The App Store takes three numbers and no more: 2.1.0-alpha.3 is
+          # a build of 2.1.0 there.
+          short="${name%%-*}"
           code=$(git rev-list --count HEAD)
           {
             echo "name=$name"
+            echo "short=$short"
             echo "code=$code"
             echo "send=$send"
           } >> "$GITHUB_OUTPUT"
-          echo "imkitchen $name ($code), sent to Google Play: $send" >> "$GITHUB_STEP_SUMMARY"
+          echo "imkitchen $name ($code), sent to the stores: $send" >> "$GITHUB_STEP_SUMMARY"
 
   android:
     name: Google Play
@@ -134,3 +140,109 @@ jobs:
           # `draft` for as long as the app itself is a draft in the console:
           # Google Play refuses anything else until its first review.
           status: ${{ vars.GOOGLE_PLAY_STATUS || 'completed' }}
+
+  ios:
+    name: App Store
+    needs: version
+    # Xcode 26: what App Store Connect takes a build from.
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      IMKITCHEN_VERSION: ${{ needs.version.outputs.name }}
+      SIGNED: ${{ secrets.APP_STORE_CONNECT_KEY != '' }}
+      SEND: ${{ needs.version.outputs.send }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Bundle the Lynx pages
+        run: npm run build
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: true
+          working-directory: mobile
+      # The sources of the pods, which the default branch keeps (see the
+      # `ios` job of mobile.yaml). What they compile to is not kept: a tag
+      # reads no cache but those of the default branch, and a build for a
+      # device shares nothing with the simulator's.
+      - uses: actions/cache/restore@v6
+        with:
+          path: mobile/ios/Pods
+          key: ${{ runner.os }}-pods-${{ hashFiles('mobile/ios/Podfile.lock') }}
+      - name: pod install
+        working-directory: mobile/ios
+        run: bundle exec pod install
+      # Not signed here: the archive is signed when it is exported, with the
+      # distribution certificate App Store Connect keeps for the team, so no
+      # certificate and no profile is a secret of this repository, and no run
+      # makes a development certificate of its own.
+      - name: Archive
+        working-directory: mobile/ios
+        env:
+          SHORT: ${{ needs.version.outputs.short }}
+          CODE: ${{ needs.version.outputs.code }}
+        run: |
+          set -o pipefail
+          if command -v xcbeautify >/dev/null; then filter="xcbeautify --renderer github-actions"; else filter="cat"; fi
+          xcodebuild \
+            -workspace SparklingGo.xcworkspace \
+            -scheme SparklingGo \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -archivePath build/imkitchen.xcarchive \
+            MARKETING_VERSION="$SHORT" CURRENT_PROJECT_VERSION="$CODE" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee archive.log | $filter
+      # Signed by App Store Connect with the key of its API, then sent there
+      # (a tag) or left as an ipa (a run by hand).
+      - name: Sign, and send to App Store Connect
+        if: env.SIGNED == 'true'
+        working-directory: mobile/ios
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          if [ "$SEND" = true ]; then destination=upload; else destination=export; fi
+          team=$(xcodebuild -project SparklingGo.xcodeproj -target SparklingGo -configuration Release -showBuildSettings \
+            | awk '$1 == "DEVELOPMENT_TEAM" { print $3 }')
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$destination</string>
+            <key>teamID</key><string>$team</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/imkitchen.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee export.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-release
+          path: |
+            mobile/ios/archive.log
+            mobile/ios/export.log
+            mobile/ios/build/export/*.ipa
+          if-no-files-found: ignore
