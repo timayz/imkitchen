@@ -1,0 +1,97 @@
+# The sentences of the api's refusals, by their code. `errors` words a
+# refusal as a whole, `fields` what one field of a body does not hold;
+# %{name} stands for a parameter of the refusal. `mails` words the mail of a
+# one-time code, by what the code is for, and the mail of a message written
+# to imkitchen. Every key is in every file.
+_version: 1
+
+errors:
+  refused: The request was refused.
+  internal: Something went wrong on our side. Try again in a moment.
+  invalid_request: The request is not one the api understands.
+  validation_failed: Some fields are not valid.
+  not_found: There is nothing at this address.
+  method_not_allowed: This address does not take this method.
+  sign_in_required: Sign in to continue.
+  signed_out: Your session has ended. Sign in again.
+  not_allowed: You are not allowed to do this.
+  invalid_state: This request no longer fits the account. Start again.
+  too_many_sign_ins: Too many sign-in attempts. Try again later.
+  session_not_found: This device is not signed in to your account.
+  writes_paused: The service is not taking changes for the moment. Try again in a moment.
+  write_not_taken: The change could not be saved. Try again.
+  timed_out: This took too long. Try again.
+  not_registered: This account is not registered.
+  already_registered: This account is already registered.
+  already_linked: This account is already linked to another user.
+  session_changed: The session changed since this step was started.
+  signed_in: You are already signed in.
+  last_method: The last sign-in method cannot be removed.
+  too_many_passkeys: There are too many passkeys on this account.
+  invalid_credentials: The e-mail address or the password is wrong.
+  invalid_code: This code is not right.
+  code_expired: This code has expired.
+  too_many_attempts: Too many wrong codes. Ask for a new one.
+  code_recently_sent: A code was sent a moment ago. Wait before asking for another.
+  invalid_email: This is not a valid e-mail address.
+  weak_password: The password must be between 8 and 128 characters.
+  wrong_password: The current password is wrong.
+  invitation_invalid: This invitation is no longer valid.
+  invitation_other_address: This invitation is for another e-mail address.
+  signup_closed: Accounts are created by invitation.
+  recipe_not_found: This recipe does not exist.
+  instruction_not_found: This recipe has no such step.
+  plat_not_found: This plat does not exist.
+  list_entry_not_found: This meal is not on your list.
+  list_full: Your list is full. Take a meal off before adding another.
+  nothing_to_generate: There is no plat to generate a list from yet. Compose one first.
+  grocery_item_not_found: This item is not in your groceries.
+  aisle_not_found: This aisle does not exist.
+  aisles_full: You have as many aisles as you can have. Remove one before making another.
+  page_unreachable: This page could not be read. Check its address.
+  no_recipe_on_page: No recipe was found on this page.
+  unsupported_image: This is not a picture the api takes. Send a JPEG, PNG, WebP or GIF.
+  image_too_large: This picture is too heavy. It must weigh 8 MB at most.
+  image_too_many_pixels: This picture is too large. It must have 25 megapixels at most.
+  image_not_found: This picture does not exist.
+  contact_message_not_found: This message does not exist.
+  account_suspended: This account is suspended.
+
+fields:
+  invalid: This value is not valid.
+  required: This field is required.
+  length: This must be between %{min} and %{max} characters.
+  too_short: This must be at least %{min} characters.
+  too_long: This must be at most %{max} characters.
+  range: This must be between %{min} and %{max}.
+  too_small: This must be at least %{min}.
+  too_large: This must be at most %{max}.
+  invalid_email: This is not a valid e-mail address.
+  weak_password: The password must be between %{min} and %{max} characters.
+  invalid_cursor: This is not a place in the list.
+  too_many: There must be at most %{max} of these.
+  invalid_url: This is not the address of a web page.
+  count: There must be between %{min} and %{max} of these.
+  duplicate: This is there more than once.
+  recipe_not_found: This is not one of your recipes.
+  plat_not_found: This is not one of your plats.
+  exclusive: A meal is a recipe or a plat, not both.
+
+mails:
+  tagline: Your own cookbook, from the recipe to the groceries.
+  code:
+    register:
+      subject: Your imkitchen code to create your account
+      lead: "Your code to create your account:"
+    sign_in:
+      subject: Your imkitchen code to sign in
+      lead: "Your code to sign in:"
+    reset_password:
+      subject: Your imkitchen code to change your password
+      lead: "Your code to change your password:"
+    lasts: It works for %{minutes} minutes.
+    ignore: "If you did not ask for it, ignore this mail: nothing happens without the code."
+  contact:
+    subject: Message from %{name}
+    lead: "%{name} (%{email}) wrote to imkitchen:"
+    answer: Reply to this mail to answer them.

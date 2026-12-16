@@ -12,6 +12,7 @@ import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.ImagePipelineConfig
 import com.facebook.imagepipeline.memory.PoolConfig
 import com.facebook.imagepipeline.memory.PoolFactory
+import com.lynx.tasm.LynxEnv
 import com.lynx.tasm.behavior.Behavior
 import com.lynx.tasm.behavior.LynxContext
 import com.lynx.tasm.behavior.ui.LynxUI
@@ -29,18 +30,14 @@ import com.tiktok.sparkling.method.storage.getItem.StorageGetItemMethod
 import com.tiktok.sparkling.method.storage.removeItem.StorageRemoveItemMethod
 import com.tiktok.sparkling.method.storage.setItem.StorageSetItemMethod
 import app.imkitchen.keepawake.KeepAwakeSetEnabledMethod
+import app.imkitchen.picture.PictureChooseMethod
+import app.imkitchen.securestore.SecureStoreGetMethod
+import app.imkitchen.securestore.SecureStoreRemoveMethod
+import app.imkitchen.securestore.SecureStoreSetMethod
 import app.imkitchen.timeralarm.TimerAlarmCancelMethod
 import app.imkitchen.timeralarm.TimerAlarmScheduleMethod
-import app.imkitchen.db.DbClearMethod
-import app.imkitchen.db.DbGetMethod
-import app.imkitchen.db.DbListMethod
-import app.imkitchen.db.DbPutMethod
-import app.imkitchen.db.DbRemoveMethod
-import com.tiktok.sparkling.method.media.choosemedia.ChooseMediaMethod
-import com.tiktok.sparkling.method.media.downloadfile.DownloadFileMethod
-import com.tiktok.sparkling.method.media.savedataurl.SaveDataURLMethod
-import com.tiktok.sparkling.method.media.uploadfile.UploadFileMethod
-import com.tiktok.sparkling.method.media.uploadimage.UploadImageMethod
+import app.imkitchen.webpage.WebPageOpenMethod
+import app.imkitchen.webpage.WebPagePictureMethod
 
 
 class SparklingApplication : Application() {
@@ -57,8 +54,7 @@ class SparklingApplication : Application() {
      * station keyed by an intent extra. When Android recreates the task's top
      * activity after the process was killed in the background, the station is
      * empty and the container renders a bare "Sparkling Page". Start over
-     * from the splash instead: it rebuilds the kitchen, and a cooking timer
-     * that was running is picked up again from storage when the step reopens.
+     * from the splash instead, which opens the main page again.
      */
     private class RestartAfterProcessDeath : ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -100,15 +96,11 @@ class SparklingApplication : Application() {
         HybridKit.init(this)
         val baseInfoConfig = BaseInfoConfig(isDebug = BuildConfig.DEBUG)
         val lynxConfig = SparklingLynxConfig.build(this) {
+            // The bundled Lynx has no `<input>`: the host provides it.
             addBehaviors(listOf(
                 object : Behavior("input", false) {
                     override fun createUI(context: LynxContext?): LynxUI<*>? {
                         return LynxInputComponent(context)
-                    }
-                },
-                object : Behavior("webview", false) {
-                    override fun createUI(context: LynxContext?): LynxUI<*>? {
-                        return LynxWebViewComponent(context)
                     }
                 }
             ))
@@ -119,6 +111,12 @@ class SparklingApplication : Application() {
         }
         HybridKit.setHybridConfig(hybridConfig, this)
         HybridKit.initLynxKit()
+        HostFonts.register(this)
+        // `LynxInputComponent` has no generated props setter (the Lynx
+        // annotation processor is not part of this build): its props are set
+        // by reflection, which a release build does on its own and a debug
+        // build refuses unless told, leaving every `<input>` out of the page.
+        LynxEnv.inst().setCheckPropsSetter(false)
     }
 
     // Every Sparkling Method package linked by `sparkling autolink` (see
@@ -128,26 +126,23 @@ class SparklingApplication : Application() {
         SparklingBridgeManager.registerIDLMethod(RouterOpenMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(RouterCloseMethod::class.java)
         RouterProvider.hostRouterDepend = SparklingHostRouterDepend()
-        // sparkling-storage (SharedPreferences-backed; holds the session token)
+        // sparkling-storage (SharedPreferences-backed)
         SparklingBridgeManager.registerIDLMethod(StorageGetItemMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(StorageSetItemMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(StorageRemoveItemMethod::class.java)
-        // methods/keep-awake (cooking screen)
+        // methods/keep-awake (the screen stays on while cooking)
         SparklingBridgeManager.registerIDLMethod(KeepAwakeSetEnabledMethod::class.java)
-        // methods/timer-alarm (cooking step timer rings through AlarmManager)
+        // methods/picture (the photo picker of the system, for a recipe's picture)
+        SparklingBridgeManager.registerIDLMethod(PictureChooseMethod::class.java)
+        // methods/secure-store (the session, sealed by the Android Keystore)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreGetMethod::class.java)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreSetMethod::class.java)
+        SparklingBridgeManager.registerIDLMethod(SecureStoreRemoveMethod::class.java)
+        // methods/timer-alarm (a cooking timer rings through AlarmManager)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmScheduleMethod::class.java)
         SparklingBridgeManager.registerIDLMethod(TimerAlarmCancelMethod::class.java)
-        // methods/db (SQLite document store: offline cache + write queue)
-        SparklingBridgeManager.registerIDLMethod(DbGetMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(DbPutMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(DbRemoveMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(DbListMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(DbClearMethod::class.java)
-        // sparkling-media (recipe photo picker)
-        SparklingBridgeManager.registerIDLMethod(ChooseMediaMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(UploadImageMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(UploadFileMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(DownloadFileMethod::class.java)
-        SparklingBridgeManager.registerIDLMethod(SaveDataURLMethod::class.java)
+        // methods/web-page (a page shown to the person, for a site that refuses the api)
+        SparklingBridgeManager.registerIDLMethod(WebPageOpenMethod::class.java)
+        SparklingBridgeManager.registerIDLMethod(WebPagePictureMethod::class.java)
     }
 }

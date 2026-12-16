@@ -1,0 +1,100 @@
+.tutorial {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+
+/* A step: its number, then what it asks and where it is done. */
+.tutorial__step {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-3);
+}
+
+/* A step to come on the tint of the tomato, the one the user is at in
+   the tomato, one that is done set back. */
+.tutorial__badge {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-tomato-soft);
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial__badge--at {
+  background-color: var(--color-tomato);
+}
+
+.tutorial__badge--done {
+  background-color: var(--color-quiet);
+}
+
+.tutorial__number {
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-tomato-strong);
+}
+
+.tutorial__number--at {
+  color: var(--color-on-tomato);
+}
+
+.tutorial__number--done {
+  color: var(--color-ink-muted);
+}
+
+.tutorial__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* On the line of the number: as high as its badge. */
+.tutorial__title {
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  color: var(--color-ink);
+}
+
+.tutorial__title--done {
+  color: var(--color-ink-muted);
+}
+
+.tutorial__ways {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.tutorial__foot {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.tutorial__link {
+  padding: var(--space-2) 0;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-tomato);
+}
+
+.tutorial__link--quiet {
+  font-family: var(--font-text);
+  color: var(--color-ink-muted);
+}
+
+.tutorial__link--off {
+  opacity: 0.5;
+}
+
+.tutorial__refusal {
+  align-self: stretch;
+}

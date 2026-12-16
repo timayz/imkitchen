@@ -1,5 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /static/
-
-{% if let Ok(config) = "config"|value::<crate::config::Config> %}Sitemap: {{ config.server.url }}/sitemap.xml{% else %}Sitemap: https://imkitchen.app/sitemap.xml{% endif %}

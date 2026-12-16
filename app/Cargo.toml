@@ -1,0 +1,34 @@
+[package]
+name = "imkitchen-app"
+version = "2.0.0-alpha.3"
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+config.workspace = true
+topcoat = { workspace = true, features = ["anyhow", "asset", "compression", "cookie", "discover", "l10n-fluent", "metadata", "multipart", "router", "serve", "tailwind", "view"] }
+evento = { workspace = true, features = ["turso", "turso-fts", "remote"] }
+imkitchen-aggregates.workspace = true
+imkitchen-design = { workspace = true, features = ["web"] }
+timada-core.workspace = true
+sha2.workspace = true
+tokio-rustls.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+
+[build-dependencies]
+topcoat = { workspace = true, features = ["tailwind"] }
+
+[dev-dependencies]
+imkitchen-api = { path = "../api" }
+tempfile.workspace = true
+image.workspace = true
+bytes.workspace = true
+async-trait.workspace = true
+timada-identity.workspace = true

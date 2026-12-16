@@ -6,7 +6,15 @@ import { createVitestConfig } from '@lynx-js/react/testing-library/vitest-config
 
 const defaultConfig = await createVitestConfig()
 const config = defineConfig({
+  // What `source.define` in app.config.ts injects into the bundles.
+  define: {
+    __API_BASE_URL__: JSON.stringify('http://api.test'),
+    __WWW_URL__: JSON.stringify('http://www.test'),
+    __APP_VERSION__: JSON.stringify('test'),
+    __DEV_TOOLS__: JSON.stringify(true),
+  },
   test: {
+    setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'lcov', 'html'],

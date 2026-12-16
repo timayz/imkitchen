@@ -1,0 +1,49 @@
+/* The dishes and all the recipes lie one over the other, as the tabs do:
+   the one that is not shown stays as it was left. */
+.library {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* What is shown: one of two, side by side. */
+/* Held together, the one shown lifted off the rest. */
+.switch {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background-color: var(--color-quiet);
+}
+
+.switch__option {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+}
+
+.switch__option--on {
+  background-color: var(--color-surface);
+}
+
+.switch__label {
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+}
+
+.switch__label--on {
+  color: var(--color-ink);
+}
+
+.library__add {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}

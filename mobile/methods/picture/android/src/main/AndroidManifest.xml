@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into the app manifest. The picker of the system hands back the one
+  picture the user chose in it: no permission is asked for.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Shows nothing itself: it is there to be handed the picker's answer. -->
+        <activity
+            android:name="app.imkitchen.picture.PictureChooserActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>

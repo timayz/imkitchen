@@ -1,375 +1,223 @@
 @import './tokens.css';
-@import './fonts.css';
+
+/*
+ * What every screen is built from. A rule takes its colours, its fonts, its
+ * sizes of text, its distances and its corners from the design tokens
+ * (tokens.css), through `var()`: src/styles/theme.test.ts refuses anything
+ * else. A text names its font: Lynx hands none down from a parent, and one
+ * that names none is drawn in the font of the system. The fonts are named,
+ * never declared: their files come with the app, not with a bundle
+ * (`output.copy` in app.config.ts), and the shell gives them to Lynx.
+ */
 
 .screen {
   /* A definite height, not min-height: every page bounds its scroll-view with
      `flex: 1` or `height: 100%`, and those resolve against this. With
      min-height the root grows past the viewport as soon as the content is
      taller than the screen, the scroll-view grows with it and nothing
-     scrolls -- see the cook profile page, fixed the same way in 4eafbb5b. */
+     scrolls. */
   height: 100vh;
-  background-color: var(--color-cream);
+  background-color: var(--color-ground);
   display: flex;
   flex-direction: column;
+}
+
+/* The scroll-view of a screen that is all one scrolling page. */
+.page__scroll {
+  height: 100%;
 }
 
 .content {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .h1 {
-  font-size: 28px;
-  font-family: 'Fraunces';
-  font-weight: 400;
-  letter-spacing: -0.5px;
+  font-family: var(--font-title);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
   color: var(--color-ink);
+  letter-spacing: var(--tracking-tight);
 }
 
+/* The title of a part of a screen. */
 .h2 {
-  font-size: 18px;
-  font-family: 'Fraunces';
-  font-weight: 400;
-  letter-spacing: -0.3px;
+  margin-top: var(--space-2);
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
   color: var(--color-ink);
 }
 
 .body {
-  font-size: 15px;
-  line-height: 22px;
-  color: var(--color-ink-2);
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-ink);
+  /* A text held to a number of lines (`text-maxline`) is only cut there with
+     this: without it Android draws every line over what follows. */
+  text-overflow: ellipsis;
 }
 
 .muted {
-  font-size: 13px;
-  color: var(--color-ink-3);
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-ink-muted);
 }
 
-.error {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--color-primary-700);
+/* What is said in passing: under a name, beside a value. */
+.small {
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+  text-overflow: ellipsis;
 }
 
-.success {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--color-herb-500);
+/* What names a part of a card, above it. */
+.label {
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-tomato);
 }
 
+/* The word of a title that matters. A text inside a text takes nothing
+   from it: it names its font and its size again. */
+.h1__em {
+  font-family: var(--font-title);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
+  color: var(--color-tomato);
+  letter-spacing: var(--tracking-tight);
+}
+
+/* What is lifted off the page: the surface on the ground says so, no edge
+   does. No shadow: a `box-shadow` brought the Android emulator down every
+   time a screen drew one, and none was seen on a device yet. */
 .card {
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  padding: 18px;
+  background-color: var(--color-surface);
+  border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  overflow: hidden;
 }
 
-.link {
-  font-size: 14px;
-  color: var(--color-primary-600);
-  font-weight: 600;
-}
-
-.badge {
-  align-self: flex-start;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.badge--premium {
-  background-color: var(--color-primary-100);
-  color: var(--color-primary-800);
-}
-
-.badge--chef {
-  background-color: var(--color-herb-100);
-  color: var(--color-herb-700);
-}
-
+/* A line of a card: a label, then a value or a chevron at the end. */
 .row {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
 }
 
-/* Aisle sections + ingredient rows (groceries tab, cooking ingredients) */
-.aisle {
-  background-color: var(--color-paper);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-line-2);
-  overflow: hidden;
+.row--divided {
+  border-top: 1px solid var(--color-line);
 }
 
-.aisle__head {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border-bottom: 1px solid var(--color-line-2);
+.link {
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-tomato);
 }
 
-.aisle__icon {
-  width: 36px;
-  height: 36px;
+/* What a screen says of what was just asked: refused, or done. The tint
+   says which, the sentence is written in the ink. */
+.notice {
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  align-items: center;
-  justify-content: center;
-}
-
-.aisle__emoji {
-  font-size: 18px;
-}
-
-.aisle__label {
-  font-size: 16px;
-  font-weight: 600;
+  background-color: var(--color-tomato-soft);
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--color-ink);
 }
 
-.ing {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border-bottom: 1px solid var(--color-line-2);
+.notice--error {
+  background-color: var(--color-danger-soft);
 }
 
-.ing__box {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  border: 1.5px solid var(--color-line);
-  background-color: var(--color-cream);
-  align-items: center;
-  justify-content: center;
+.notice--done {
+  background-color: var(--color-done-soft);
 }
 
-.ing__box--on {
-  background-color: var(--color-herb-500);
-  border-color: var(--color-herb-500);
+/* What is only good to know: shown as last read, waiting to be sent. */
+.notice--quiet {
+  background-color: var(--color-sunken);
+  color: var(--color-ink-muted);
 }
 
-.ing__check {
-  color: var(--color-paper);
-  font-size: 14px;
-  font-weight: 700;
+/* A word or two beside a thing: what it is, the state it is in. */
+.chip {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background-color: var(--color-tomato-soft);
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-tomato-strong);
 }
 
-.ing__name {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-ink);
+.chip--quiet {
+  background-color: var(--color-quiet);
+  color: var(--color-ink-muted);
 }
 
-.ing__name--on {
-  color: var(--color-ink-3);
-  text-decoration: line-through;
+.chip--sun {
+  background-color: var(--color-sun);
+  color: var(--color-on-sun);
 }
 
-.ing__qty {
-  font-size: 12px;
-  color: var(--color-ink-3);
+.chip--done {
+  background-color: var(--color-done-soft);
+  color: var(--color-done);
 }
 
-.cook__eyebrow {
-  font-size: 10px;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--color-ink-3);
+.chip--warning {
+  background-color: var(--color-sun-soft);
+  color: var(--color-sun-ink);
 }
 
-/* Container top bar (close/back button), shared by pushed screens */
-.cook__close {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-line);
-  background-color: var(--color-paper);
-  align-items: center;
-  justify-content: center;
+.chip--danger {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
-.cook__close-text {
-  font-size: 14px;
-  color: var(--color-ink);
+/* A shape of colour behind a title or in place of a picture: it says
+   nothing, and is placed and sized where it is used. */
+.blob {
+  position: absolute;
+  border-radius: var(--radius-full);
+  background-color: var(--color-blob-peach);
 }
 
-.cook--center {
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+.blob--lilac {
+  background-color: var(--color-blob-lilac);
 }
 
-/* Pills (hero cards, detail) */
-.hero__pills {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
+.blob--lime {
+  background-color: var(--color-blob-lime);
 }
 
-.pill {
-  padding: 4px 10px;
-  border-radius: 999px;
+.blob--sun {
+  background-color: var(--color-sun);
 }
 
-.pill__text {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink);
+.blob--ground {
+  background-color: var(--color-ground);
 }
 
-.kitchen__prep {
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  background-color: #fef9c3;
-  border: 1px solid #fde047;
-}
-
-.kitchen__prep-text {
-  font-size: 13px;
-  color: #854d0e;
-}
-
-/* Recipe list filters and results, shared by the recipes tab and the cook page */
-/* Search pill */
-.rec__search {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 14px;
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-}
-
-.rec__search-icon {
-  font-size: 16px;
-}
-
-.rec__search-input {
-  flex: 1;
-  height: 46px;
-  font-size: 16px;
-  background-color: transparent;
-}
-
-/* Filter rows */
-.rec__chips {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  padding: 2px 0;
-}
-
-.rec__toggles {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.rec__spacer {
-  flex: 1;
-}
-
-.rec__sort {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-  padding: 7px 10px 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--color-line);
-  background-color: var(--color-cream-2);
-}
-
-.rec__sort-text {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink-2);
-}
-
-/* Section rule */
-.rec__section {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.rec__eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.6px;
-  color: var(--color-ink-3);
-}
-
-.rec__line {
-  flex: 1;
-  height: 1px;
-  background-color: var(--color-line);
-}
-
-.rec__list {
+/* What a screen shows under a notice it could not get past: a way out. */
+.failure {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-/* Infinite-scroll footer, shown while the next page is being fetched */
-.rec__more {
-  align-items: center;
-  padding: 8px 0 16px;
-}
-
-/* Empty state */
-.rec__empty {
-  align-items: center;
-  padding: 32px 24px 20px;
-}
-
-.rec__empty-art {
-  width: 112px;
-  height: 112px;
-  border-radius: 999px;
-  align-items: center;
-  justify-content: center;
-}
-
-.rec__empty-emoji {
-  font-size: 52px;
-}
-
-.rec__empty-title {
-  font-size: 22px;
-  line-height: 26px;
-  font-family: 'Fraunces';
-  font-weight: 400;
-  letter-spacing: -0.5px;
-  color: var(--color-ink);
-  text-align: center;
-}
-
-.rec__center {
-  text-align: center;
-}
-
-.content--center {
-  align-items: center;
-  padding-top: 48px;
+  gap: var(--space-3);
 }

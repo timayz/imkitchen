@@ -1,22 +1,20 @@
-import { t } from '../lib/i18n/index.js'
-import './OfflineBanner.css'
+import { t } from '../lib/i18n/index.js';
+import './OfflineBanner.css';
 
-export interface OfflineBannerProps {
-  /** Changes waiting in the offline queue. */
-  pending?: number
-  onRetry?: () => void
-}
-
-/** One-line strip shown while the app runs on what it saved locally. */
-export function OfflineBanner({ pending = 0, onRetry }: OfflineBannerProps) {
+/** A line at the top of a screen while the api cannot be reached. */
+export function OfflineBanner({ onRetry }: { onRetry: () => void }) {
   return (
-    <view className="offline">
-      <text className="offline__text">{pending > 0 ? t('offline.pending', { n: pending }) : t('offline.banner')}</text>
-      {onRetry && (
-        <view className="offline__retry" bindtap={onRetry}>
-          <text className="offline__retry-text">{t('common.retry')}</text>
-        </view>
-      )}
+    <view id="offline" className="offline">
+      <text className="offline__text">{t('offline.banner')}</text>
+      <text
+        id="offline-retry"
+        className="offline__retry"
+        accessibility-element={true}
+        accessibility-traits="button"
+        bindtap={onRetry}
+      >
+        {t('common.retry')}
+      </text>
     </view>
-  )
+  );
 }

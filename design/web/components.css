@@ -1,0 +1,403 @@
+/* What the pages of www, admin and app are built from: the same parts as
+   the screens of the mobile app (mobile/src/styles/base.css, mobile/src/ui),
+   so the four read as one product. Each stylesheet imports this file after
+   the tokens.
+
+   A rule takes its colours, its fonts, its sizes of text, its distances and
+   its corners from the design tokens, as the utilities they give
+   (`bg-ground`, `text-sm`, `px-4`, `rounded-md`): design/tests/web.rs refuses
+   anything else, here as in the pages. The size of a thing (the height of a
+   control, the width of a line) stays a number. */
+
+@layer base {
+  /* Both themes are drawn: the controls of the browser follow the one of
+     the system, as the tokens do. */
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-ground font-sans text-base text-ink antialiased;
+  }
+
+  /* What the keyboard is on has to be seen, on any surface. */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    @apply bg-tomato-soft text-ink;
+  }
+
+  /* A box to tick, a choice among several, a file to pick. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-tomato);
+  }
+
+  ::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-full border-0 bg-quiet px-4 py-2 text-sm font-semibold text-ink;
+  }
+}
+
+@layer components {
+  /* The name of the product, where a page starts. */
+  .brand {
+    @apply font-serif text-2xl font-normal tracking-tight text-tomato;
+  }
+
+  /* The body of a page: a column that keeps a line of text readable. */
+  .page {
+    @apply mx-auto w-full max-w-3xl px-4 py-8 md:px-8 md:py-12;
+  }
+
+  /* A screen that lists: as wide as the line the screens are named on. */
+  .page-wide {
+    @apply max-w-6xl px-5 py-6 sm:px-10 sm:py-12;
+  }
+
+  /* Titles are set in the serif, tight. The words of a title that matter
+     are in the tomato: `title-em` around them. */
+  .h1 {
+    @apply font-serif text-3xl font-normal tracking-tight text-ink md:text-4xl;
+  }
+
+  .title-em {
+    @apply text-tomato;
+  }
+
+  /* The title of a part of a page. */
+  .h2 {
+    @apply font-serif text-xl font-normal tracking-tight text-ink;
+  }
+
+  /* What a page says of itself, under its title. */
+  .lead {
+    @apply text-lg text-ink-muted;
+  }
+
+  /* What is said in passing: under a name, beside a value. */
+  .small {
+    @apply text-sm text-ink-muted;
+  }
+
+  /* What names what follows, above it: a part of a card, the step being
+     read. */
+  .eyebrow {
+    @apply text-sm font-semibold text-tomato-strong;
+  }
+
+  /* A link within a text is told by more than its colour. */
+  .link {
+    @apply cursor-pointer font-semibold text-tomato underline underline-offset-2 hover:text-tomato-strong;
+  }
+
+  /* What acts is a pill with no edge. The main action of a page is in the
+     ink; `btn-quiet` for what a page offers beside it, `btn-sun` for what
+     starts or follows the cooking, `btn-danger` for what cannot be taken
+     back. */
+  .btn {
+    @apply inline-flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-ink px-6 py-2 text-center text-base font-semibold text-ground no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .btn-quiet {
+    @apply bg-quiet text-ink;
+  }
+
+  .btn-sun {
+    @apply bg-sun text-on-sun;
+  }
+
+  .btn-danger {
+    @apply bg-danger-soft text-danger;
+  }
+
+  /* On the tint of what deletes, where the button above would not be
+     seen. */
+  .btn-danger-strong {
+    @apply bg-danger text-ground;
+  }
+
+  .btn-sm {
+    @apply min-h-10 px-4 py-1 text-sm;
+  }
+
+  /* A field: its name, the control, then what is said of it. The edge of a
+     control has to be seen: the strong line. */
+  .label {
+    @apply mb-1 block pl-1 text-sm font-semibold text-ink;
+  }
+
+  .input {
+    @apply block min-h-13 w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-base text-ink placeholder:text-ink-muted;
+    border-width: 1.5px;
+  }
+
+  .input[aria-invalid="true"] {
+    @apply border-2 border-danger;
+  }
+
+  .field-error {
+    @apply mt-1 pl-1 text-xs font-semibold text-danger;
+  }
+
+  /* What a page says of what was just asked: done, to look at, or refused.
+     The tint says which, and so does its first word, in `notice-word`. */
+  .notice {
+    @apply rounded-md bg-tomato-soft px-4 py-3 text-sm text-ink;
+  }
+
+  .notice-word {
+    @apply font-semibold text-tomato-strong;
+  }
+
+  .notice-done {
+    @apply bg-done-soft;
+  }
+
+  .notice-done .notice-word {
+    @apply text-done;
+  }
+
+  .notice-warning {
+    @apply bg-sun-soft;
+  }
+
+  .notice-warning .notice-word {
+    @apply text-sun-ink;
+  }
+
+  .notice-error {
+    @apply bg-danger-soft;
+  }
+
+  .notice-error .notice-word {
+    @apply text-danger;
+  }
+
+  /* What is lifted off the page: its shadow says so, no edge does. */
+  .card {
+    @apply rounded-md bg-surface shadow-md;
+  }
+
+  /* A part of a form, lifted off the page with its name on top: a
+     `<fieldset>`, whose `<legend>` is laid out as any other line of it. */
+  .fieldset {
+    @apply min-w-0 rounded-md bg-surface p-4 shadow-md sm:p-6;
+  }
+
+  .fieldset > legend {
+    float: left;
+    width: 100%;
+  }
+
+  .fieldset > legend + * {
+    clear: both;
+  }
+
+  /* What shows where there is nothing yet: set into the page. */
+  .empty {
+    @apply rounded-lg bg-sunken px-6 py-8 text-ink-muted;
+  }
+
+  /* The same with a title and a way out of it: a list with nothing in it
+     yet, a page that is not there, a thing that could not be read. A blob
+     may sit behind what it says. */
+  .state {
+    @apply relative flex flex-col items-start gap-3 overflow-hidden rounded-lg bg-sunken p-8;
+  }
+
+  .state > :not(.blob) {
+    @apply relative;
+  }
+
+  .state-title {
+    @apply font-serif text-2xl font-normal text-balance text-ink;
+  }
+
+  .state-text {
+    @apply max-w-md text-ink;
+  }
+
+  /* A shape of colour behind a title or in place of a photo: it says
+     nothing, and is placed and sized where it is used. */
+  .blob {
+    @apply pointer-events-none absolute bg-blob-peach;
+    border-radius: 58% 42% 55% 45% / 48% 56% 44% 52%;
+  }
+
+  .blob-lilac {
+    @apply bg-blob-lilac;
+    border-radius: 46% 54% 42% 58% / 55% 44% 56% 45%;
+  }
+
+  .blob-lime {
+    @apply bg-blob-lime;
+    border-radius: 52% 48% 60% 40% / 42% 58% 42% 58%;
+  }
+
+  .blob-sun {
+    @apply bg-sun;
+    border-radius: 50%;
+  }
+
+  /* A word or two beside a thing: what it is, the state it is in. */
+  .chip {
+    @apply inline-flex min-h-7 items-center rounded-full bg-tomato-soft px-3 text-xs font-semibold whitespace-nowrap text-tomato-strong;
+  }
+
+  .chip-quiet {
+    @apply bg-quiet text-ink-muted;
+  }
+
+  .chip-sun {
+    @apply bg-sun text-on-sun;
+  }
+
+  .chip-done {
+    @apply bg-done-soft text-done;
+  }
+
+  .chip-warning {
+    @apply bg-sun-soft text-sun-ink;
+  }
+
+  .chip-danger {
+    @apply bg-danger-soft text-danger;
+  }
+
+  /* How much of what, beside the step that uses it. */
+  .amount {
+    @apply rounded-full bg-tomato-soft px-3 py-1 text-sm text-ink;
+  }
+
+  /* How far along: `<progress>`, drawn the same by every browser. */
+  .meter {
+    @apply block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-sunken;
+  }
+
+  .meter::-webkit-progress-bar {
+    @apply bg-sunken;
+  }
+
+  .meter::-webkit-progress-value {
+    @apply rounded-full bg-tomato;
+  }
+
+  .meter::-moz-progress-bar {
+    @apply rounded-full bg-tomato;
+  }
+
+  /* What can be opened to do what cannot be taken back. */
+  .disclosure {
+    @apply rounded-md bg-surface px-4 py-3 shadow-sm;
+  }
+
+  .disclosure > summary {
+    @apply cursor-pointer font-semibold text-danger;
+  }
+
+  /* The screens of an application: a pill lifted off the page, the screen
+     being read filled with the tomato. */
+  .nav {
+    @apply flex gap-1 rounded-full bg-surface p-2 shadow-lg;
+  }
+
+  .nav-item {
+    @apply flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-muted no-underline hover:text-ink sm:flex-none sm:px-5;
+  }
+
+  .nav-item[aria-current="page"] {
+    @apply bg-tomato text-on-tomato hover:text-on-tomato;
+  }
+
+  /* A choice among the ways a list is read: the one being read is told by
+     more than its colour. */
+  .tab {
+    @apply inline-flex min-h-9 items-center rounded-full bg-quiet px-4 text-sm font-semibold whitespace-nowrap text-ink-muted no-underline hover:text-ink;
+  }
+
+  .tab-current {
+    @apply bg-ink text-ground hover:text-ground;
+  }
+
+  /* Two or three of them that switch what a screen shows: held together,
+     the one shown lifted off the rest. */
+  .tabs {
+    @apply flex gap-1 rounded-full bg-quiet p-1 sm:inline-flex;
+  }
+
+  .tabs .tab {
+    @apply min-h-11 flex-1 justify-center bg-transparent px-5;
+  }
+
+  .tabs .tab-current {
+    @apply bg-surface text-ink shadow-sm hover:text-ink;
+  }
+
+  /* Facts, each under its name. */
+  .facts {
+    @apply grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2;
+  }
+
+  .facts dt {
+    @apply text-ink-muted;
+  }
+
+  /* A list as a table, on a surface of its own. On a phone it is wider
+     than the page: `table-scroll` around it lets it be read sideways. */
+  .table-scroll {
+    @apply overflow-x-auto rounded-sm bg-surface shadow-md;
+  }
+
+  .table {
+    @apply w-full border-collapse text-left text-sm tabular-nums;
+  }
+
+  .table th {
+    @apply border-b border-line px-4 py-3 text-xs font-semibold whitespace-nowrap text-ink-muted;
+  }
+
+  .table td {
+    @apply border-b border-line px-4 py-3 align-top;
+  }
+
+  .table tr:last-child td {
+    @apply border-b-0;
+  }
+
+  /* Admin is read at a desk: its controls are lower, its text smaller, so
+     more of a table or a form is seen at once. */
+  .dense .btn {
+    @apply min-h-10 px-5 text-sm;
+  }
+
+  .dense .input {
+    @apply min-h-10 rounded-sm px-3 py-2 text-sm;
+  }
+
+  .dense .chip {
+    @apply min-h-6;
+  }
+
+  .dense .tabs {
+    @apply inline-flex;
+  }
+
+  .dense .tabs .tab {
+    @apply min-h-9 flex-none px-3;
+  }
+
+  .dense .table td {
+    @apply py-2 align-middle;
+  }
+
+  .dense .page {
+    @apply max-w-6xl py-6 md:py-8;
+  }
+
+  .dense .h1 {
+    @apply text-2xl md:text-3xl;
+  }
+}

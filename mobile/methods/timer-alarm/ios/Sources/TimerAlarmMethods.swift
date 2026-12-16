@@ -137,13 +137,16 @@ final class TimerAlarmCenter: NSObject, UNUserNotificationCenterDelegate {
 @objc(TimerAlarmScheduleParamModel)
 public class TimerAlarmScheduleParamModel: SPKMethodModel {
     // `id` is the JSON key; the property avoids the Objective-C type name.
+    // Not among `requiredKeyPaths`: Sparkling looks for those under the JSON
+    // key, then again under the name of the property, and refuses the call
+    // when the two differ. `call` refuses an empty id itself.
     @objc public var identifier: String?
     /// Epoch milliseconds.
     @objc public var at: Double = 0
     @objc public var title: String?
     @objc public var body: String?
 
-    public override class func requiredKeyPaths() -> Set<String>? { ["id", "at", "title", "body"] }
+    public override class func requiredKeyPaths() -> Set<String>? { ["at", "title", "body"] }
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["identifier": "id", "at": "at", "title": "title", "body": "body"]
@@ -164,8 +167,6 @@ public class TimerAlarmScheduleResultModel: SPKMethodModel {
 @objc(TimerAlarmCancelParamModel)
 public class TimerAlarmCancelParamModel: SPKMethodModel {
     @objc public var identifier: String?
-
-    public override class func requiredKeyPaths() -> Set<String>? { ["id"] }
 
     @objc public override class func jsonKeyPathsByPropertyKey() -> [AnyHashable: Any] {
         ["identifier": "id"]

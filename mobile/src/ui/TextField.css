@@ -1,84 +1,49 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.field__head {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
+  gap: var(--space-1);
 }
 
 .field__label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-ink-2);
+  padding-left: var(--space-1);
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink);
 }
 
-.field__action {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-primary-600);
-  padding: 4px 0;
-}
-
-.field__box {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
+/* The edge of a field has to be seen: the strong line. */
 .field__input {
-  height: 48px;
-  padding: 0 14px;
-  font-size: 16px;
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
+  height: 52px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-base);
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-line-strong);
   border-radius: var(--radius-md);
 }
 
-.field__input--multi {
-  height: auto;
-  min-height: 92px;
-  padding: 12px 14px;
-  line-height: 22px;
-}
-
-.field__input--trailing {
-  padding-right: 72px;
-}
-
-.field__input--cream {
-  background-color: var(--color-cream);
+/* A text of several lines: see `multiline` in TextField.tsx. */
+.field__input--area {
+  height: 112px;
+  padding: var(--space-3) var(--space-4);
 }
 
 .field__input--invalid {
-  background-color: var(--color-primary-50);
-  border-color: var(--color-primary-700);
-}
-
-/* Centered on the 48px single-line field; 44px tall for the thumb. */
-.field__trailing {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  align-items: center;
-  justify-content: center;
-}
-
-.field__trailing-text {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-ink-3);
+  border: 2px solid var(--color-danger);
 }
 
 .field__hint {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-ink-3);
+  padding-left: var(--space-1);
+  font-family: var(--font-text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
+}
+
+.field__error {
+  padding-left: var(--space-1);
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-danger);
 }

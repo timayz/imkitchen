@@ -1,31 +1,36 @@
-/* Mirrors the web's mobile <nav> in templates/_user.html: 24 dp outline icon,
-   4 px gap, 12 px label, primary-500 when active and ink-3 otherwise. */
+/* The screens of the app: a pill lifted off the page, the one being read
+   filled with the tomato. Words, no pictures. */
 .tabs {
   display: flex;
   flex-direction: row;
-  justify-content: space-around;
-  background-color: var(--color-paper);
-  border-top: 1px solid var(--color-line-2);
+  gap: var(--space-1);
+  margin: var(--space-2) var(--space-5) var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
 }
 
 .tab {
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
-  gap: 4px;
+  height: 44px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
 }
 
-.tab__icon {
-  width: 24px;
-  height: 24px;
+.tab--active {
+  background-color: var(--color-tomato);
 }
 
 .tab__label {
-  font-size: 12px;
-  color: var(--color-ink-3);
+  font-family: var(--font-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+  text-overflow: ellipsis;
 }
 
 .tab__label--active {
-  color: var(--color-primary-500);
+  color: var(--color-on-tomato);
 }

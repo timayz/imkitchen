@@ -1,0 +1,12 @@
+[package]
+name = "imkitchen-aggregates"
+version = "2.0.0-alpha.3"
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+evento.workspace = true
+bitcode.workspace = true
+timada-identity.workspace = true
+timada-core.workspace = true
+sha2.workspace = true

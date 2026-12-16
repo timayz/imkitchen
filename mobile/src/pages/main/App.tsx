@@ -1,230 +1,206 @@
-import { useCallback, useEffect, useState } from '@lynx-js/react';
+import { type ReactNode, useEffect, useState } from '@lynx-js/react';
 
-import '../../styles/base.css';
-import './App.css';
-import { setUnauthorizedHandler } from '../../lib/api/client.js';
-import {
-  type TourDto,
-  type TourStatus,
-  advanceTour,
-  completeTour,
-  getTours,
-  skipTour,
-} from '../../lib/api/tours.js';
-import { loadSession } from '../../lib/auth/session.js';
+import { refreshSession } from '../../lib/api/auth.js';
+import { isOffline, onOfflineChange } from '../../lib/api/reachability.js';
+import { sendChecks } from '../../lib/groceries.js';
 import { t } from '../../lib/i18n/index.js';
-import { pageParams, replace } from '../../lib/nav.js';
-import { drain, pendingCount, subscribePending } from '../../lib/offline/queue.js';
-import { isOfflineNow, subscribeOffline } from '../../lib/offline/status.js';
-import { type ActiveTour, type TourStep, openTour, pickTour } from '../../lib/tours.js';
+import { useShown } from '../../lib/lifecycle.js';
+import { pageParams } from '../../lib/nav.js';
+import { type Session, loadSession, onSessionChange, reloadSession } from '../../lib/session.js';
+import { useWaiting } from '../../lib/waiting.js';
+import { sendWrites, startSending } from '../../lib/writes.js';
 import { BottomTabs, type Tab } from '../../ui/BottomTabs.js';
 import { OfflineBanner } from '../../ui/OfflineBanner.js';
-import { Spinner } from '../../ui/Spinner.js';
-import { TourOverlay } from '../../ui/TourOverlay.js';
-import groceriesIcon from '../../assets/icons/groceries.png';
-import kitchenIcon from '../../assets/icons/kitchen.png';
-import recipesIcon from '../../assets/icons/recipes.png';
-import settingsIcon from '../../assets/icons/settings.png';
-import { GroceriesTab } from './tabs/GroceriesTab.js';
-import { KitchenTab } from './tabs/kitchen/KitchenTab.js';
-import { RecipesTab } from './tabs/recipes/RecipesTab.js';
-import { SettingsTab } from './tabs/settings/SettingsTab.js';
+import { Screen } from '../../ui/Screen.js';
+import { Auth } from './Auth.js';
+import { Cooking, useCooked } from './Cooking.js';
+import { Groceries } from './Groceries.js';
+import { Library } from './Library.js';
+import { List } from './List.js';
+import { Settings } from './Settings.js';
+import { Tutorial, useTutorialWatch } from './Tutorial.js';
+import { Waiting, useRefused } from './Waiting.js';
+import './App.css';
 
-export type TabKey = 'kitchen' | 'groceries' | 'recipes' | 'settings';
+// The screens, in the order the web application's navigation gives them.
+// The recipes are on the one of the dishes.
+const TABS = ['list', 'dishes', 'groceries', 'settings'] as const;
 
-/** How often to retry sending queued changes while some are waiting. */
-const DRAIN_INTERVAL_MS = 30_000;
+export type TabKey = (typeof TABS)[number];
+
+function initialTab(): TabKey {
+  const tab = pageParams().tab as TabKey | undefined;
+  return tab && TABS.includes(tab) ? tab : TABS[0];
+}
+
+/** How long the api is left alone before it is asked again, while offline. */
+const RETRY_MS = 30_000;
 
 /**
- * The app shell: one native container hosting the four tabs. Pushed screens
- * (recipe detail, cooking…) are separate bundles. The shell also owns the
- * offline banner and keeps draining the offline queue.
+ * The app: the sign-in form for whoever is not signed in, the shell for who
+ * is. The session is the one kept on the device, so a user stays signed in
+ * from one start of the app to the next; the api is then asked whether it
+ * still stands, and an api that cannot be reached leaves the user in.
+ *
+ * The app is read in the language the user chose in their settings, which
+ * the session keeps (`refreshSession`): every screen renders again when it
+ * changes, here or on another device.
  */
 export function App() {
-  const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<TabKey>((pageParams().tab as TabKey | undefined) ?? 'kitchen');
-  // Tabs refetch when selected again and when the container comes back to
-  // the foreground (e.g. returning from the cooking screen).
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [offline, setOffline] = useState(isOfflineNow());
-  const [pending, setPending] = useState(0);
-  const bump = () => {
-    setRefreshKey((k) => k + 1);
-    void drain();
-  };
+  // `undefined` until the device said whether it keeps a session.
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
 
   useEffect(() => {
-    const emitter = lynx.getJSModule('GlobalEventEmitter');
-    const onShow = () => bump();
-    emitter.addListener('onShow', onShow);
-    emitter.addListener('onEnterForeground', onShow);
-    return () => {
-      emitter.removeListener('onShow', onShow);
-      emitter.removeListener('onEnterForeground', onShow);
-    };
+    const stop = onSessionChange(setSession);
+    void loadSession().then(setSession);
+    return stop;
   }, []);
 
-  // Queued changes are sent on launch, whenever the server becomes reachable
-  // again, and on a timer while any are still waiting.
+  // A session kept from the last start, or just opened: the api is asked
+  // whether it stands, and what language its user chose to read.
+  const token = session?.token;
   useEffect(() => {
-    const unsubscribeOffline = subscribeOffline((next) => {
-      setOffline(next);
-      if (!next) void drain();
+    if (token !== undefined) void refreshSession();
+  }, [token]);
+
+  // Back in front: a screen pushed on top of this one may have been signed
+  // out by the api, and the session may have ended while the app was away.
+  useShown(() => {
+    void reloadSession().then((kept) => {
+      if (kept) void refreshSession();
     });
-    const unsubscribePending = subscribePending(setPending);
-    void pendingCount().then(setPending);
-    void drain();
-    return () => {
-      unsubscribeOffline();
-      unsubscribePending();
-    };
-  }, []);
+  });
 
-  useEffect(() => {
-    if (pending === 0) return;
-    const handle = setInterval(() => void drain(), DRAIN_INTERVAL_MS);
-    return () => clearInterval(handle);
-  }, [pending]);
+  // The container is the colour of the page: nothing flashes meanwhile.
+  if (session === undefined) return <Screen />;
+  if (session === null) return <Auth />;
+  return <Shell session={session} />;
+}
 
-  const selectTab = (next: TabKey) => {
-    if (next === tab) bump();
-    else setTab(next);
+/**
+ * The shell: one native container hosting the tabs, each a screen of its
+ * own feature. Screens opened from a tab are separate bundles, pushed on top.
+ * At the top of every tab, the step of the tutorial the user is at, and the
+ * recipes being cooked, to come back to.
+ *
+ * A tab is drawn the first time it is shown, and stays: the others are only
+ * hidden, so that coming back to one shows it at once, as it was left, with
+ * what it had read, what was typed in it and where it was scrolled to. Each
+ * scrolls on its own. A hidden tab asks the api nothing; one that comes in
+ * front again reads what may have changed (`useFront`).
+ *
+ * Whatever the tab, what was done without a connection is sent once the
+ * api answers again: the commands that wait (`lib/writes.ts`), then the
+ * groceries that were checked (`lib/groceries.ts`). It is asked from time
+ * to time while it does not, and what waits is said above the tabs.
+ */
+function Shell({ session }: { session: Session }) {
+  const [tab, setTab] = useState<TabKey>(initialTab);
+  // The tabs that were shown, and are kept as they were left.
+  const [opened, setOpened] = useState<TabKey[]>(() => [tab]);
+  const [offline, setOffline] = useState(isOffline);
+  // What every tab shows at its top is kept here, once for them all.
+  const cooked = useCooked();
+  const waiting = useWaiting();
+  const refused = useRefused();
+  const [steps, setSteps] = useState(false);
+  useTutorialWatch(tab);
+
+  const select = (key: TabKey) => {
+    setTab(key);
+    setOpened((had) => (had.includes(key) ? had : [...had, key]));
   };
 
-  // Guided tours: the server says where the user is; the tab that matches
-  // opens its tour once its content is on screen. Progress is posted as
-  // the user moves (best effort) and mirrored locally so a finished tour
-  // does not come back before the next refetch.
-  const [tours, setTours] = useState<TourDto[] | null>(null);
-  const [tour, setTour] = useState<ActiveTour | null>(null);
-  const loadTours = useCallback(() => {
-    getTours()
-      .then((r) => setTours(r.tours))
-      .catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (ready) loadTours();
-  }, [ready, loadTours]);
+  useEffect(() => onOfflineChange(setOffline), []);
 
-  const mark = useCallback((id: string, status: TourStatus, step: number) => {
-    setTours((prev) => prev && prev.map((t) => (t.id === id ? { ...t, status, step } : t)));
-  }, []);
-  const record = useCallback(
-    (id: string, step: TourStep) => {
-      mark(id, 'in_progress', step.index);
-      void advanceTour(id, step.index).catch(() => {});
-    },
-    [mark]
+  // This bundle is the one that sends the commands that wait.
+  useEffect(startSending, []);
+
+  /** Tells the api what waits: the commands first, the list may change. */
+  const send = () => {
+    void sendWrites().then(() => {
+      // The groceries tab tells the api itself, and shows what it answers.
+      if (tab !== 'groceries' || offline) void sendChecks();
+    });
+  };
+
+  useEffect(() => {
+    if (offline) {
+      const timer = setInterval(send, RETRY_MS);
+      return () => clearInterval(timer);
+    }
+    send();
+  }, [offline, tab]);
+
+  // Back in front: the connection may have come back while the app was
+  // away, and a screen pushed on top may have left something to send.
+  useShown(send);
+
+  // The tutorial started over is at the top of the page: so is the user.
+  const toTop = () => {
+    try {
+      lynx
+        .createSelectorQuery()
+        .select('#settings-scroll')
+        .invoke({ method: 'scrollTo', params: { offset: 0, smooth: true } })
+        .exec();
+    } catch {
+      // A host without the method: the tutorial is a scroll away.
+    }
+  };
+
+  const tabs: Tab<TabKey>[] = TABS.map((key) => ({
+    key,
+    label: t(`tabs.${key}`),
+  }));
+
+  /** What the tab `key` shows at its top, above what it is. */
+  const above = (key: TabKey): ReactNode => (
+    <>
+      <Tutorial tab={tab} onTab={select} all={steps} onAll={setSteps} />
+      <Cooking cooked={cooked} />
+      <Waiting waiting={waiting} refused={refused} />
+      {key === 'settings' ? (
+        <text className="h1">{t('tabs.settings')}</text>
+      ) : (
+        // The word that matters in the tomato.
+        <text className="h1">
+          {`${t(`title.${key}.lead`)} `}
+          <text className="h1__em">{t(`title.${key}.em`)}</text>
+        </text>
+      )}
+    </>
   );
 
-  useEffect(() => {
-    if (!ready || !tours || tour) return;
-    const pick = pickTour(tours, tab);
-    if (!pick) return;
-    let cancelled = false;
-    void openTour(pick).then((opened) => {
-      if (cancelled || !opened) return;
-      setTour(opened);
-      record(opened.id, opened.steps[opened.pos]!);
-    });
-    return () => {
-      cancelled = true;
-    };
-    // Re-evaluated on tab change and resume only: a tour that just closed
-    // waits for the next visit before the tab's next tour opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tours === null, tab, refreshKey]);
-
-  const tourNext = () => {
-    if (!tour) return;
-    if (tour.pos >= tour.steps.length - 1) {
-      mark(tour.id, 'completed', tour.steps[tour.pos]!.index);
-      void completeTour(tour.id).catch(() => {});
-      setTour(null);
-      return;
+  const screen = (key: TabKey) => {
+    const shown = { active: key === tab, above: above(key) };
+    switch (key) {
+      case 'dishes':
+        return <Library {...shown} />;
+      case 'list':
+        return <List {...shown} />;
+      case 'groceries':
+        return <Groceries {...shown} />;
+      case 'settings':
+        return <Settings session={session} onTutorialRestart={toTop} {...shown} />;
     }
-    const pos = tour.pos + 1;
-    setTour({ ...tour, pos });
-    record(tour.id, tour.steps[pos]!);
   };
-  const tourBack = () => {
-    if (!tour || tour.pos === 0) return;
-    const pos = tour.pos - 1;
-    setTour({ ...tour, pos });
-    record(tour.id, tour.steps[pos]!);
-  };
-  const tourSkip = () => {
-    if (!tour) return;
-    const step = tour.steps[tour.pos]!;
-    mark(tour.id, 'skipped', step.index);
-    void skipTour(tour.id, step.index).catch(() => {});
-    setTour(null);
-  };
-  // The anchor vanished (list refreshed, row removed): drop the step.
-  const tourMissing = () => {
-    if (!tour) return;
-    const steps = tour.steps.filter((_, i) => i !== tour.pos);
-    if (steps.length === 0) {
-      setTour(null);
-      return;
-    }
-    const pos = Math.min(tour.pos, steps.length - 1);
-    setTour({ ...tour, steps, pos });
-    record(tour.id, steps[pos]!);
-  };
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      void replace('login');
-    });
-    loadSession().then((session) => {
-      if (session) setReady(true);
-      else void replace('login');
-    });
-    return () => setUnauthorizedHandler(null);
-  }, []);
-
-  if (!ready) {
-    return (
-      <view className="screen shell__loading">
-        <Spinner size="lg" />
-      </view>
-    );
-  }
-
-  // Same order and icons as the web's mobile nav (templates/_user.html).
-  const tabs: Tab<TabKey>[] = [
-    { key: 'kitchen', label: t('tabs.kitchen'), icon: kitchenIcon },
-    { key: 'recipes', label: t('tabs.recipes'), icon: recipesIcon },
-    { key: 'groceries', label: t('tabs.groceries'), icon: groceriesIcon },
-    { key: 'settings', label: t('tabs.settings'), icon: settingsIcon },
-  ];
 
   return (
-    <view className="screen shell">
-      {offline && <OfflineBanner pending={pending} onRetry={bump} />}
+    <Screen>
+      {offline && <OfflineBanner onRetry={() => void refreshSession()} />}
       <view className="shell__body">
-        {tab === 'kitchen' && (
-          <KitchenTab refreshKey={refreshKey} onAddRecipes={() => selectTab('recipes')} />
-        )}
-        {tab === 'groceries' && (
-          <GroceriesTab refreshKey={refreshKey} onAddRecipes={() => selectTab('recipes')} />
-        )}
-        {tab === 'recipes' && <RecipesTab refreshKey={refreshKey} />}
-        {tab === 'settings' && <SettingsTab refreshKey={refreshKey} onToursReset={loadTours} />}
+        {TABS.filter((key) => opened.includes(key)).map((key) => (
+          <view
+            key={key}
+            id={`shell-${key}`}
+            className={key === tab ? 'shell__tab' : 'shell__tab shell__tab--away'}
+          >
+            {screen(key)}
+          </view>
+        ))}
       </view>
-      <BottomTabs tabs={tabs} active={tab} onSelect={selectTab} />
-      {tour && (
-        <TourOverlay
-          step={tour.steps[tour.pos]!}
-          position={tour.pos}
-          total={tour.steps.length}
-          onNext={tourNext}
-          onBack={tourBack}
-          onSkip={tourSkip}
-          onMissing={tourMissing}
-        />
-      )}
-    </view>
+      <BottomTabs tabs={tabs} active={tab} onSelect={select} />
+    </Screen>
   );
 }

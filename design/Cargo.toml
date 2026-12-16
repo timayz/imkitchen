@@ -1,0 +1,13 @@
+[package]
+name = "imkitchen-design"
+version = "2.0.0-alpha.3"
+edition.workspace = true
+authors.workspace = true
+
+[features]
+web = ["dep:topcoat"]
+
+[dependencies]
+serde.workspace = true
+toml = { workspace = true, features = ["preserve_order"] }
+topcoat = { workspace = true, optional = true, features = ["asset", "view"] }

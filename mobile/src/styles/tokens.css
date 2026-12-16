@@ -1,54 +1,117 @@
 /*
- * Design tokens lifted from the web app's tailwind.css `@theme` block so the
- * native app reads as the same product. Keep the two in sync.
+ * Generated from design/tokens.toml by `make tokens`: do not edit.
+ *
+ * The design tokens every screen is built from, light then dark. A screen
+ * takes them through `var()` only; `Screen` (src/ui/Screen.tsx) puts
+ * `theme--dark` on the page root when the system is in dark mode. What cannot
+ * take a variable reads the same colours from src/lib/tokens.ts.
  */
 :root {
-  /* Primary — Tangerine */
-  --color-primary-50: #fff7ed;
-  --color-primary-100: #fde3cf;
-  --color-primary-200: #fbc89f;
-  --color-primary-500: #ef6c1e;
-  --color-primary-600: #d5541a;
-  --color-primary-700: #b03d14;
-  --color-primary-800: #7a2d05;
+  --color-ground: #fdf6ec;
+  --color-surface: #ffffff;
+  --color-sunken: #f5e9d8;
+  --color-quiet: #f5e9d8;
+  --color-line: #eeddc6;
+  --color-line-strong: #8a7660;
+  --color-ink: #1f1611;
+  --color-ink-muted: #6a5a4c;
+  --color-tomato: #cf3812;
+  --color-tomato-strong: #a82c0c;
+  --color-tomato-soft: #ffe3d6;
+  --color-on-tomato: #ffffff;
+  --color-sun: #ffc533;
+  --color-on-sun: #1f1611;
+  --color-sun-soft: #fff0c2;
+  --color-sun-ink: #7a5200;
+  --color-done: #0b6870;
+  --color-done-soft: #dcf1f1;
+  --color-danger: #a3123a;
+  --color-danger-soft: #fbe1e7;
+  --color-blob-peach: #ffc9a3;
+  --color-blob-lilac: #cdb8f5;
+  --color-blob-lime: #c9e88a;
 
-  /* Herb — green accent */
-  --color-herb-100: #d8ebdb;
-  --color-herb-500: #2f7d4f;
-  --color-herb-700: #1b4d2e;
+  --font-title: 'YoungSerif-Regular';
+  --font-text: 'Figtree-Regular';
+  --font-strong: 'Figtree-SemiBold';
 
-  /* Ink — warm text */
-  --color-ink: #1b140c;
-  --color-ink-2: #4a3f33;
-  /* Darker than the web's #8a7e70: 12px captions on cream need 4.5:1. */
-  --color-ink-3: #6f6354;
+  --text-xs: 13px;
+  --leading-xs: 18px;
+  --text-sm: 15px;
+  --leading-sm: 22px;
+  --text-base: 17px;
+  --leading-base: 26px;
+  --text-lg: 20px;
+  --leading-lg: 30px;
+  --text-xl: 20px;
+  --leading-xl: 26px;
+  --text-2xl: 24px;
+  --leading-2xl: 30px;
+  --text-3xl: 32px;
+  --leading-3xl: 38px;
+  --text-4xl: 44px;
+  --leading-4xl: 48px;
+  --text-5xl: 64px;
+  --leading-5xl: 66px;
 
-  /* Surfaces */
-  --color-cream: #fbf5e9;
-  --color-cream-2: #f3ead6;
-  --color-paper: #ffffff;
+  --tracking-tight: -0.01em;
+  --tracking-normal: 0;
 
-  /* Lines */
-  --color-line: #e8dfc8;
-  --color-line-2: #ebe3d1;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-13: 52px;
+  --space-16: 64px;
 
-  /* Meal types */
-  --color-meal-main: #ef6c1e;
-  --color-meal-main-soft: #fde3cf;
-  --color-meal-main-ink: #7a2d05;
-  --color-meal-entree: #3b6fb0;
-  --color-meal-entree-soft: #dde9f5;
-  --color-meal-entree-ink: #1e3a5f;
-  --color-meal-dessert: #c4428d;
-  --color-meal-dessert-soft: #f6dbeb;
-  --color-meal-dessert-ink: #6b1f49;
-  --color-meal-side: #2f7d4f;
-  --color-meal-side-soft: #d8ebdb;
-  --color-meal-side-ink: #1b4d2e;
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --radius-full: 9999px;
 
-  /* Radii (rem → px at 16px base) */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  --shadow-sm: 0 1px 3px rgba(90, 55, 20, 0.08);
+  --shadow-md: 0 1px 3px rgba(90, 55, 20, 0.06), 0 10px 28px rgba(90, 55, 20, 0.09);
+  --shadow-lg: 0 4px 12px rgba(90, 55, 20, 0.1), 0 18px 40px rgba(90, 55, 20, 0.16);
+
+  --duration-fast: 120ms;
+  --duration-base: 240ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+.theme--dark {
+  --color-ground: #100f0e;
+  --color-surface: #1d1b1a;
+  --color-sunken: #1a1817;
+  --color-quiet: #2b2826;
+  --color-line: #2e2b28;
+  --color-line-strong: #8f8983;
+  --color-ink: #fdf6ec;
+  --color-ink-muted: #b8b0a6;
+  --color-tomato: #ff8a5c;
+  --color-tomato-strong: #ffab87;
+  --color-tomato-soft: #4a2114;
+  --color-on-tomato: #1f1611;
+  --color-sun: #ffd15c;
+  --color-on-sun: #1f1611;
+  --color-sun-soft: #3d2f0a;
+  --color-sun-ink: #ffd15c;
+  --color-done: #7fd4d9;
+  --color-done-soft: #0f2f32;
+  --color-danger: #ff9db0;
+  --color-danger-soft: #45141f;
+  --color-blob-peach: #8a4f2c;
+  --color-blob-lilac: #5b4a8a;
+  --color-blob-lime: #55702a;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.5), 0 18px 40px rgba(0, 0, 0, 0.6);
 }

@@ -1,0 +1,58 @@
+// Generated from design/tokens.toml by `make tokens`: do not edit.
+
+/**
+ * The colours of the design, light and dark, for what takes a literal instead
+ * of a CSS variable. They are the `--color-*` of src/styles/tokens.css.
+ */
+export const color = {
+  light: {
+    ground: '#fdf6ec',
+    surface: '#ffffff',
+    sunken: '#f5e9d8',
+    quiet: '#f5e9d8',
+    line: '#eeddc6',
+    lineStrong: '#8a7660',
+    ink: '#1f1611',
+    inkMuted: '#6a5a4c',
+    tomato: '#cf3812',
+    tomatoStrong: '#a82c0c',
+    tomatoSoft: '#ffe3d6',
+    onTomato: '#ffffff',
+    sun: '#ffc533',
+    onSun: '#1f1611',
+    sunSoft: '#fff0c2',
+    sunInk: '#7a5200',
+    done: '#0b6870',
+    doneSoft: '#dcf1f1',
+    danger: '#a3123a',
+    dangerSoft: '#fbe1e7',
+    blobPeach: '#ffc9a3',
+    blobLilac: '#cdb8f5',
+    blobLime: '#c9e88a',
+  },
+  dark: {
+    ground: '#100f0e',
+    surface: '#1d1b1a',
+    sunken: '#1a1817',
+    quiet: '#2b2826',
+    line: '#2e2b28',
+    lineStrong: '#8f8983',
+    ink: '#fdf6ec',
+    inkMuted: '#b8b0a6',
+    tomato: '#ff8a5c',
+    tomatoStrong: '#ffab87',
+    tomatoSoft: '#4a2114',
+    onTomato: '#1f1611',
+    sun: '#ffd15c',
+    onSun: '#1f1611',
+    sunSoft: '#3d2f0a',
+    sunInk: '#ffd15c',
+    done: '#7fd4d9',
+    doneSoft: '#0f2f32',
+    danger: '#ff9db0',
+    dangerSoft: '#45141f',
+    blobPeach: '#8a4f2c',
+    blobLilac: '#5b4a8a',
+    blobLime: '#55702a',
+  },
+};

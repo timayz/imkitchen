@@ -1,0 +1,20 @@
+{
+  "name": "sparkling-web-page",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {},
+  "files": [
+    "index.ts",
+    "android/build.gradle.kts",
+    "android/src",
+    "ios/Sparkling-WebPage.podspec",
+    "ios/Sources"
+  ],
+  "dependencies": {
+    "sparkling-method": "2.0.1"
+  },
+  "description": "imkitchen: show a page of the web to the person and take it as it is shown",
+  "main": "index.ts",
+  "types": "index.ts",
+  "type": "module"
+}

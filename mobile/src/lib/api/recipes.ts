@@ -1,187 +1,229 @@
-import { request } from './client.js'
-import type { DietaryRestriction, Recipe, RecipeType } from './recipe.js'
+import { API_BASE_URL } from '../config.js';
+import { decodeBase64 } from '../base64.js';
+import type { Picture } from '../picture.js';
+import { command, create, read, upload } from './client.js';
 
-export type SortBy = 'RecentlyAdded' | 'Easiest' | 'Hardest' | 'Random'
+/**
+ * The recipes of the user (`/v1/recipes/*`): theirs alone, written by hand
+ * or imported from a page of the web. Once it is there, nothing tells an
+ * imported recipe from a written one.
+ *
+ * One recipe reads as the last command left it. The list follows a moment
+ * later.
+ */
 
-export interface Summary {
-  id: string
-  owner_id: string
-  owner_name: string | null
-  recipe_type: RecipeType
-  name: string
-  slug: string
-  description: string
-  prep_time: number
-  cook_time: number
-  total_time: number
-  dietary_restrictions: DietaryRestriction[]
-  accepts_accompaniment: boolean
-  is_shared: boolean
-  difficulty_score: number
-  created_at: number
-  thumbnail_url: string | null
-  blur_placeholder: string | null
+/** One size of a picture. */
+export interface ImageFile {
+  /** Its address, from the root of the api: see `imageUrl`. */
+  url: string;
+  width: number;
+  height: number;
 }
 
-export interface Page<T> {
-  edges: { cursor: string; node: T }[]
-  page_info: {
-    has_previous_page: boolean
-    has_next_page: boolean
-    start_cursor: string | null
-    end_cursor: string | null
-  }
+/** The picture a recipe or one of its steps shows, in the two sizes the api keeps it in. */
+export interface RecipeImage {
+  /** For lists and cards: 400 pixels on its longest side at most. */
+  small: ImageFile;
+  /** For the recipe itself: 1200 pixels on its longest side at most. */
+  large: ImageFile;
 }
 
-export interface BrowseParams {
-  after?: string
-  recipe_type?: RecipeType
-  search?: string
-  sort_by?: SortBy
-  in_meal_plan?: boolean
-  mine?: boolean
-  no_image?: boolean
+/** What a recipe takes of one thing. */
+export interface Ingredient {
+  name: string;
+  /** Left out when the recipe does not say ("salt"). */
+  quantity?: number;
+  /** What `quantity` counts ("g"); left out for the thing itself ("2 eggs"). */
+  unit?: string;
+  /**
+   * What is said of it beside its name ("finely chopped"): shown next to
+   * it, no part of what the groceries know it by. Left out when nothing is.
+   */
+  note?: string;
 }
 
-export interface Browse {
-  page: Page<Summary>
-  has_shared: boolean
+/** One step of a recipe. */
+export interface Instruction {
+  text: string;
+  /** The minutes to wait once the step is done, when there is something to wait for. */
+  timer_minutes?: number;
+  /**
+   * Which of the ingredients of the recipe the step uses, as their places
+   * in `ingredients` (from 0): those it names, as the api works it out.
+   * Left out when it names none.
+   */
+  ingredients?: number[];
+  /** The picture shown with the step, when it has one. */
+  image?: RecipeImage;
+  /**
+   * What the recipe knows that picture by: sent back with the step when
+   * the recipe is rewritten, the step keeps its picture, wherever it then
+   * stands among the steps.
+   */
+  image_id?: string;
 }
 
-export interface Stat {
-  total: number
-  favorite: number
-  shared: number
-  from_community: number
-  follower: number
+/** What the list shows of a recipe. Times are minutes, 0 when it says none. */
+export interface RecipeSummary {
+  id: string;
+  title: string;
+  description?: string;
+  prep_minutes: number;
+  cook_minutes: number;
+  servings: number;
+  image?: RecipeImage;
+  /** Unix seconds. */
+  created_at: number;
+  updated_at: number;
 }
 
-export interface Detail extends Recipe {
-  is_owner: boolean
-  saved: boolean
-  in_shopping: boolean
-  owner_description: string
-  owner_stat: Stat
+/** A dish (a "plat" to the api) as a recipe it is made of names it. */
+export interface PlatName {
+  id: string;
+  name: string;
 }
 
-export interface Cook {
-  username: string
-  description: string
-  stat: Stat
-  recipes: Page<Summary>
-  /** The caller is this chef. */
-  is_self: boolean
-  /** The caller follows this chef. */
-  following: boolean
+export interface Recipe extends RecipeSummary {
+  ingredients: Ingredient[];
+  /** The steps, in the order they are made. */
+  instructions: Instruction[];
+  /**
+   * The dishes it is part of, the oldest first, a moment behind the
+   * commands. Only reading the recipe says them: what writes one leaves
+   * them out.
+   */
+  plats?: PlatName[];
 }
 
-/** One chef the caller follows: `GET /cooks`. */
-export interface FollowedCook {
-  username: string
-  description: string
-  shared: number
-  follower: number
+/** What a list shows of `recipe`, and no more. */
+export function summaryOf(recipe: RecipeSummary): RecipeSummary {
+  const { id, title, description, prep_minutes, cook_minutes, servings, image } = recipe;
+  const { created_at, updated_at } = recipe;
+  return {
+    id,
+    title,
+    description,
+    prep_minutes,
+    cook_minutes,
+    servings,
+    image,
+    created_at,
+    updated_at,
+  };
 }
 
-/** The web cook page's filters: `GET /cooks/{username}`. */
-export interface CookParams {
-  after?: string
-  recipe_type?: RecipeType
-  search?: string
-  sort_by?: SortBy
+/** A page of the list, the most recent first. */
+export interface RecipePage {
+  recipes: RecipeSummary[];
+  /** What `after` takes to read the page that follows; left out on the last one. */
+  next?: string;
 }
 
-function query(params: Record<string, string | boolean | undefined>): string {
-  const q = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) {
-    if (v === undefined || v === '' || v === false) continue
-    q.set(k, String(v))
-  }
-  const s = q.toString()
-  return s ? `?${s}` : ''
+/**
+ * A number as it is sent: the one that was typed, or what was typed when it
+ * is not one, for the api to refuse.
+ */
+export type Typed = number | string;
+
+/** Everything a recipe says: what writing one and rewriting one take. */
+export interface RecipeBody {
+  title: string;
+  description: string;
+  ingredients: { name: string; quantity?: Typed; unit: string }[];
+  /** A step keeps the picture it had by saying its `image_id` again. */
+  instructions: { text: string; timer_minutes?: Typed; image_id?: string }[];
+  prep_minutes?: Typed;
+  cook_minutes?: Typed;
+  servings?: Typed;
 }
 
-export function browse(params: BrowseParams): Promise<Browse> {
-  return request<Browse>(`/api/v1/recipes${query({ ...params })}`)
+/** Where `file` is fetched from: its address needs no token. */
+export function imageUrl(file: ImageFile): string {
+  return `${API_BASE_URL}${file.url}`;
 }
 
-export function createDraft(): Promise<{ id: string }> {
-  return request<{ id: string }>('/api/v1/recipes', { method: 'POST' })
+/**
+ * A page of the recipes `q` is found in, all of them without it. With
+ * `in_plat`, only those a dish is made of (`true`) or those that are in
+ * none (`false`), as the list of the dishes knows them: a moment behind.
+ */
+export function listRecipes(
+  asked: { q?: string; after?: string; in_plat?: boolean } = {}
+): Promise<RecipePage> {
+  return read<RecipePage>(['recipes'], {
+    q: asked.q,
+    after: asked.after,
+    in_plat: asked.in_plat === undefined ? undefined : String(asked.in_plat),
+  });
 }
 
-export function getRecipe(idOrSlug: string): Promise<Detail> {
-  return request<Detail>(`/api/v1/recipes/${encodeURIComponent(idOrSlug)}`)
+export function getRecipe(id: string): Promise<Recipe> {
+  return read<Recipe>(['recipes', id]);
 }
 
-export function getSimilar(idOrSlug: string): Promise<Page<Summary>> {
-  return request<Page<Summary>>(`/api/v1/recipes/${encodeURIComponent(idOrSlug)}/similar`)
+export function createRecipe(body: RecipeBody): Promise<Recipe> {
+  return create<Recipe>(['recipes'], body);
 }
 
-export function saveRecipe(id: string): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}/save`, { method: 'POST' })
-}
-
-export function unsaveRecipe(id: string): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}/save`, { method: 'DELETE' })
-}
-
-/** Without `household_size` the server scales to the settings value. */
-export function addRecipeToList(id: string, household_size?: number): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}/shopping`, {
-    method: 'POST',
-    body: household_size === undefined ? undefined : { household_size },
-  })
-}
-
-export function shareRecipe(id: string): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}/share`, { method: 'POST' })
-}
-
-export function unshareRecipe(id: string): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}/unshare`, { method: 'POST' })
-}
-
-export function shareAll(): Promise<void> {
-  return request<void>('/api/v1/recipes/share-all', { method: 'POST' })
-}
-
-export function unshareAll(): Promise<void> {
-  return request<void>('/api/v1/recipes/unshare-all', { method: 'POST' })
+/** Sets the recipe to what `body` says, as a whole. */
+export function editRecipe(id: string, body: RecipeBody): Promise<void> {
+  return command('PUT', ['recipes', id], body);
 }
 
 export function deleteRecipe(id: string): Promise<void> {
-  return request<void>(`/api/v1/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  return command('DELETE', ['recipes', id]);
 }
 
-export function recipeExists(id: string): Promise<boolean> {
-  return request<{ exists: boolean }>(`/api/v1/recipes/${encodeURIComponent(id)}/exists`).then((r) => r.exists)
+/** A picture a page gives its recipe that the import did not have. */
+export interface PictureLeft {
+  /** Where the page says it is. */
+  url: string;
+  /** The step it is the picture of, from 0; the recipe's own has none. */
+  instruction?: number;
 }
 
-export function getCook(username: string, params: CookParams = {}): Promise<Cook> {
-  return request<Cook>(`/api/v1/cooks/${encodeURIComponent(username)}${query({ ...params })}`)
+/** A recipe just imported, and what of its page the api could not have. */
+export interface ImportedRecipe extends Recipe {
+  /** The pictures their site did not answer the api with; left out when it had them all. */
+  pictures_left?: PictureLeft[];
 }
 
-export function getFollowedCooks(): Promise<FollowedCook[]> {
-  return request<{ cooks: FollowedCook[] }>('/api/v1/cooks').then((r) => r.cooks)
+/** How long an import may take: the api fetches the page, then its picture. */
+const IMPORT_TIMEOUT_MS = 60_000;
+
+/** What the api refuses an import with when it could not read the page itself. */
+export const PAGE_UNREACHABLE = 'page_unreachable';
+
+/**
+ * Makes a recipe of the user out of the one the page at `url` holds. The
+ * api fetches the page, unless it is sent along as `html`: the page as the
+ * person was shown it (`showPage`), which is the way in for a site that
+ * only answers the browsers of people. The api then fetches no page; the
+ * pictures it could not have either are named in `pictures_left`.
+ */
+export function importRecipe(url: string, html?: string): Promise<ImportedRecipe> {
+  const body = { url: url.trim(), html };
+  return create<ImportedRecipe>(['recipes', 'import'], body, IMPORT_TIMEOUT_MS);
 }
 
-export function followCook(username: string): Promise<void> {
-  return request<void>(`/api/v1/cooks/${encodeURIComponent(username)}/follow`, { method: 'POST' })
+/** What is sent of a picture: the file, and what it says it is. */
+export type PictureFile = Pick<Picture, 'base64' | 'mimeType'>;
+
+/** Gives the recipe `picture`, in place of the one it showed. */
+export function setRecipeImage(id: string, picture: PictureFile): Promise<void> {
+  return upload(['recipes', id, 'image'], decodeBase64(picture.base64), picture.mimeType);
 }
 
-export function unfollowCook(username: string): Promise<void> {
-  return request<void>(`/api/v1/cooks/${encodeURIComponent(username)}/follow`, { method: 'DELETE' })
+export function removeRecipeImage(id: string): Promise<void> {
+  return command('DELETE', ['recipes', id, 'image']);
 }
 
-/** Polls `exists` until it reports `expected`, at most ~10 s. */
-export async function waitForRecipe(id: string, expected: boolean): Promise<boolean> {
-  for (let i = 0; i < 20; i++) {
-    try {
-      if ((await recipeExists(id)) === expected) return true
-    } catch {
-      // keep polling
-    }
-    await new Promise((r) => setTimeout(r, 500))
-  }
-  return false
+/**
+ * Gives the step at `index` of the recipe (from 0, as the recipe stands)
+ * `picture`, in place of the one it showed. A step loses its picture by
+ * being rewritten without its `image_id`.
+ */
+export function setStepImage(id: string, index: number, picture: PictureFile): Promise<void> {
+  const step = ['recipes', id, 'instructions', String(index), 'image'];
+  return upload(step, decodeBase64(picture.base64), picture.mimeType);
 }

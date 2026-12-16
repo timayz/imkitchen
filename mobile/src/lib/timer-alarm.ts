@@ -1,35 +1,35 @@
-import { cancel, schedule } from 'sparkling-timer-alarm'
+import { cancel, schedule } from 'sparkling-timer-alarm';
 
 /**
- * The cooking timer's ring, through the OS (host method in
- * `methods/timer-alarm`): an exact alarm + notification on Android, a local
- * notification on iOS. Either survives the screen turning off, the app going
- * to the background and the process being killed, which the JS countdown in
- * the cooking screen does not. Failures are ignored: the countdown display
- * still works and the user is looking at it most of the time anyway.
+ * The ring of a cooking timer, handed to the system (methods/timer-alarm):
+ * an exact alarm and a notification on Android, a local notification on
+ * iOS. It rings with the screen off, the app in the background or closed,
+ * which a countdown in JS does not. A ring that could not be set is not
+ * said: the countdown still shows on the screen.
  */
 
 export interface TimerAlarm {
-  /** Stable per recipe + step; scheduling it again moves the alarm. */
-  id: string
+  /** One per recipe and step: setting it again moves the ring. */
+  id: string;
   /** Epoch milliseconds. */
-  at: number
-  title: string
-  body: string
+  at: number;
+  title: string;
+  body: string;
 }
 
 export function scheduleTimerAlarm(alarm: TimerAlarm): void {
   try {
-    schedule(alarm, () => {})
+    schedule(alarm, () => {});
   } catch {
-    // Host without the method (e.g. tests): nothing to do.
+    // A host without the method: nothing rings.
   }
 }
 
+/** Drops the ring to come, and silences the one that is ringing. */
 export function cancelTimerAlarm(id: string): void {
   try {
-    cancel({ id }, () => {})
+    cancel({ id }, () => {});
   } catch {
-    // Host without the method (e.g. tests): nothing to do.
+    // A host without the method: nothing to drop.
   }
 }

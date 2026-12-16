@@ -1,125 +1,93 @@
 [workspace]
 members = [
-	"crates/*",
-	"web/*",
+	"api",
+	"aggregates",
+	"www",
+	"admin",
+	"app",
+	"design",
 ]
-resolver = "2"
+resolver = "3"
 
 [workspace.package]
 edition = "2024"
 authors = ["imkitchen team"]
 
 [workspace.dependencies]
-tokio = { version = "1.52", features = ["full"] }
-axum = { version = "0.8", features = ["macros", "multipart"] }
-axum-extra = { version = "0.12", features = ["cookie", "form", "query", "typed-header"] }
-webp = "0.3"
-tower = "0.5"
-tower-http = { version = "0.7", features = ["fs", "trace", "limit", "compression-br", "compression-gzip"] }
-rust-i18n = "4.2"
-time-tz = "3.0.0-rc.5.0.0"
-askama = { version = "0.16", features = ["serde_json"] }
-world-tax = "0.5"
-sqlx = { version = "0.9", default-features = false, features = ["migrate", "json", "derive", "runtime-tokio", "sqlite"] }
-sqlx_migrator = { version = "0.21", features = ["sqlite"] }
-evento = { version = "2.0.0-alpha.40", features = ["sqlite", "rw"] }
-evento-lock = "2.0.0-alpha.40"
-argon2 = "0.6"
-jsonwebtoken = { version = "11.0", features = ["aws_lc_rs"] }
-lettre = { version = "0.11", features = ["rustls-tls", "builder"] }
-async-stripe = { version = "1.0.0-rc.6", features = ["rustls-aws-lc-rs", "uuid"] }
-async-stripe-core = { version = "1.0.0-rc.6", features = ["customer", "payment_intent", "setup_intent"] }
-async-stripe-payment = { version = "1.0.0-rc.6", features = ["payment_method"] }
-async-stripe-webhook = { version = "1.0.0-rc.6" }
-async-stripe-types = { version = "1.0.0-rc.6" }
-async-stripe-shared = { version = "1.0.0-rc.6" }
-validator = { version = "0.21", features = ["derive"] }
-regex = "1.13"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "net", "time"] }
+axum = "0.8"
+tower-http = { version = "0.7", features = ["trace"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-uuid = { version = "1.23", features = ["v4", "serde"] }
-thiserror = "2.0"
 anyhow = "1.0"
 tracing = "0.1"
-image = "0.25"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-clap = { version = "4.6", features = ["derive"] }
-config = { version = "0.15", features = ["toml"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+config = { version = "0.15", default-features = false, features = ["toml"] }
+# Each crate turns on the features it needs: the api its store, its cluster
+# and the listener of the sidecars, the aggregates crate none.
+evento = "2.0.0-alpha.43"
+# The aggregates the api writes and the sidecars follow.
+imkitchen-aggregates = { path = "aggregates" }
 bitcode = "0.6"
-rust-embed = "8.12"
-mime_guess = "2.0"
-urlencoding = "2.1"
-base64 = "0.23"
-url = "2.5"
-minify-html = "0.18"
-oxc = { version = "0.159.0", features = ["minifier", "codegen"] }
-lightningcss = { version = "1.0.0-alpha.71", default-features = false }
-ulid = "3.0"
-sea-query = { version = "1.0.1", default-features = false, features = ["derive", "audit", "backend-sqlite"] }
-sea-query-sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlx-sqlite", "with-json"] }
-async-trait = "0.1"
-futures = "0.3"
-time = { version = "0.3.53", features = ["formatting", "parsing", "macros"] }
-strum = { version = "0.28", features = ["derive"] }
-sha3 = "0.12"
-temp-dir = "0.2"
+tempfile = "3.27"
+# Identity: users, their sign-in methods and their sessions, event-sourced.
+# Not on crates.io: pinned to a commit of the repository, both from the same
+# one so they share `timada-core`.
+timada-identity = { git = "https://github.com/timayz/timada", rev = "9133917b2245c61269f2d2ffd9ad45b1fd441d79" }
+timada-core = { git = "https://github.com/timayz/timada", rev = "9133917b2245c61269f2d2ffd9ad45b1fd441d79" }
+serde_json = "1.0"
+# The session tokens: random bytes, handed out as base64, kept as their hash.
 rand = "0.10"
-tokio-cron-scheduler = "0.15"
-zip = { version = "8.6", default-features = false, features = ["deflate"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
-woothee = "0.13"
-flate2 = "1.1"
-brotli = "9.0"
+sha2 = "0.11"
+base64 = "0.23"
+# Mails the one-time codes.
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls", "pool"] }
+async-trait = "0.1"
+# Several aggregates loaded together.
+futures-util = "0.3"
+# The worker ids of the executor the sidecars are served.
+ulid = "3.0"
+# TLS on the listener of the sidecars.
+tokio-rustls = "0.26"
+# The certificate of the tests' listener.
+rcgen = "0.14"
+tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-
-[package]
-name = "imkitchen"
-version = "1.13.0"
-edition.workspace = true
-
-[package.metadata.cargo-machete]
-ignored = []
-
-[package.metadata.cargo-machete.renamed]
-
-[dependencies]
-tokio = { workspace = true }
-axum = { workspace = true }
-sqlx = { workspace = true }
-evento = { workspace = true }
-anyhow = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
-clap = { workspace = true }
-futures = { workspace = true }
-tower-http = { workspace = true }
-async-stripe = { workspace = true }
-imkitchen-core = { path = "crates/core", version = "1.13.0" }
-imkitchen-identity = { path = "crates/identity", version = "1.13.0" }
-imkitchen-billing = { path = "crates/billing", version = "1.13.0" }
-imkitchen-db = { path = "crates/db", version = "1.13.0" }
-imkitchen-audience = { path = "crates/audience", version = "1.13.0" }
-imkitchen-notification = { path = "crates/notification", version = "1.13.0" }
-imkitchen-web-shared = { path = "web/shared", version = "1.13.0" }
-imkitchen-web-kitchen = { path = "web/kitchen", version = "1.13.0" }
-imkitchen-web-grocery = { path = "web/grocery", version = "1.13.0" }
-imkitchen-web-recipe = { path = "web/recipe", version = "1.13.0" }
-imkitchen-web-settings = { path = "web/settings", version = "1.13.0" }
-imkitchen-web-public = { path = "web/public", version = "1.13.0" }
-imkitchen-web-admin = { path = "web/admin", version = "1.13.0" }
-imkitchen-web-demo = { path = "web/demo", version = "1.13.0" }
-imkitchen-web-api = { path = "web/api", version = "1.13.0" }
-
-[dev-dependencies]
-evento-lock = { workspace = true }
-
-[[bin]]
-name = "imkitchen"
-path = "src/main.rs"
-
-[lib]
-name = "imkitchen"
-path = "src/lib.rs"
+# What a command's body must hold, said field by field.
+validator = { version = "0.21", features = ["derive"] }
+# The refusals' sentences, in each language the api speaks (api/locales).
+rust-i18n = "4.2"
+# The OpenAPI document, generated from the handlers the router serves, and
+# the page that shows it.
+utoipa = "6.0"
+utoipa-axum = "0.3"
+utoipa-scalar = "0.4"
+# Importing a recipe: the page is fetched, decoded as its server says it is
+# written, and read as HTML. html5ever is the parser scraper is built on,
+# named to feed it a page piece by piece: its version follows scraper's.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
+encoding_rs = "0.8"
+scraper = { version = "0.29", default-features = false }
+html5ever = "0.40"
+# The pictures of the recipes: an upload is decoded, bounded to the two sizes
+# kept and encoded as WebP; imagesize reads a header before anything is
+# decoded.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+webp = "0.3"
+imagesize = "0.15"
+# Where the files of the pictures are kept: this node's disk, or a bucket
+# of an S3-compatible service every node reads and writes.
+object_store = { version = "0.14", features = ["aws"] }
+bytes = "1"
+# The web framework of www, admin and app: early-stage, its minors break. Each
+# application turns on the features it needs, its build script the same
+# version's `tailwind`.
+topcoat = { version = "0.12.1", default-features = false }
+# The design tokens, the files written from them and, for www, admin and
+# app, the fonts.
+imkitchen-design = { path = "design" }
+# What the design tokens are written in.
+toml = "1.2"
 
 [profile.release]
 codegen-units = 1

@@ -1,17 +1,89 @@
-.shell {
-  display: flex;
-  flex-direction: column;
-}
-
-.shell__loading {
-  align-items: center;
-  justify-content: center;
-}
-
 .shell__body {
   flex: 1;
+  position: relative;
 }
 
-.tab-scroll {
+/* A tab that was shown stays as it was left: only hidden while another is.
+   The tabs lie one over the other, each laid out whether it is seen or not:
+   one taken out of the layout (`display: none`) is laid out anew when it
+   comes back, and a list then scrolls to about where it was. */
+.shell__tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.shell__tab--away {
+  visibility: hidden;
+}
+
+/* What a tab scrolls: a page of its own, or a list. */
+.shell__scroll {
   height: 100%;
+}
+
+/* An item of a list: as far from the edges and from the next as what a
+   page holds (`.content`). */
+.listed {
+  padding: 0 var(--space-5) var(--space-4) var(--space-5);
+}
+
+.listed--head {
+  padding-top: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.listed--foot {
+  padding-bottom: var(--space-5);
+}
+
+/* The sign-in form: the name of the app, then what the form does. */
+.auth {
+  padding-top: var(--space-8);
+  overflow: hidden;
+}
+
+/* Shapes of colour behind the name and the title: they say nothing. */
+.auth__shape {
+  right: -70px;
+  top: -70px;
+  width: 240px;
+  height: 230px;
+}
+
+.auth__dot {
+  right: 56px;
+  top: 150px;
+  width: 48px;
+  height: 48px;
+}
+
+/* Room for the shapes above the title. */
+.auth__title {
+  margin-top: var(--space-16);
+}
+
+.auth__brand {
+  font-family: var(--font-title);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  color: var(--color-tomato);
+  letter-spacing: var(--tracking-tight);
+}
+
+.auth__link {
+  align-self: center;
+  padding: var(--space-2) 0;
+}
+
+/* Where a code was mailed, once it is not news any more. */
+.auth__mailed {
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
 }

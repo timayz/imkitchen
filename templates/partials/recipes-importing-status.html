@@ -1,6 +1,0 @@
-{% if let Some(id) = id %}
-<div ts-trigger="load delay 600ms" ts-req="/recipes/import/{{ id }}/status"></div>
-{% else %}
-<div ts-trigger="load" ts-action="remove #recipes-importing-alert"></div>
-{% endif %}
-

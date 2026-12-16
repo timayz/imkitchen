@@ -18,7 +18,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0"
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -117,12 +117,13 @@ dependencies {
 
     // BEGIN SPARKLING AUTOLINK
     listOf(
-        project(":sparkling-db"),
         project(":sparkling-keep-awake"),
-        project(":sparkling-media"),
         project(":sparkling-navigation"),
+        project(":sparkling-picture"),
+        project(":sparkling-secure-store"),
         project(":sparkling-storage"),
-        project(":sparkling-timer-alarm")
+        project(":sparkling-timer-alarm"),
+        project(":sparkling-web-page")
     ).forEach { dep -> add("implementation", dep) }
     // END SPARKLING AUTOLINK
 }

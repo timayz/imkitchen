@@ -1,0 +1,20 @@
+name: Mobile iOS pods
+
+# Builds the iOS shell when its pods change on the default branch, and only
+# then: the build of the pods takes over 20 minutes, a branch reads the
+# caches of the default branch, and without this every branch opened after
+# a change of Podfile.lock would build them again (see the `ios` job of
+# mobile.yaml). Nothing waits for it, and no simulator is started.
+
+on:
+  push:
+    branches:
+      - alpha
+    paths:
+      - "mobile/ios/Podfile.lock"
+
+jobs:
+  build:
+    uses: ./.github/workflows/mobile.yaml
+    with:
+      build_only: true

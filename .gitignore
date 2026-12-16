@@ -6,16 +6,21 @@ coverage/
 *.db
 *.db-shm
 *.db-wal
+*.db-log
+/data/
 
 # Config
-config/*.local.toml
+api/config/*.local.toml
+www/config/*.local.toml
+admin/config/*.local.toml
+app/config/*.local.toml
 
 # Environment
 .env
 .env.local
 !.env.example
 
-# Node.js / Tailwind
+# Node.js
 node_modules/
 
 # IDE
@@ -28,9 +33,8 @@ node_modules/
 # OS
 .DS_Store
 Thumbs.db
-# Generated service worker\nstatic/sw.js
 
-# E2E tests
+# Playwright
 playwright-report/
 test-results/
 

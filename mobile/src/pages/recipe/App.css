@@ -1,373 +1,166 @@
-.rdet--center {
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+/* The way back, above the picture. */
+.recipe__top {
+  padding: var(--space-4) var(--space-5) var(--space-3);
 }
 
-.rdet__scroll {
-  flex: 1;
+/* The picture, large, from one edge of the screen to the other; what shows
+   while it loads is the colour of a well. */
+.recipe__photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: var(--color-sunken);
 }
 
-/* Hero: the cover image with the back button and badges floating over it */
-.rdet__hero {
-  position: relative;
-  height: 300px;
-}
-
-.rdet__hero-bar {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  right: 16px;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-}
-
-.rdet__round {
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  align-items: center;
-  justify-content: center;
-}
-
-.rdet__round-glyph {
-  font-size: 18px;
-  line-height: 20px;
+.recipe__title {
+  font-family: var(--font-title);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
   color: var(--color-ink);
+  letter-spacing: var(--tracking-tight);
 }
 
-.rdet__badges {
-  position: absolute;
-  left: 20px;
-  bottom: 18px;
+.recipe__lead {
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-ink-muted);
+}
+
+/* Its times and who it feeds, side by side: a chip each. */
+.recipe__facts {
   display: flex;
   flex-direction: row;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.rdet__badge {
-  padding: 7px 12px;
-  border-radius: 999px;
+.recipe__fact {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background-color: var(--color-quiet);
 }
 
-.rdet__badge--paper {
-  background-color: var(--color-paper);
+.recipe__fact-label {
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
 }
 
-.rdet__badge--shared {
-  background-color: var(--color-herb-100);
+.recipe__fact-value {
+  font-family: var(--font-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
 }
 
-.rdet__badge--private {
-  background-color: var(--color-cream-2);
-}
-
-.rdet__badge-text {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-}
-
-.rdet__badge-text--shared {
-  font-weight: 600;
-  color: var(--color-herb-700);
-}
-
-.rdet__badge-text--private {
-  font-weight: 600;
-  color: var(--color-ink-2);
-}
-
-/* Title block */
-.rdet__title {
+/* On a card of their own: how much first, heavier, then of what. */
+.recipe__ingredients {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.rdet__h1 {
-  font-size: 30px;
-  line-height: 36px;
-  font-family: 'Fraunces';
-  font-weight: 400;
-  letter-spacing: -0.6px;
-  color: var(--color-ink);
-}
-
-.rdet__origin {
-  align-self: flex-start;
-  padding: 6px 0;
-}
-
-/* Author card (someone else's shared recipe) */
-.rdet__author {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-}
-
-.rdet__avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
-  background-color: var(--color-herb-100);
-  align-items: center;
-  justify-content: center;
-}
-
-.rdet__avatar-text {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--color-herb-700);
-}
-
-.rdet__author-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.rdet__author-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-
-/* Prep / Cook / Serves */
-.rdet__stats {
-  display: flex;
-  flex-direction: row;
-  padding: 14px 0;
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-}
-
-.rdet__stat {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.rdet__stat--divider {
-  border-right: 1px solid var(--color-line-2);
-}
-
-.rdet__stat-value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--color-ink);
-}
-
-.rdet__eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-  color: var(--color-ink-3);
-}
-
-.pill--line {
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-}
-
-/* Actions: the primary button on top, the owner's secondary row under it */
-.rdet__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.rdet__row {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-}
-
-.rdet__secondary {
-  flex: 1;
-  height: 48px;
+  padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-md);
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  align-items: center;
-  justify-content: center;
+  background-color: var(--color-surface);
 }
 
-.rdet__secondary--disabled {
-  opacity: 0.5;
+.recipe__ingredient {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
 }
 
-.rdet__secondary-text {
-  font-size: 14px;
-  font-weight: 600;
+/* Every ingredient after the first. */
+.recipe__ingredient--divided {
+  border-top: 1px solid var(--color-line);
+}
+
+.recipe__amount {
+  width: 80px;
+  flex-shrink: 0;
+  font-family: var(--font-strong);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--color-ink);
+  text-align: right;
+}
+
+.recipe__named {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.recipe__name {
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 
-.rdet__icon-btn {
-  width: 48px;
-  height: 48px;
+.recipe__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.recipe__step {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-line);
-  align-items: center;
-  justify-content: center;
 }
 
-.rdet__icon-btn-glyph {
-  font-size: 18px;
+/* The step the user said they are at: lifted off the page, edged with the
+   tomato, so that what it takes still reads on it. */
+.recipe__step--at {
+  border-color: var(--color-tomato);
+  background-color: var(--color-surface);
 }
 
-/* Plan-ahead callout */
-.rdet__prep {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  background-color: var(--color-primary-100);
+/* The number of a step, in a disc on the tint of the tomato. */
+.recipe__number {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background-color: var(--color-tomato-soft);
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  line-height: var(--leading-xl);
+  color: var(--color-tomato-strong);
+  text-align: center;
 }
 
-.rdet__prep-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background-color: var(--color-paper);
-  align-items: center;
-  justify-content: center;
-}
-
-.rdet__prep-glyph {
-  font-size: 16px;
-}
-
-.rdet__prep-body {
+.recipe__step-body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
-.rdet__prep-text {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--color-ink-2);
+/* The picture of a step, above what the step says. */
+.recipe__step-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  background-color: var(--color-sunken);
 }
 
-/* Ingredients */
-.rdet__card {
-  gap: 0;
-}
-
-.rdet__card-head {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 8px;
-}
-
-.rdet__count {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-ink-3);
-}
-
-.rdet__ing {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-line-2);
-}
-
-.rdet__ing--last {
-  border-bottom-width: 0;
-}
-
-.rdet__ing-name {
-  flex: 1;
-  font-size: 15px;
-  font-weight: 500;
+.recipe__text {
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--color-ink);
 }
 
-.rdet__ing-qty {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-ink-2);
-}
-
-/* Instructions */
-.rdet__steps {
-  gap: 16px;
-}
-
-.rdet__step-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.rdet__step {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.rdet__num {
-  width: 28px;
-  height: 28px;
-  border-radius: 14px;
-  align-items: center;
-  justify-content: center;
-}
-
-.rdet__num-text {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.rdet__step-text {
-  flex: 1;
-  padding-top: 3px;
-  font-size: 15px;
-  line-height: 22px;
-  color: var(--color-ink-2);
-}
-
-.rdet__wait {
-  align-self: flex-start;
-  margin-left: 40px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background-color: var(--color-cream-2);
-}
-
-.rdet__wait-text {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink-2);
-}
-
-.rdet__similar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.recipe__delete {
+  padding: var(--space-4);
+  gap: var(--space-3);
 }

@@ -5,5 +5,13 @@ on: workflow_dispatch
 jobs:
   release:
     uses: timayz/.github/.github/workflows/rust-release.yml@v3
+    with:
+      # The charts follow the release: with image.tag left empty, each one
+      # names the image this release builds (<app>-<appVersion>).
+      prepare-cmd: >-
+        sed -i 's/^appVersion: .*/appVersion: "${nextRelease.version}"/'
+        */helm/Chart.yaml
+      assets: |
+        */helm/Chart.yaml
     secrets:
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
