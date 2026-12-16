@@ -102,7 +102,7 @@
             androidSdk
             (writeShellScriptBin "android-avd-create" ''
               exec avdmanager create avd -n "${avdName}" \
-                -k "system-images;android-37.0;google_apis_ps16k;x86_64" -d pixel_6 --force "$@"
+                -k "system-images;android-37.0;google_apis;x86_64" -d pixel_6 --force "$@"
             '')
             (writeShellScriptBin "android-emulator" ''
               # `-gpu host` is required here: with the default (auto) and
