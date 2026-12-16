@@ -33,6 +33,13 @@ const wwwUrl = (process.env.IMKITCHEN_WWW_URL ?? 'http://10.0.2.2:3010').replace
  */
 const devTools = process.env.NODE_ENV === 'development' || process.env.IMKITCHEN_DEV_TOOLS === '1'
 
+/**
+ * The version the about screen shows: the release a build for the stores is
+ * made of (`IMKITCHEN_VERSION`, mobile-store.yaml), else the one of
+ * package.json.
+ */
+const appVersion = process.env.IMKITCHEN_VERSION || process.env.npm_package_version || '0.0.0'
+
 const lynxConfig = defineConfig({
   source: {
     entry: {
@@ -53,7 +60,7 @@ const lynxConfig = defineConfig({
     define: {
       __API_BASE_URL__: JSON.stringify(apiUrl),
       __WWW_URL__: JSON.stringify(wwwUrl),
-      __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
+      __APP_VERSION__: JSON.stringify(appVersion),
       __DEV_TOOLS__: JSON.stringify(devTools),
     },
   },

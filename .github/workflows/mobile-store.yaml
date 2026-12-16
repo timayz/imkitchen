@@ -1,0 +1,136 @@
+name: Mobile store
+
+# A version tag builds the Android app for Google Play, signed, against the
+# production api, and sends its bundle to a track of the store (the internal
+# one unless told otherwise). It is not in front of the public before someone
+# promotes it in the Play Console.
+#
+# Run by hand, on any branch, it builds the same and sends nothing: the
+# bundle and the APK are artifacts of the run.
+#
+# What it needs is listed in mobile/README.md (Release). Without the secrets
+# of the store the job still builds, unsigned, and stops there.
+#
+# The version is the tag (`v2.1.0` is 2.1.0; a build by hand is the last tag
+# before it), and the build number the count of commits it is made of, which
+# only grows from a release to the next.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # What the app talks to: fixed in the bundles when they are built.
+  IMKITCHEN_API_URL: ${{ vars.MOBILE_API_URL || 'https://api.imkitchen.app' }}
+  IMKITCHEN_WWW_URL: ${{ vars.MOBILE_WWW_URL || 'https://about.imkitchen.app' }}
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      code: ${{ steps.version.outputs.code }}
+      send: ${{ steps.version.outputs.send }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every commit and every tag: the build number is their count.
+          fetch-depth: 0
+      - id: version
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+            send=true
+          else
+            tag=$(git describe --tags --abbrev=0 --match 'v*')
+            send=false
+          fi
+          name="${tag#v}"
+          code=$(git rev-list --count HEAD)
+          {
+            echo "name=$name"
+            echo "code=$code"
+            echo "send=$send"
+          } >> "$GITHUB_OUTPUT"
+          echo "imkitchen $name ($code), sent to Google Play: $send" >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: Google Play
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IMKITCHEN_VERSION: ${{ needs.version.outputs.name }}
+      IMKITCHEN_VERSION_CODE: ${{ needs.version.outputs.code }}
+      SIGNED: ${{ secrets.ANDROID_KEYSTORE != '' }}
+      SENT: ${{ needs.version.outputs.send == 'true' && secrets.ANDROID_KEYSTORE != '' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Bundle the Lynx pages
+        run: npm run build
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platforms;android-37.0 build-tools;37.0.0 platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      # The upload key, which Google Play knows the app by. Out of the
+      # checkout, so that nothing uploads it by accident.
+      - name: Upload key
+        if: env.SIGNED == 'true'
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          echo "IMKITCHEN_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      # The bundle is what Google Play takes; the APK is the same app, to
+      # install by hand.
+      - name: Build
+        working-directory: mobile/android
+        env:
+          IMKITCHEN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          IMKITCHEN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          IMKITCHEN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease assembleRelease --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-release
+          path: |
+            mobile/android/app/build/outputs/bundle/release/*.aab
+            mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      - name: Send to Google Play
+        if: env.SENT == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          packageName: app.imkitchen.android
+          releaseFiles: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          releaseName: ${{ needs.version.outputs.name }} (${{ needs.version.outputs.code }})
+          track: ${{ vars.GOOGLE_PLAY_TRACK || 'internal' }}
+          # `draft` for as long as the app itself is a draft in the console:
+          # Google Play refuses anything else until its first review.
+          status: ${{ vars.GOOGLE_PLAY_STATUS || 'completed' }}
