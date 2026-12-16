@@ -18,6 +18,7 @@ use evento::Executor;
 pub use imkitchen_aggregates::groceries::items::{Amount, Item, same_amount};
 use imkitchen_aggregates::groceries::items::{Portion, merge};
 use imkitchen_aggregates::list::Meal;
+use imkitchen_aggregates::recipe;
 
 use crate::db::Db;
 use crate::{ingredients, list, plats, recipes};
@@ -62,7 +63,8 @@ pub async fn of<E: Executor>(
     let mut portions = Vec::new();
     for (servings, recipe_ids) in meals {
         for recipe in recipe_ids.iter().filter_map(|id| recipes.get(id)) {
-            let factor = f64::from(servings) / f64::from(recipe.servings.max(1));
+            // Whole recipes: one for 2 is made twice for 3.
+            let factor = f64::from(recipe::times(recipe.servings, servings));
             portions.extend(recipe.ingredients.iter().map(|ingredient| Portion {
                 ingredient: ingredient.clone(),
                 factor,

@@ -5443,16 +5443,17 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     assert!(link(&page, DISHES).is_none(), "{page}");
     assert!(!page.contains("data-tutorial-banner"), "{page}");
 
-    // Cooked for more, or fewer, than it is written for: the quantities
-    // follow. What is not a number of people is the recipe's.
+    // Cooked for more than it is written for: it is made whole times, as
+    // many as feeds them (twice for six, which serves eight), and the
+    // quantities follow. What is not a number of people is the recipe's.
     let page = cook
         .get(&router, &format!("{cooking}?servings=6"))
         .await
         .body;
-    assert!(page.contains("data-servings=\"6\""), "{page}");
-    assert!(page.contains("data-ingredient=\"375 g flour\""), "{page}");
+    assert!(page.contains("data-servings=\"8\""), "{page}");
+    assert!(page.contains("data-ingredient=\"500 g flour\""), "{page}");
     assert!(page.contains("data-ingredient=\"salt\""), "{page}");
-    assert!(page.contains("data-use=\"375 g flour\""), "{page}");
+    assert!(page.contains("data-use=\"500 g flour\""), "{page}");
     for servings in ["many", "0", "-2", "100000"] {
         let page = cook
             .get(&router, &format!("{cooking}?servings={servings}"))
@@ -5464,7 +5465,8 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
         );
     }
 
-    // From the list: for as many as the list says.
+    // From the list: for as many as the list says, and never less than
+    // the recipe made once.
     let picked = [("servings", "2"), ("recipe_id", bread.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
@@ -5472,7 +5474,8 @@ async fn a_recipe_is_cooked_a_step_at_a_time() {
     let for_two = format!("{cooking}?servings=2");
     assert!(link(&page, &for_two).is_some(), "{page}");
     let page = cook.get(&router, &for_two).await.body;
-    assert!(page.contains("data-ingredient=\"125 g flour\""), "{page}");
+    assert!(page.contains("data-servings=\"4\""), "{page}");
+    assert!(page.contains("data-ingredient=\"250 g flour\""), "{page}");
 
     // A dish asks which of its recipes to cook, and for how many goes with
     // the one that is picked.
@@ -5652,9 +5655,9 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     })
     .await;
 
-    // The bread for eight and the dish for three: the same thing in the
-    // same unit is one item, of the sum, whatever its case and its plural,
-    // and the items come by name.
+    // The bread for eight and the dish for three, its pancakes for two
+    // made twice: the same thing in the same unit is one item, of the sum,
+    // whatever its case and its plural, and the items come by name.
     let picked = [("servings", "8"), ("recipe_id", bread.as_str())];
     let answer = cook.post(&router, ADD_MEAL, &picked).await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
@@ -5680,10 +5683,10 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
     let (eggs, flour, salt) = (&shown[0], &shown[1], &shown[2]);
     let row = item(&page, eggs);
     assert!(row.contains("eggs"), "{row}");
-    assert!(row.contains("data-amount=\"3\""), "{row}");
+    assert!(row.contains("data-amount=\"4\""), "{row}");
     let row = item(&page, flour);
     assert!(row.contains("flour") && !row.contains("Flours"), "{row}");
-    assert!(row.contains("data-amount=\"650 g\""), "{row}");
+    assert!(row.contains("data-amount=\"700 g\""), "{row}");
     assert!(row.contains("data-checked=\"false\""), "{row}");
     assert!(row.contains("aria-checked=\"false\""), "{row}");
     assert!(
@@ -5761,7 +5764,7 @@ async fn the_groceries_are_what_the_list_takes_and_are_checked_in_the_shop() {
         .await;
     let row = item(&page, eggs);
     assert!(row.contains("data-amount=\"6\""), "{row}");
-    assert!(row.contains("data-called-for=\"3\""), "{row}");
+    assert!(row.contains("data-called-for=\"4\""), "{row}");
     assert!(row.contains("data-checked=\"false\""), "{row}");
 
     // Unchecked: to buy again.

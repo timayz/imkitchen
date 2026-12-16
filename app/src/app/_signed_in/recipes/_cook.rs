@@ -18,12 +18,15 @@
 //! on another device.
 //!
 //! `servings` in the address says how many it is cooked for, when that is
-//! not as many as the recipe is written for (a meal of the list): the
-//! quantities follow.
+//! not as many as the recipe is written for (a meal of the list). The
+//! recipe is made whole times, as many as feeds them (one for 2 is made
+//! twice for 3): the quantities follow, and the page says how many that
+//! serves.
 //!
 //! The script says nothing itself: every sentence it shows is in the page,
 //! in the language it is read in.
 
+use imkitchen_aggregates::recipe::feeds;
 use timada_core::Rendition;
 use topcoat::{
     Result,
@@ -74,6 +77,12 @@ pub async fn cook(cx: &Cx) -> Result<impl View> {
         .and_then(|query| query.servings.as_deref())
         .and_then(|servings| servings.trim().parse::<i64>().ok())
         .filter(|servings| (1..=MAX_SERVINGS).contains(servings))
+        // Whole recipes, as the groceries were bought: one for 2 is made
+        // twice for 3, and the page says it serves 4.
+        .map(|asked| {
+            let written = u32::try_from(recipe.servings).unwrap_or(1);
+            i64::from(feeds(written, asked as u32))
+        })
         .unwrap_or(recipe.servings);
     let ingredients = taken(&recipe.ingredients.0, recipe.servings, servings);
     let uses = used(&recipe.ingredients.0, &recipe.instructions.0, &ingredients);

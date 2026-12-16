@@ -345,7 +345,8 @@ text read from across the counter, with how much it takes of what it names
 under it and every ingredient at hand (beside the steps on a desktop, folded
 above them on a phone). Nothing else is on the page: `signed_in` leaves the
 navigation and the tutorial out of it. It is opened from a recipe, from a meal of the list
-(`?servings=` says how many the list cooks it for, and the quantities
+(`?servings=` says how many the list cooks it for: the recipe is made whole
+times, as many as feeds them, one for 2 twice for 3, and the quantities
 follow) and from a dish: `/dishes/{id}/cook` asks which of its recipes to
 cook, unless it has only one.
 
@@ -423,7 +424,8 @@ release.
 ## Groceries
 
 `/groceries` is what the list takes, to be read in the shop: the ingredients
-of every meal, for as many as it is cooked for, the same thing added up
+of every meal, its recipes made as many whole times as feeds those it is
+cooked for, the same thing added up
 whatever the case, the accents and the plural of its name and across the
 units of one kind, by name. Nothing of it is kept: it is worked out at every
 read from the list, the dishes and the recipes as app knows them
