@@ -25,7 +25,7 @@ clap = { version = "4.6", features = ["derive", "env"] }
 config = { version = "0.15", default-features = false, features = ["toml"] }
 # Each crate turns on the features it needs: the api its store, its cluster
 # and the listener of the sidecars, the aggregates crate none.
-evento = "2.0.0-alpha.43"
+evento = "2.0.0-alpha.44"
 # The aggregates the api writes and the sidecars follow.
 imkitchen-aggregates = { path = "aggregates" }
 bitcode = "0.6"
@@ -33,8 +33,8 @@ tempfile = "3.27"
 # Identity: users, their sign-in methods and their sessions, event-sourced.
 # Not on crates.io: pinned to a commit of the repository, both from the same
 # one so they share `timada-core`.
-timada-identity = { git = "https://github.com/timayz/timada", rev = "9133917b2245c61269f2d2ffd9ad45b1fd441d79" }
-timada-core = { git = "https://github.com/timayz/timada", rev = "9133917b2245c61269f2d2ffd9ad45b1fd441d79" }
+timada-identity = { git = "https://github.com/timayz/timada", rev = "26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab" }
+timada-core = { git = "https://github.com/timayz/timada", rev = "26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab" }
 serde_json = "1.0"
 # The session tokens: random bytes, handed out as base64, kept as their hash.
 rand = "0.10"

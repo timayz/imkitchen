@@ -13,6 +13,15 @@
       "groupSlug": "all-minor-patch"
     },
     {
+      "description": "timada-identity and timada-core are pinned to one commit of the same repository; moved apart, the workspace holds two timada-core and does not build",
+      "matchPackageNames": [
+        "timada-identity",
+        "timada-core"
+      ],
+      "groupName": "timada",
+      "groupSlug": "timada"
+    },
+    {
       "description": "Sparkling publishes -test.N builds to Maven Central; they are prereleases, not releases",
       "matchPackagePatterns": [
         "^com\\.tiktok\\.sparkling"
