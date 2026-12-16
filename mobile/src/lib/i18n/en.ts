@@ -303,6 +303,8 @@ export const en = {
   'settings.deletion.confirm': 'Delete my account',
   'settings.sign_out': 'Sign out',
   'settings.help': 'Help',
+  'legal.privacy': 'Privacy policy',
+  'legal.terms': 'Terms of use',
   'settings.about': 'About',
 
   'about.title': 'About',

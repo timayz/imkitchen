@@ -468,6 +468,17 @@ describe('settings', () => {
     });
   });
 
+  it('shows the privacy policy and the terms of use of www, to read only', async () => {
+    await opened();
+    show.mockClear();
+    tap('settings-privacy');
+    tap('settings-terms');
+    expect(show.mock.calls.map(([asked]) => asked)).toMatchObject([
+      { url: 'http://www.test/en/privacy', doneLabel: '', cancelLabel: 'Back' },
+      { url: 'http://www.test/en/terms', doneLabel: '', cancelLabel: 'Back' },
+    ]);
+  });
+
   it('pushes the about screen', async () => {
     await opened();
     tap('settings-about');

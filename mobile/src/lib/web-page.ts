@@ -76,10 +76,23 @@ export function readPage(url: string): Promise<void> {
   });
 }
 
+/** The pages of www the app shows: the help, and what the stores ask an app to link to. */
+export type WwwPage = 'help' | 'privacy' | 'terms';
+
 /**
- * The address of the help: a page of www, which has its pages under the
- * language they are in and speaks those the app does.
+ * The address of a page of www, which has its pages under the language they
+ * are in and speaks those the app does.
  */
+export function wwwUrl(page: WwwPage): string {
+  return `${WWW_URL}/${locale()}/${page}`;
+}
+
+/** The address of the help. */
 export function helpUrl(): string {
-  return `${WWW_URL}/${locale()}/help`;
+  return wwwUrl('help');
+}
+
+/** Shows a page of www to the person, to read; one that cannot be shown is not said. */
+export function readWww(page: WwwPage): void {
+  void readPage(wwwUrl(page)).catch(() => undefined);
 }
