@@ -2697,7 +2697,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2713,7 +2713,7 @@ dependencies = [
  "bitcode",
  "evento",
  "sha2 0.11.3",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
 ]
 
@@ -2749,7 +2749,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2784,7 +2784,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2816,7 +2816,7 @@ dependencies = [
  "reqwest",
  "serde",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "tokio",
  "tokio-rustls",
  "topcoat",
@@ -5728,6 +5728,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "timada-core"
+version = "0.3.2"
+source = "git+https://github.com/timayz/timada?rev=2b4fe5ff9f89b9e74d12846dd5e41cab07bfc014#2b4fe5ff9f89b9e74d12846dd5e41cab07bfc014"
+dependencies = [
+ "aes-gcm",
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bitcode",
+ "deunicode",
+ "evento",
+ "hmac 0.12.1",
+ "jiff",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "ulid",
+]
+
+[[package]]
 name = "timada-identity"
 version = "0.2.0"
 source = "git+https://github.com/timayz/timada?rev=26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab#26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab"
@@ -5737,7 +5759,7 @@ dependencies = [
  "bitcode",
  "evento",
  "thiserror",
- "timada-core",
+ "timada-core 0.2.0",
  "tokio",
  "tracing",
  "ulid",
