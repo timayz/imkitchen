@@ -2697,7 +2697,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2713,7 +2713,7 @@ dependencies = [
  "bitcode",
  "evento",
  "sha2 0.11.3",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
 ]
 
@@ -2749,7 +2749,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2784,7 +2784,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "timada-identity",
  "tokio",
  "tokio-rustls",
@@ -2816,7 +2816,7 @@ dependencies = [
  "reqwest",
  "serde",
  "tempfile",
- "timada-core",
+ "timada-core 0.3.2",
  "tokio",
  "tokio-rustls",
  "topcoat",
@@ -4536,6 +4536,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust_iso3166"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14527538ee75e1937267e5d9c9808bce0680e6051d4ee05eb9efca77e6ee801a"
+dependencies = [
+ "js-sys",
+ "phf",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5728,6 +5739,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "timada-core"
+version = "0.3.2"
+source = "git+https://github.com/timayz/timada?rev=827554dd41a8fbcaa308180745f6af63a9021742#827554dd41a8fbcaa308180745f6af63a9021742"
+dependencies = [
+ "aes-gcm",
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "bitcode",
+ "deunicode",
+ "evento",
+ "hmac 0.12.1",
+ "jiff",
+ "rand 0.9.5",
+ "rust_iso3166",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "ulid",
+]
+
+[[package]]
 name = "timada-identity"
 version = "0.2.0"
 source = "git+https://github.com/timayz/timada?rev=26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab#26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab"
@@ -5737,7 +5771,7 @@ dependencies = [
  "bitcode",
  "evento",
  "thiserror",
- "timada-core",
+ "timada-core 0.2.0",
  "tokio",
  "tracing",
  "ulid",
