@@ -26,7 +26,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("com.tiktok.sparkling:sparkling:2.0.1")
     implementation("com.tiktok.sparkling:sparkling-method:2.0.1")
 }
