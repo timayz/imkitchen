@@ -33,7 +33,7 @@ tempfile = "3.27"
 # Identity: users, their sign-in methods and their sessions, event-sourced.
 # Not on crates.io: pinned to a commit of the repository, both from the same
 # one so they share `timada-core`.
-timada-identity = { git = "https://github.com/timayz/timada", rev = "26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab" }
+timada-identity = { git = "https://github.com/timayz/timada", rev = "827554dd41a8fbcaa308180745f6af63a9021742" }
 timada-core = { git = "https://github.com/timayz/timada", rev = "26a31f35fcaa26b021aa5c23fc8e5b41bb2791ab" }
 serde_json = "1.0"
 # The session tokens: random bytes, handed out as base64, kept as their hash.
